@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v5.5 — Potrzeby Pupila jak w prawdziwym Pou (odmowa gdy pełny!)
- * Krok 8.1 | Bezsłowna komunikacja, 1 darmowe jabłko dziennie, zero body-shamingu
+ * Królestwo Leny v6.1 — Potrzeby Pou + 3 Magiczne Przysmaki ze Skrzyni Dnia
+ * Krok 10.2 | Bezsłowna komunikacja, darmowe jabłko, zero body-shamingu
  */
 
 import {
@@ -25,8 +25,19 @@ export const FOOD_CATALOG = Object.freeze([
   { id: 'food_icecream', group: 'treat',   ico: '🍦', name: 'Lody',      price: 10, hunger: 18, energy: 2,  mood: 20, chub: 15 }
 ]);
 
+// Rzadkie Magiczne Przysmaki wygrywane w Tajemniczej Skrzyni po rundach oczu!
+export const MAGIC_TREATS = Object.freeze([
+  { id: 'rainbow_cupcake', ico: '🌈', badge: '🧁', name: 'Tęczowa Babeczka',  hunger: 35, energy: 18, mood: 28, chub: -5 },
+  { id: 'star_cocktail',   ico: '🌟', badge: '🍹', name: 'Gwiezdny Koktajl',  hunger: 28, energy: 30, mood: 24, chub: -10 },
+  { id: 'golden_berry',    ico: '✨', badge: '🍓', name: 'Złota Truskawka',   hunger: 30, energy: 22, mood: 26, chub: -8 }
+]);
+
 export function getFoodById(foodId) {
   return FOOD_CATALOG.find((f) => f.id === foodId) || null;
+}
+
+export function getMagicTreatById(treatId) {
+  return MAGIC_TREATS.find((t) => t.id === treatId) || null;
 }
 
 export function isFreeAppleAvailable(pet = loadPetState()) {
@@ -77,22 +88,36 @@ export function applyLazyNeedsDecay(rawPet = loadPetState()) {
 }
 
 /**
- * Karmienie pupila:
- * - Jeśli brzuszek pełny (>= 98%): zwraca { ok: false, full: true } -> pupil kręci głową „nie”!
+ * Karmienie zwykłym jedzeniem LUB Magicznym Przysmakiem z Tajemniczej Skrzyni (`magic_*`)!
  */
 export function feedPet(foodId, opts = {}) {
+  const pet = applyLazyNeedsDecay(loadPetState());
+
+  if (String(foodId || '').startsWith('magic_')) {
+    const tId = String(foodId).slice(6);
+    const mt = getMagicTreatById(tId);
+    if (!mt) return { ok: false, full: false, noMoney: false, msg: '❓' };
+    if ((pet.magicTreats?.[tId] || 0) <= 0) return { ok: false, full: false, noMoney: true, pet };
+    if (!opts.force && pet.hunger >= 98) return { ok: false, full: true, noMoney: false, pet, msg: '🙅' };
+
+    pet.magicTreats[tId] -= 1;
+    pet.isSleeping = false;
+    pet.hunger = Math.round(clamp(pet.hunger + mt.hunger, 25, 100, 100));
+    pet.energy = Math.round(clamp(pet.energy + mt.energy, 25, 100, 100));
+    pet.mood = Math.round(clamp(pet.mood + mt.mood, 40, 100, 100));
+    pet.chubbiness = Math.round(clamp(pet.chubbiness + mt.chub, 0, 100, 28));
+    pet.lastNeedsTickAt = Date.now();
+    pet.daily.fedToday = (pet.daily.fedToday || 0) + 1;
+    pet.daily.petInteractionsToday = (pet.daily.petInteractionsToday || 0) + 1;
+    return { ok: true, full: false, noMoney: false, pet: savePetState(pet, true), anim: 'feed', foodIco: mt.badge, isMagic: true };
+  }
+
   const food = getFoodById(foodId);
   if (!food) return { ok: false, full: false, noMoney: false, msg: '❓' };
-
-  const pet = applyLazyNeedsDecay(loadPetState());
-  if (!opts.force && pet.hunger >= 98) {
-    return { ok: false, full: true, noMoney: false, pet, msg: '🙅' };
-  }
+  if (!opts.force && pet.hunger >= 98) return { ok: false, full: true, noMoney: false, pet, msg: '🙅' };
 
   const cost = getFoodEffectivePrice(food, pet);
-  if (pet.emeralds < cost) {
-    return { ok: false, full: false, noMoney: true, pet, msg: `💎 ${cost}` };
-  }
+  if (pet.emeralds < cost) return { ok: false, full: false, noMoney: true, pet, msg: `💎 ${cost}` };
 
   pet.emeralds -= cost;
   if (food.freeDaily && cost === 0) pet.freeAppleDate = getTodayKey();
@@ -105,22 +130,19 @@ export function feedPet(foodId, opts = {}) {
   pet.daily.fedToday = (pet.daily.fedToday || 0) + 1;
   pet.daily.petInteractionsToday = (pet.daily.petInteractionsToday || 0) + 1;
 
-  const saved = savePetState(pet, true);
-  return { ok: true, full: false, noMoney: false, pet: saved, anim: 'feed', foodIco: food.ico, isTreat: food.chub > 0 };
+  return { ok: true, full: false, noMoney: false, pet: savePetState(pet, true), anim: 'feed', foodIco: food.ico, isTreat: food.chub > 0 };
 }
 
 export function finishPetBath() {
   const pet = applyLazyNeedsDecay(loadPetState());
   const wasDirty = pet.hygiene < 95 || pet.dirtSpots > 0;
-  pet.hygiene = 100;
-  pet.dirtSpots = 0;
+  pet.hygiene = 100; pet.dirtSpots = 0;
   pet.mood = Math.round(clamp(pet.mood + (wasDirty ? 10 : 4), 40, 100, 100));
   pet.lastNeedsTickAt = Date.now();
   pet.daily.washedToday = (pet.daily.washedToday || 0) + 1;
   pet.daily.petInteractionsToday = (pet.daily.petInteractionsToday || 0) + 1;
   if (wasDirty) pet.xp += 6;
-  const saved = savePetState(pet, true);
-  return { ok: true, pet: saved, anim: 'clean' };
+  return { ok: true, pet: savePetState(pet, true), anim: 'clean' };
 }
 
 export function togglePetSleep() {
@@ -152,9 +174,6 @@ export function recordBallBounce() {
   return savePetState(pet, false);
 }
 
-/**
- * Zwraca WYŁĄCZNIE 1 ikonkę do bezsłownej chmurki myśli nad pupilem (null = szczęśliwy bez chmurki!).
- */
 export function getNeedThoughtIcon(pet) {
   if (pet.isSleeping) return null;
   if (pet.hygiene < 58 || pet.dirtSpots >= 2) return '🫧';
@@ -165,6 +184,5 @@ export function getNeedThoughtIcon(pet) {
 }
 
 export function getNeedHintLine(pet) {
-  const ico = getNeedThoughtIcon(pet);
-  return ico || '💛';
+  return getNeedThoughtIcon(pet) || '💛';
 }
