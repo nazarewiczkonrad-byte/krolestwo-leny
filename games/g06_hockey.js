@@ -1,8 +1,8 @@
 /**
  * Gra 06: Air Hockey L/P (Wyspa 1: Śledzenie i Refleks)
- * Krok 5.2a | Prosta, czysta plansza dichoptyczna | 10 Poziomów + Sub-stepping krążka
+ * Krok 11.3 (v7.0) | Krążek z ogonkiem ruchu w kanale L, squash odbijaka, wektorowi obrońcy
  *
- * Oko Lewe (Zielony): krążek i rdzeń odbijaka gracza
+ * Oko Lewe (Zielony): krążek, ślad ruchu i rdzeń odbijaka gracza
  * Oko Prawe (Czerwony): ruchomi obrońcy / zderzaki w górnej połowie stołu
  * Fuzja Obuoczna: bonusowe kręgi Fuzji (+3) na stole + neutralne linie boiska i bramek
  */
@@ -14,8 +14,11 @@ import {
   getLevelProfile,
   drawCircle,
   drawRoundedRect,
-  drawObstacleBlock,
-  drawFusionTarget
+  drawStripedObstacle,
+  drawFusionTarget,
+  drawChannelTrail,
+  spawnPopBurst,
+  updateDrawPopBursts
 } from '../core/optics.js';
 
 const TABLE_L = 44;
@@ -25,17 +28,21 @@ const TABLE_B = CH - 26;
 const MID_Y = (TABLE_T + TABLE_B) / 2;
 
 let goalW = 210;
-let mallet = { x: CW / 2, y: CH - 92, prevX: CW / 2, prevY: CH - 92, r: 27 };
+let mallet = { x: CW / 2, y: CH - 92, prevX: CW / 2, prevY: CH - 92, r: 27, pulse: 0 };
 let puck = null;
+let puckTrail = [];
 let defenders = [];
+let pops = [];
 let fusionSpot = null;
 let respawnTimer = 0;
 let baseSpeed = 300;
 let maxSpeed = 540;
 let puckR = 16;
+let lastCol = null;
 
 function spawnPuck(towardPlayer = true) {
   const angle = towardPlayer ? (Math.PI * 0.35 + Math.random() * Math.PI * 0.3) : (-Math.PI * 0.65 + Math.random() * Math.PI * 0.3);
+  puckTrail = [];
   puck = {
     x: CW / 2 + (Math.random() - 0.5) * 90,
     y: MID_Y,
@@ -85,16 +92,16 @@ function stepPuck(subDt, now, api, mVx, mVy) {
   const gLeft = CW / 2 - goalW / 2;
   const gRight = CW / 2 + goalW / 2;
 
-  // Ściany boczne
   if (puck.x - puck.r < TABLE_L) { puck.x = TABLE_L + puck.r; puck.vx = Math.abs(puck.vx); }
   if (puck.x + puck.r > TABLE_R) { puck.x = TABLE_R - puck.r; puck.vx = -Math.abs(puck.vx); }
 
-  // Górna ściana vs Bramka Przeciwnika (GOL!)
   if (puck.y - puck.r < TABLE_T) {
     if (puck.x > gLeft + 4 && puck.x < gRight - 4) {
       api.hit({ points: 2, x: puck.x, isCrowded: true });
       api.flash('hit');
+      if (lastCol) spawnPopBurst(pops, puck.x, TABLE_T + 8, lastCol.target, 5);
       puck = null;
+      puckTrail = [];
       respawnTimer = 0.4;
       return;
     }
@@ -102,12 +109,12 @@ function stepPuck(subDt, now, api, mVx, mVy) {
     puck.vy = Math.abs(puck.vy);
   }
 
-  // Dolna ściana vs Własna Bramka (PUDŁO)
   if (puck.y + puck.r > TABLE_B) {
     if (puck.x > gLeft + 4 && puck.x < gRight - 4) {
       api.miss({ x: puck.x });
       api.flash('col');
       puck = null;
+      puckTrail = [];
       respawnTimer = 0.5;
       return;
     }
@@ -115,12 +122,10 @@ function stepPuck(subDt, now, api, mVx, mVy) {
     puck.vy = -Math.abs(puck.vy);
   }
 
-  // Pomiar RT gdy krążek przekracza środek w stronę gracza
   if (puck.vy > 0 && puck.rtStartMs === null && puck.y >= MID_Y) {
     puck.rtStartMs = now;
   }
 
-  // Kolizja z odbijakiem gracza (Mallet)
   const dx = puck.x - mallet.x;
   const dy = puck.y - mallet.y;
   const dist = Math.hypot(dx, dy);
@@ -130,6 +135,7 @@ function stepPuck(subDt, now, api, mVx, mVy) {
       api.rt(Math.round(now - puck.rtStartMs));
       puck.rtStartMs = null;
     }
+    mallet.pulse = 0.16;
     const nx = dx / dist;
     const ny = dy / dist;
     puck.x = mallet.x + nx * (minDist + 1);
@@ -138,7 +144,6 @@ function stepPuck(subDt, now, api, mVx, mVy) {
     const hitSpeed = Math.max(baseSpeed, Math.hypot(puck.vx, puck.vy));
     puck.vx = nx * hitSpeed + mVx * 0.35;
     puck.vy = ny * hitSpeed + mVy * 0.35;
-    // Zapewnij wyraźne odbicie ku górze po uderzeniu z dołu
     if (ny < 0 && puck.vy > -baseSpeed * 0.55) puck.vy = -baseSpeed * 0.78;
     const sp = Math.hypot(puck.vx, puck.vy);
     const clamped = clamp(sp, baseSpeed * 0.85, maxSpeed, baseSpeed);
@@ -146,7 +151,6 @@ function stepPuck(subDt, now, api, mVx, mVy) {
     puck.vy = (puck.vy / Math.max(1, sp)) * clamped;
   }
 
-  // Kolizja z czerwonymi obrońcami Oka Prawego
   for (let i = 0; i < defenders.length; i += 1) {
     const d = defenders[i];
     const cx = clamp(puck.x, d.x - d.w / 2, d.x + d.w / 2, d.x);
@@ -161,12 +165,19 @@ function stepPuck(subDt, now, api, mVx, mVy) {
     }
   }
 
-  // Zbieranie punktu Fuzji (+3) przelotem krążka
   if (fusionSpot && Math.hypot(puck.x - fusionSpot.x, puck.y - fusionSpot.y) <= puck.r + fusionSpot.r) {
     api.hit({ points: 3, x: fusionSpot.x, isFusion: true, isCrowded: true });
     api.flash('fusion');
+    if (lastCol) spawnPopBurst(pops, fusionSpot.x, fusionSpot.y, lastCol.target, 5);
     spawnFusionSpot(api);
   }
+}
+
+function drawMallet(ctx, x, y, r, pulse, col) {
+  const rad = r * (1 + pulse * 0.65);
+  drawCircle(ctx, x, y, rad, col.bg, col.anchorStrong, 3.5);
+  drawCircle(ctx, x, y, rad * 0.62, col.target, null);
+  drawCircle(ctx, x, y, rad * 0.28, col.target, col.bg, 2);
 }
 
 export default {
@@ -185,15 +196,16 @@ export default {
     goalW = Math.round(clamp(235 - (lvl - 1) * 8, 160, 240, 200));
     puckR = Math.round(clamp(16 * clamp(api.sizeMult, 0.85, 1.35, 1), 14, 22, 16));
     mallet = {
-      x: CW / 2,
-      y: CH - 92,
-      prevX: CW / 2,
-      prevY: CH - 92,
-      r: Math.round(clamp(28 * clamp(api.sizeMult, 0.85, 1.25, 1), 24, 34, 28))
+      x: CW / 2, y: CH - 92, prevX: CW / 2, prevY: CH - 92,
+      r: Math.round(clamp(28 * clamp(api.sizeMult, 0.85, 1.25, 1), 24, 34, 28)),
+      pulse: 0
     };
     baseSpeed = Math.round((270 + lvl * 16) * prof.speedMult * 0.9);
     maxSpeed = Math.round(baseSpeed * 1.65);
     respawnTimer = 0;
+    pops = [];
+    puckTrail = [];
+    lastCol = null;
     initDefenders(api);
     spawnPuck(true);
     spawnFusionSpot(api);
@@ -204,6 +216,7 @@ export default {
   },
 
   update(dt, now, api) {
+    if (mallet.pulse > 0) mallet.pulse = Math.max(0, mallet.pulse - dt * 1.2);
     mallet.prevX = mallet.x;
     mallet.prevY = mallet.y;
 
@@ -217,13 +230,11 @@ export default {
       mallet.y = api.input.py;
     }
 
-    // Odbijak pozostaje wygodnie w dolnej połowie stołu
     mallet.x = clamp(mallet.x, TABLE_L + mallet.r + 4, TABLE_R - mallet.r - 4, CW / 2);
     mallet.y = clamp(mallet.y, MID_Y + mallet.r + 4, TABLE_B - mallet.r - 4, CH - 90);
     const mVx = (mallet.x - mallet.prevX) / Math.max(0.008, dt);
     const mVy = (mallet.y - mallet.prevY) / Math.max(0.008, dt);
 
-    // Ruch czerwonych obrońców Oka Prawego
     for (let i = 0; i < defenders.length; i += 1) {
       const d = defenders[i];
       d.x += d.vx * dt;
@@ -237,10 +248,7 @@ export default {
       return;
     }
 
-    // Ochrona przed długim krążeniem wyłącznie u góry bez powrotu do gracza
-    if (puck.y < MID_Y && Math.abs(puck.vy) < 90) {
-      puck.vy = baseSpeed * 0.65;
-    }
+    if (puck.y < MID_Y && Math.abs(puck.vy) < 90) puck.vy = baseSpeed * 0.65;
 
     const moveDist = Math.hypot(puck.vx, puck.vy) * dt;
     const steps = Math.max(1, Math.min(12, Math.ceil(moveDist / 6)));
@@ -249,13 +257,18 @@ export default {
       stepPuck(subDt, now, api, mVx, mVy);
       if (!puck) break;
     }
+
+    if (puck) {
+      puckTrail.push({ x: puck.x, y: puck.y });
+      if (puckTrail.length > 5) puckTrail.shift();
+    }
   },
 
-  draw(ctx, col) {
+  draw(ctx, col, api) {
+    lastCol = col;
     const gLeft = CW / 2 - goalW / 2;
     const gRight = CW / 2 + goalW / 2;
 
-    // Neutralne boisko i bramki (kotwice fuzji obuocznej)
     ctx.save();
     try {
       ctx.strokeStyle = col.anchorSoft;
@@ -266,8 +279,14 @@ export default {
       ctx.beginPath();
       ctx.arc(CW / 2, MID_Y, 46, 0, Math.PI * 2);
       ctx.stroke();
+      // Łuki pól bramkowych
+      ctx.beginPath();
+      ctx.arc(CW / 2, TABLE_T, goalW * 0.44, 0, Math.PI);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(CW / 2, TABLE_B, goalW * 0.44, Math.PI, Math.PI * 2);
+      ctx.stroke();
 
-      // Bandy z przerwami na górną i dolną bramkę
       ctx.strokeStyle = col.anchorStrong;
       ctx.lineWidth = 3.5;
       ctx.beginPath();
@@ -276,37 +295,35 @@ export default {
       ctx.stroke();
     } finally { ctx.restore(); }
 
-    // Punkt Fuzji (+3) na stole
     if (fusionSpot) {
-      drawFusionTarget(ctx, fusionSpot.x, fusionSpot.y, fusionSpot.r, col, 'star');
+      const pulse = 1 + Math.sin((api?.now || 0) * 0.008) * 0.05;
+      drawFusionTarget(ctx, fusionSpot.x, fusionSpot.y, fusionSpot.r * pulse, col, 'star');
     }
 
-    // Czerwoni obrońcy Oka Prawego
     for (let i = 0; i < defenders.length; i += 1) {
       const d = defenders[i];
-      drawObstacleBlock(ctx, d.x - d.w / 2, d.y - d.h / 2, d.w, d.h, col, 8);
+      drawStripedObstacle(ctx, d.x - d.w / 2, d.y - d.h / 2, d.w, d.h, col, 8);
     }
 
-    // Zielony krążek Oka Lewego
     if (puck) {
+      drawChannelTrail(ctx, puckTrail, puck.r, col.target, 0.30);
       drawCircle(ctx, puck.x, puck.y, puck.r, col.target, null);
+      drawCircle(ctx, puck.x, puck.y, puck.r * 0.48, col.target, col.bg, 2);
     }
 
-    // Odbijak gracza (neutralny pierścień + zielony rdzeń Oka Lewego)
-    drawCircle(ctx, mallet.x, mallet.y, mallet.r, col.bg, col.anchorStrong, 3.5);
-    drawCircle(ctx, mallet.x, mallet.y, mallet.r * 0.62, col.target, null);
+    updateDrawPopBursts(ctx, pops, 0.016);
+    drawMallet(ctx, mallet.x, mallet.y, mallet.r, mallet.pulse, col);
   },
 
   drawCountdown(ctx, col) {
     drawRoundedRect(ctx, TABLE_L, TABLE_T, TABLE_R - TABLE_L, TABLE_B - TABLE_T, 8, null, col.anchorSoft, 2);
-    drawCircle(ctx, mallet.x, mallet.y, mallet.r, col.bg, col.anchorStrong, 3.5);
-    drawCircle(ctx, mallet.x, mallet.y, mallet.r * 0.62, col.target, null);
+    drawMallet(ctx, mallet.x, mallet.y, mallet.r, 0, col);
   },
 
   drawPreview(ctx, col) {
-    drawObstacleBlock(ctx, 370, 110, 80, 22, col, 8);
+    drawStripedObstacle(ctx, 370, 110, 80, 22, col, 8);
     drawCircle(ctx, 410, 250, 16, col.target, null);
-    drawCircle(ctx, 410, 410, 26, col.bg, col.anchorStrong, 3.5);
-    drawCircle(ctx, 410, 410, 16, col.target, null);
+    drawCircle(ctx, 410, 250, 8, col.target, col.bg, 2);
+    drawMallet(ctx, 410, 410, 26, 0, col);
   }
 };
