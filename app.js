@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v5.50 True Pou & Pełny Ekran!)
- * Krok 8.4 | 4 czyste zakładki dla Leny: Pupil | Graj | Nagrody | Rodzic (PIN: 1234)
+ * Królestwo Leny — Główny router aplikacji (v5.51: idealne dopasowanie ekranu smartfona!)
+ * Zero obcinania góry/dołu w zakładce Pupil (100dvh flex + 4 zakładki w 1 rzędzie!)
  */
 
 import {
@@ -44,7 +44,7 @@ import {
   loadGameModule
 } from './games/registry.js';
 
-export const APP_VERSION = 'v5.50';
+export const APP_VERSION = 'v5.51';
 const $ = (id) => document.getElementById(id);
 
 function escapeHtml(str) {
@@ -67,11 +67,89 @@ function formatPlBest(gameId, val) {
 }
 
 function ensureHubStyles() {
-  if (document.getElementById('kl-hub-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'kl-hub-styles';
+  let style = document.getElementById('kl-hub-styles');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'kl-hub-styles';
+    document.head.appendChild(style);
+  }
   style.textContent = `
-    .main-wrap.kl-full-room-main { padding-top:6px !important; padding-bottom:6px !important; padding-left:6px !important; padding-right:6px !important; max-width:1020px !important; }
+    /* Idealny tryb pełnoekranowy dla Pupila (100dvh, ZERO obcinania na telefonie!) */
+    html.kl-lock-scroll, html.kl-lock-scroll body {
+      height: 100dvh !important;
+      max-height: 100dvh !important;
+      overflow: hidden !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    .app-shell.kl-room-active {
+      height: 100dvh !important;
+      max-height: 100dvh !important;
+      min-height: 0 !important;
+      overflow: hidden !important;
+      display: flex !important;
+      flex-direction: column !important;
+      box-sizing: border-box !important;
+      padding-bottom: 0 !important;
+    }
+    .app-shell.kl-room-active .topbar {
+      flex: 0 0 auto !important;
+    }
+    .app-shell.kl-room-active .main-wrap {
+      flex: 1 1 0% !important;
+      min-height: 0 !important;
+      overflow: hidden !important;
+      display: flex !important;
+      flex-direction: column !important;
+      padding: 6px !important;
+      padding-bottom: max(6px, env(safe-area-inset-bottom)) !important;
+      max-width: 1020px !important;
+      width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    .app-shell.kl-room-active .footer {
+      display: none !important;
+    }
+
+    /* Wszystkie 4 zakładki zawsze równo w 1 rzędzie na smartfonie! */
+    @media (max-width: 640px) {
+      .topbar {
+        padding: 8px 10px !important;
+        gap: 6px !important;
+      }
+      .brand-ico {
+        width: 34px !important;
+        height: 34px !important;
+      }
+      .brand h1 {
+        font-size: 1.06rem !important;
+        line-height: 1.15 !important;
+        margin: 0 !important;
+      }
+      .brand .sub {
+        font-size: 0.68rem !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        max-width: calc(100vw - 74px) !important;
+      }
+      .nav-tabs {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 5px !important;
+        width: 100% !important;
+      }
+      .ntab {
+        padding: 8px 2px !important;
+        font-size: 0.76rem !important;
+        white-space: nowrap !important;
+        text-align: center !important;
+        justify-content: center !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+    }
+
     .kl-hub-wrap { display:flex; flex-direction:column; gap:14px; max-width:1020px; width:100%; min-width:0; margin:0 auto; padding:4px 0 28px; box-sizing:border-box; touch-action:manipulation; }
     .kl-hub-banner { background:linear-gradient(150deg,rgba(25,36,68,.88),rgba(13,19,39,.92)); border:1.5px solid rgba(246,206,114,.38); border-radius:20px; padding:14px 16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
     .kl-hub-sec-title { margin:6px 2px 0; font-size:1.03rem; font-weight:900; color:#ffe5a3; }
@@ -102,7 +180,6 @@ function ensureHubStyles() {
     .kl-par-tab.active { background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; border-color:#ffeaad; }
     .kl-par-opt { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; font-size:0.8rem; color:#c4d3f2; padding-top:4px; border-top:1px solid rgba(255,255,255,.08); }
   `;
-  document.head.appendChild(style);
 }
 
 let activeTab = 'kingdom';
@@ -120,10 +197,10 @@ function updateHeaderStatus() {
   const hsub = $('hsub');
   if (!hsub) return;
   const isPatch = ui.lastTherapyMode === 'patch';
-  const modeStr = isPatch ? '🩹 Taśma (bez R/G)' : `👓 R/G • Kontr. P: ${cfg.rightEyeContrast}%`;
-  const testLabel = cfg.testMode ? ' • 🧪 TEST' : '';
+  const modeStr = isPatch ? '🩹 Taśma (bez R/G)' : `👓 R/G • P: ${cfg.rightEyeContrast}%`;
+  const testLabel = cfg.testMode ? ' • 🧪' : '';
   const pending = getUnsyncedSessions().length;
-  const cloudBadge = isCloudConfigured() ? (pending > 0 ? ` • ☁️⏳(${pending})` : ' • ☁️') : '';
+  const cloudBadge = isCloudConfigured() ? (pending > 0 ? ` • ☁️⏳${pending}` : ' • ☁️') : '';
   hsub.textContent = `${modeStr} • ${prof.name}${testLabel}${cloudBadge} • ${APP_VERSION}`;
 }
 
@@ -324,7 +401,11 @@ function renderTab() {
   const main = $('main');
   if (!main) return;
   if (typeof activeCleanup === 'function') { try { activeCleanup(); } catch { /* ok */ } activeCleanup = null; }
-  main.classList.toggle('kl-full-room-main', activeTab === 'kingdom');
+
+  const isRoom = activeTab === 'kingdom';
+  document.documentElement.classList.toggle('kl-lock-scroll', isRoom);
+  document.querySelector('.app-shell')?.classList.toggle('kl-room-active', isRoom);
+
   document.querySelectorAll('.ntab').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
   updateHeaderStatus();
 
