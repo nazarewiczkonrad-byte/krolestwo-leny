@@ -1,8 +1,8 @@
 /**
  * Gra 17: Łowienie Rybek (Wyspa 3: Precyzja Oko–Ręka)
- * Krok 5.7 | Prosta, czysta plansza dichoptyczna | 10 Poziomów (sterowanie pionowe Y)
+ * Krok 11.4 (v7.0) | Rybki z machającą płetwą ogonową, łódka z żagielkiem, mikro-pop po złowieniu
  *
- * Oko Lewe (Zielony): rybki do złowienia (+1), przynęta na haczyku
+ * Oko Lewe (Zielony): zielone rybki z oczkiem (+1), przynęta na haczyku
  * Oko Prawe (Czerwony): przeszkody / belki przepływające między łódką a rybkami
  * Fuzja Obuoczna: Złote Rybki Fuzji (+3) + neutralna tafla wody, łódka i żyłka
  */
@@ -14,9 +14,11 @@ import {
   getTargetRadius,
   getLevelProfile,
   drawCircle,
-  drawRoundedRect,
+  drawCuteFish,
   drawFusionTarget,
-  drawObstacleBlock
+  drawStripedObstacle,
+  spawnPopBurst,
+  updateDrawPopBursts
 } from '../core/optics.js';
 
 const WATER_Y = 98;
@@ -24,34 +26,16 @@ const HOOK_X = CW / 2;
 const LANE_YS = Object.freeze([156, 224, 292, 360, 428]);
 
 let hookY = 260;
-let entities = [];   // { kind: 'fish'|'fusion'|'obstacle', x, y, vx, r, w, h, dir, enterZoneAt, hitLogged }
+let hookPulse = 0;
+let entities = [];
+let pops = [];
 let spawnTimer = 0;
 let invulnUntil = 0;
 let lastLane = -1;
+let lastCol = null;
+let lastDt = 0.016;
 
-function drawFish(ctx, x, y, r, dir, color) {
-  ctx.save();
-  try {
-    ctx.fillStyle = color;
-    // Tułów rybki (czysty owal dla maksymalnej czytelności V=0,4)
-    ctx.beginPath();
-    ctx.ellipse(x, y, r * 1.15, r * 0.72, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Płetwa ogonowa po przeciwnej stronie do kierunku płynięcia
-    const tailX = x - dir * r * 1.05;
-    ctx.beginPath();
-    ctx.moveTo(tailX, y);
-    ctx.lineTo(tailX - dir * r * 0.65, y - r * 0.58);
-    ctx.lineTo(tailX - dir * r * 0.65, y + r * 0.58);
-    ctx.closePath();
-    ctx.fill();
-  } finally {
-    ctx.restore();
-  }
-}
-
-function drawBoatAndHook(ctx, hy, col) {
-  // Neutralna łódka na powierzchni (kotwica fuzji obuocznej)
+function drawBoatAndHook(ctx, hy, col, pulse = 0) {
   ctx.save();
   try {
     ctx.strokeStyle = col.anchorSoft;
@@ -59,6 +43,16 @@ function drawBoatAndHook(ctx, hy, col) {
     ctx.beginPath();
     ctx.moveTo(16, WATER_Y);
     ctx.lineTo(CW - 16, WATER_Y);
+    ctx.stroke();
+
+    // Mały neutralny maszt z chorągiewką (kotwica fuzji)
+    ctx.strokeStyle = col.anchorStrong;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(HOOK_X - 10, WATER_Y - 12);
+    ctx.lineTo(HOOK_X - 10, WATER_Y - 38);
+    ctx.lineTo(HOOK_X + 10, WATER_Y - 29);
+    ctx.lineTo(HOOK_X - 10, WATER_Y - 21);
     ctx.stroke();
 
     // Kadłub łódki
@@ -82,16 +76,17 @@ function drawBoatAndHook(ctx, hy, col) {
     ctx.lineTo(HOOK_X, hy - 14);
     ctx.stroke();
 
-    // Wyraźny haczyk: neutralna ramka + zielona przynęta Oka Lewego
+    // Haczyk: neutralna obręcz + zielona przynęta Oka Lewego
+    const ringR = 18 * (1 + pulse * 0.55);
     ctx.strokeStyle = col.anchorStrong;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(HOOK_X, hy, 18, 0, Math.PI * 2);
+    ctx.arc(HOOK_X, hy, ringR, 0, Math.PI * 2);
     ctx.stroke();
   } finally {
     ctx.restore();
   }
-  drawCircle(ctx, HOOK_X, hy, 11, col.target, null);
+  drawCircle(ctx, HOOK_X, hy, 11 * (1 + pulse * 0.45), col.target, null);
 }
 
 function pickLane(allowCount) {
@@ -111,7 +106,6 @@ function spawnWave(api) {
   const laneCount = lvl <= 2 ? 3 : (lvl <= 5 ? 4 : 5);
   const speedBase = (135 + lvl * 17) * prof.speedMult * 0.86;
 
-  // 1) Główna rybka (cel Oka Lewego lub Rybka Fuzji +3)
   const dir = Math.random() < 0.5 ? 1 : -1;
   const laneIdx = pickLane(laneCount);
   const laneY = LANE_YS[laneIdx];
@@ -127,11 +121,11 @@ function spawnWave(api) {
     vx: dir * speedBase * (0.92 + Math.random() * 0.16),
     r,
     dir,
+    phase: Math.random() * Math.PI * 2,
     enterZoneAt: null,
     hitLogged: false
   });
 
-  // 2) Opcjonalna czerwona przeszkoda Oka Prawego na innym pasie
   const obsChance = clamp(0.32 + lvl * 0.055, 0.32, 0.82, 0.5);
   if (Math.random() < obsChance) {
     const oDir = -dir;
@@ -148,6 +142,7 @@ function spawnWave(api) {
       h: oh,
       r: ow / 2,
       dir: oDir,
+      phase: 0,
       enterZoneAt: null,
       hitLogged: false
     });
@@ -166,10 +161,14 @@ export default {
 
   init() {
     hookY = 260;
+    hookPulse = 0;
     entities = [];
+    pops = [];
     spawnTimer = 0.2;
     invulnUntil = 0;
     lastLane = -1;
+    lastCol = null;
+    lastDt = 0.016;
   },
 
   onRoundStart(now, api) {
@@ -178,12 +177,13 @@ export default {
   },
 
   update(dt, now, api) {
+    lastDt = dt;
+    if (hookPulse > 0) hookPulse = Math.max(0, hookPulse - dt * 1.4);
+
     const kbSpeed = 460;
     if (api.input.k.up) hookY -= kbSpeed * dt;
     else if (api.input.k.down) hookY += kbSpeed * dt;
-    else if (api.input.mode === 'mouse' || api.input.mode === 'touch') {
-      hookY = api.input.py;
-    }
+    else if (api.input.mode === 'mouse' || api.input.mode === 'touch') hookY = api.input.py;
     hookY = clamp(hookY, WATER_Y + 34, CH - 38, 260);
 
     spawnTimer -= dt;
@@ -211,10 +211,9 @@ export default {
           invulnUntil = now + 750;
           api.col({ x: HOOK_X });
           api.flash('col');
+          if (lastCol) spawnPopBurst(pops, HOOK_X, hookY, lastCol.obstacle, 4);
         }
-        if ((e.dir === 1 && e.x > CW + 80) || (e.dir === -1 && e.x < -80)) {
-          entities.splice(i, 1);
-        }
+        if ((e.dir === 1 && e.x > CW + 80) || (e.dir === -1 && e.x < -80)) entities.splice(i, 1);
         continue;
       }
 
@@ -230,11 +229,12 @@ export default {
           isCrowded
         });
         api.flash(e.kind === 'fusion' ? 'fusion' : 'hit');
+        hookPulse = 0.24;
+        if (lastCol) spawnPopBurst(pops, HOOK_X, hookY, lastCol.target, e.kind === 'fusion' ? 5 : 4);
         entities.splice(i, 1);
         continue;
       }
 
-      // Pudło po wypłynięciu rybki za przeciwną krawędź ekranu
       if ((e.dir === 1 && e.x - e.r > CW + 20) || (e.dir === -1 && e.x + e.r < -20)) {
         api.miss({ x: HOOK_X, isFusion: e.kind === 'fusion', isCrowded });
         entities.splice(i, 1);
@@ -242,8 +242,9 @@ export default {
     }
   },
 
-  draw(ctx, col) {
-    // Delikatne linie torów wód jako subtelna kotwica
+  draw(ctx, col, api) {
+    lastCol = col;
+
     ctx.save();
     try {
       ctx.strokeStyle = col.anchorSoft;
@@ -255,33 +256,34 @@ export default {
         ctx.lineTo(CW - 20, LANE_YS[i]);
         ctx.stroke();
       }
-    } finally {
-      ctx.restore();
-    }
+    } finally { ctx.restore(); }
 
+    const tSec = (api?.now || 0) / 1000;
+    const pulse = 1 + Math.sin(tSec * 8) * 0.05;
     for (let i = 0; i < entities.length; i += 1) {
       const e = entities[i];
       if (e.kind === 'obstacle') {
-        drawObstacleBlock(ctx, e.x - e.w / 2, e.y - e.h / 2, e.w, e.h, col, 8);
+        drawStripedObstacle(ctx, e.x - e.w / 2, e.y - e.h / 2, e.w, e.h, col, 8);
       } else if (e.kind === 'fusion') {
-        drawFusionTarget(ctx, e.x, e.y, e.r, col, 'star');
+        drawFusionTarget(ctx, e.x, e.y, e.r * pulse, col, 'star');
       } else {
-        drawFish(ctx, e.x, e.y, e.r, e.dir, col.target);
+        drawCuteFish(ctx, e.x, e.y, e.r, e.dir, col.target, col.bg, tSec * 12 + e.phase);
       }
     }
 
-    drawBoatAndHook(ctx, hookY, col);
+    updateDrawPopBursts(ctx, pops, lastDt);
+    drawBoatAndHook(ctx, hookY, col, hookPulse);
   },
 
   drawCountdown(ctx, col) {
-    drawBoatAndHook(ctx, hookY, col);
+    drawBoatAndHook(ctx, hookY, col, 0);
   },
 
   drawPreview(ctx, col, level) {
     const r = getTargetRadius(level, 1);
-    drawBoatAndHook(ctx, 260, col);
-    drawFish(ctx, 210, 224, Math.max(18, r), 1, col.target);
-    drawObstacleBlock(ctx, 560, 280, 56, 24, col, 8);
+    drawBoatAndHook(ctx, 260, col, 0);
+    drawCuteFish(ctx, 210, 224, Math.max(18, r), 1, col.target, col.bg, 0.4);
+    drawStripedObstacle(ctx, 560, 280, 56, 24, col, 8);
     drawFusionTarget(ctx, 540, 360, 22, col, 'star');
   }
 };
