@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v6.10: Kalendarz 7 Naklejek + Pojedynek Rodzic vs Lena!)
- * Krok 10.5 | 33 gry (24 R/G + 9 badawczych PL + 8 Akcji bez R/G) + pełnoekranowy True Pou
+ * Królestwo Leny — Główny router aplikacji (v7.0: Klaser Naklejek, Gra Niespodzianka, Cel 10 min)
+ * Krok 11.5 | 33 gry (24 R/G + 9 badawczych PL + 8 Akcji bez R/G) + pełnoekranowy True Pou
  */
 
 import {
@@ -15,6 +15,7 @@ import {
   getGameStars,
   getMaxUnlockedLevel,
   getPlBestThreshold,
+  grantSurpriseBonus,
   loadUiState,
   saveUiState,
   setSelectedTherapyMode,
@@ -32,6 +33,7 @@ import { launchGameSession } from './core/engine.js';
 import { renderProgressView, renderCompareView, evaluateAutoBalance } from './core/compare.js';
 import { buildModeSwitchBarHtml, bindModeSwitchBar, openModeChoiceModal } from './core/modegate.js';
 import { buildAdventureCardHtml, bindAdventureCard } from './core/adventure.js';
+import { hapticTap } from './core/haptics.js';
 import {
   isCloudConfigured,
   isParentCloudSignedIn,
@@ -43,6 +45,7 @@ import {
 } from './core/cloud.js';
 import {
   ISLANDS,
+  GAMES_CATALOG,
   getGamesByIsland,
   getPlGames,
   getPatchActionGames,
@@ -79,6 +82,28 @@ function formatPlBest(gameId, val) {
   return `${Math.round(v)}%`;
 }
 
+function pickSurpriseGame(activeMode, pet, ui, cfg) {
+  const pool = GAMES_CATALOG.filter((g) => g.available && (activeMode === 'patch' ? (g.mode === 'patch' || g.patchReady) : g.mode === 'dichoptic'));
+  if (!pool.length) return null;
+
+  const sessions = loadSessions();
+  const playedToday = new Set(pet.daily?.gamesPlayedToday || []);
+  const notToday = pool.filter((g) => !playedToday.has(g.id));
+  const candidates = notToday.length > 0 ? notToday : pool;
+
+  const scored = candidates.map((g) => {
+    const idx = sessions.findIndex((s) => s && s.gameId === g.id && (s.therapyMode || 'dichoptic') === activeMode);
+    return { g, staleness: idx < 0 ? 9999 : idx };
+  }).sort((a, b) => b.staleness - a.staleness);
+
+  const topBucket = scored.slice(0, Math.min(4, scored.length));
+  const chosen = topBucket[Math.floor(Math.random() * topBucket.length)].g;
+  const starKey = (activeMode === 'patch' && !chosen.isPlGame) ? `${chosen.id}__patch` : chosen.id;
+  const maxUnlocked = getMaxUnlockedLevel(pet, starKey, cfg.unlockAllLevels);
+  const level = Math.round(clamp(Number(ui.lastLevelByGame?.[starKey]) || 1, 1, maxUnlocked, 1));
+  return { gameId: chosen.id, level, therapyMode: activeMode };
+}
+
 function ensureHubStyles() {
   let style = document.getElementById('kl-hub-styles');
   if (!style) { style = document.createElement('style'); style.id = 'kl-hub-styles'; document.head.appendChild(style); }
@@ -111,6 +136,12 @@ function ensureHubStyles() {
     }
     .kl-hub-wrap { display:flex; flex-direction:column; gap:14px; max-width:1020px; width:100%; min-width:0; margin:0 auto; padding:4px 0 28px; box-sizing:border-box; touch-action:manipulation; }
     .kl-hub-banner { background:linear-gradient(150deg,rgba(25,36,68,.88),rgba(13,19,39,.92)); border:1.5px solid rgba(246,206,114,.38); border-radius:20px; padding:14px 16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+    .kl-goal-card { background:linear-gradient(150deg,rgba(26,42,74,.90),rgba(13,20,40,.94)); border:1.5px solid rgba(104,224,158,.44); border-radius:18px; padding:12px 15px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+    .kl-goal-left { flex:1 1 220px; min-width:0; display:flex; flex-direction:column; gap:5px; }
+    .kl-goal-bar { width:100%; height:9px; border-radius:999px; background:rgba(255,255,255,.12); overflow:hidden; }
+    .kl-goal-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#5ee098,#f7cf6a); transition:width .25s ease; }
+    .kl-surprise-btn { appearance:none; flex:0 1 auto; border:1.5px solid #ffd4f2; background:linear-gradient(135deg,#9f46c9,#e8589a); color:#fff; font-weight:900; font-size:0.88rem; padding:10px 15px; border-radius:14px; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 18px rgba(176,72,168,.35); white-space:nowrap; }
+    .kl-surprise-btn:disabled { opacity:.55; cursor:not-allowed; }
     .kl-hub-sec-title { margin:4px 2px 0; font-size:1.02rem; font-weight:900; color:#ffe5a3; }
     .kl-hub-islands { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:10px; }
     .kl-isl-btn { appearance:none; text-align:left; background:rgba(15,22,44,.84); border:1.5px solid rgba(255,255,255,.16); border-radius:16px; padding:11px 13px; color:#dfe7fb; cursor:pointer; touch-action:manipulation; }
@@ -209,7 +240,7 @@ function goToGamesWithPrompt() {
   renderTab();
 }
 
-async function startSingleGame({ gameId, level, therapyMode, versusParent = false }) {
+async function startSingleGame({ gameId, level, therapyMode, versusParent = false, isSurprise = false }) {
   hubErrorMsg = '';
   hubNoticeMsg = '';
   try {
@@ -224,7 +255,14 @@ async function startSingleGame({ gameId, level, therapyMode, versusParent = fals
       onSessionSaved: handleAfterSessionSaved,
       onCloudSyncNeeded: triggerPostRoundCloudSync,
       onSwitchMode: (otherMode) => { setSelectedTherapyMode(otherMode); renderTab(); },
-      onExit: () => renderTab()
+      onExit: (res) => {
+        if (isSurprise && res?.saved) {
+          grantSurpriseBonus();
+          hubNoticeMsg = '🎲 Brawo! Bonus za Grę Niespodziankę: +5 💎!';
+          triggerPostRoundCloudSync();
+        }
+        renderTab();
+      }
     });
   } catch (err) {
     hubErrorMsg = err?.message || 'Nie udało się uruchomić gry.';
@@ -279,6 +317,11 @@ function renderGamesHub(main) {
   const activeMode = ui.lastTherapyMode === 'patch' ? 'patch' : 'dichoptic';
   const daily = getDailyLimitStatus(pet, cfg, activeMode);
 
+  const goalTargetSec = 600;
+  const goalPct = Math.min(100, Math.round((daily.totalPlayedSec / goalTargetSec) * 100));
+  const goalMinDone = (daily.totalPlayedSec / 60).toFixed(1).replace('.0', '');
+  const goalDone = daily.totalPlayedSec >= goalTargetSec;
+
   let contentHtml = '';
   if (activeMode === 'patch') {
     const plGames = getPlGames(); const actionGames = getPatchActionGames();
@@ -309,6 +352,17 @@ function renderGamesHub(main) {
   main.innerHTML = `
     <div class="kl-hub-wrap">
       ${buildModeSwitchBarHtml(activeMode)}
+      <section class="kl-goal-card">
+        <div class="kl-goal-left">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:0.86rem;">
+            <strong style="color:${goalDone ? '#9bf3b4' : '#ffe5a3'};">${goalDone ? '🎉 Dzisiejsza Super Moc: Cel 10 min zdobyty!' : '⚡ Dzisiejsza Super Moc Oczu'}</strong>
+            <span style="font-weight:800;color:#d6e6ff;">${goalMinDone} / 10 min</span>
+          </div>
+          <div class="kl-goal-bar"><div class="kl-goal-fill" style="width:${goalPct}%;"></div></div>
+          <div style="font-size:0.75rem;color:#b8c8ec;">Krótkie codzienne treningi działają najlepiej — nie wiesz co wybrać? Wylosuj grę!</div>
+        </div>
+        <button type="button" class="kl-surprise-btn" id="kl-surprise-btn">🎲 Zaskocz mnie! (+5 💎)</button>
+      </section>
       ${buildAdventureCardHtml(activeMode)}
       ${buildWeeklyCalendarCardHtml(pet, { compact: true })}
       ${hubNoticeMsg ? `<div class="kl-hub-ok">${escapeHtml(hubNoticeMsg)}</div>` : ''}
@@ -316,7 +370,7 @@ function renderGamesHub(main) {
       ${contentHtml}
     </div>`;
 
-  bindModeSwitchBar(main, () => { hubErrorMsg = ''; hubNoticeMsg = ''; renderTab(); });
+  bindModeSwitchBar(main, () => { hapticTap(); hubErrorMsg = ''; hubNoticeMsg = ''; renderTab(); });
   bindAdventureCard(main, {
     onLaunch: (opts) => startSingleGame(opts),
     onClaimed: () => { updateHeaderStatus(); renderTab(); }
@@ -328,13 +382,23 @@ function renderGamesHub(main) {
       renderTab();
     }
   });
-  main.querySelectorAll('[data-island]').forEach((b) => b.addEventListener('click', () => { hubErrorMsg = ''; hubNoticeMsg = ''; saveUiState({ lastIsland: Number(b.dataset.island) }); renderTab(); }));
-  main.querySelectorAll('[data-pick-key]').forEach((b) => b.addEventListener('click', () => { const c = loadUiState(); saveUiState({ lastLevelByGame: { ...(c.lastLevelByGame || {}), [b.dataset.pickKey]: Number(b.dataset.pickLvl) } }); renderTab(); }));
+  main.querySelector('#kl-surprise-btn')?.addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    const pick = pickSurpriseGame(activeMode, pet, ui, cfg);
+    if (!pick) return;
+    hapticTap();
+    btn.disabled = true; btn.textContent = '🎲 Losuję...';
+    startSingleGame({ ...pick, isSurprise: true });
+  });
+  main.querySelectorAll('[data-island]').forEach((b) => b.addEventListener('click', () => { hapticTap(); hubErrorMsg = ''; hubNoticeMsg = ''; saveUiState({ lastIsland: Number(b.dataset.island) }); renderTab(); }));
+  main.querySelectorAll('[data-pick-key]').forEach((b) => b.addEventListener('click', () => { hapticTap(); const c = loadUiState(); saveUiState({ lastLevelByGame: { ...(c.lastLevelByGame || {}), [b.dataset.pickKey]: Number(b.dataset.pickLvl) } }); renderTab(); }));
   main.querySelectorAll('[data-launch-game]').forEach((b) => b.addEventListener('click', () => {
+    hapticTap();
     b.disabled = true; b.textContent = '⏳ Wczytywanie...';
     startSingleGame({ gameId: b.dataset.launchGame, level: Number(b.dataset.launchLvl) || 1, therapyMode: b.dataset.launchMode, versusParent: false });
   }));
   main.querySelectorAll('[data-launch-duel]').forEach((b) => b.addEventListener('click', () => {
+    hapticTap();
     b.disabled = true; b.textContent = '⏳ Start pojedynku...';
     startSingleGame({ gameId: b.dataset.launchDuel, level: Number(b.dataset.launchLvl) || 1, therapyMode: b.dataset.launchMode, versusParent: true });
   }));
@@ -421,6 +485,7 @@ function renderTab() {
 
 document.querySelectorAll('.ntab').forEach((b) => b.addEventListener('click', () => {
   if (!b.dataset.tab) return;
+  hapticTap();
   hubErrorMsg = '';
   hubNoticeMsg = '';
   if (b.dataset.tab === 'games' && activeTab !== 'games') { goToGamesWithPrompt(); return; }
