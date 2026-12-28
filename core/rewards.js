@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v6.10 — Zakładka „🎁 Nagrody” + Kalendarz 7 Naklejek Pon–Nd
- * Krok 10.5 | Misje, Ścieżka XP, Kalendarz Tygodnia (5/7 = Królewska Nagroda), Mini-Test 20s
+ * Królestwo Leny v7.0 — Zakładka „🎁 Nagrody” + Kalendarz 7 Naklejek + Trwały Klaser Naklejek
+ * Krok 11.5 | Misje, Ścieżka XP, Klaser Naklejek Kolekcjonera, Mini-Test 20s
  */
 
 import {
@@ -9,7 +9,8 @@ import {
   getXpProgress,
   getGameStars,
   getWeekdayIndexMon0,
-  claimWeeklyStickerChest
+  claimWeeklyStickerChest,
+  WEEK_STICKERS
 } from './storage.js';
 import {
   renderMissionsSection,
@@ -20,14 +21,20 @@ import { LEVEL_MILESTONES, SHOP_ITEMS, getMasterTitle } from './pou.js';
 import { openWeeklyEyeTestModal, getLatestEyeTestSummary } from './eyetest.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { ISLANDS, getGamesByIsland } from '../games/registry.js';
+import { hapticTap, hapticChest } from './haptics.js';
 
 const WEEK_DAY_LABELS = Object.freeze(['Pon', 'Wt', 'Śr', 'Czw', 'Pt', 'Sob', 'Nd']);
-const WEEK_STICKERS = Object.freeze(['⭐', '💎', '🦋', '🌈', '🌸', '🦄', '👑']);
+const ALBUM_MILESTONES = Object.freeze([7, 14, 21, 30, 50]);
 
 function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function formatShortDate(dateKey) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || ''));
+  return m ? `${m[3]}.${m[2]}` : String(dateKey || '');
 }
 
 function countModeStars(pet, mode) {
@@ -67,9 +74,6 @@ function ensureWeeklyCalendarStyles() {
   document.head.appendChild(style);
 }
 
-/**
- * Wspólny komponent Kalendarza 7 Naklejek Pon–Nd (używany w „🎮 Graj” i „🎁 Nagrody”)
- */
 export function buildWeeklyCalendarCardHtml(pet = loadPetState(), opts = {}) {
   ensureWeeklyCalendarStyles();
   const cal = pet?.weeklyCalendar || { days: [], chestClaimed: false };
@@ -77,6 +81,7 @@ export function buildWeeklyCalendarCardHtml(pet = loadPetState(), opts = {}) {
   const todayIdx = getWeekdayIndexMon0();
   const count = daysSet.size;
   const canClaim = count >= 5 && !cal.chestClaimed;
+  const albumTotal = Array.isArray(pet?.stickerAlbum) ? pet.stickerAlbum.length : count;
 
   const daysHtml = WEEK_DAY_LABELS.map((lbl, idx) => {
     const done = daysSet.has(idx);
@@ -91,13 +96,13 @@ export function buildWeeklyCalendarCardHtml(pet = loadPetState(), opts = {}) {
 
   let footerHtml = '';
   if (cal.chestClaimed) {
-    footerHtml = '<div class="kl-wcal-claimed">👑 Królewska Nagroda Tygodnia odebrana! (+80 💎, +60 XP, 2 Magiczne Przysmaki)</div>';
+    footerHtml = `<div class="kl-wcal-claimed">👑 Królewska Nagroda Tygodnia odebrana! • W Klaserze: ${albumTotal} naklejek</div>`;
   } else if (canClaim) {
     footerHtml = '<button type="button" class="kl-wcal-claim" data-claim-weekly-chest="1">👑 Odbierz Królewską Nagrodę Tygodnia! (+80 💎, +60 XP, 2 Przysmaki)</button>';
   } else {
     const left = 5 - count;
     const word = left === 1 ? 'naklejka' : (left <= 4 ? 'naklejki' : 'naklejek');
-    footerHtml = `<div class="kl-wcal-foot"><span>1 runda dziennie (R/G lub Taśma) przykleja naklejkę!</span><span>Do 👑 Nagrody: <strong>jeszcze ${left} ${word}</strong></span></div>`;
+    footerHtml = `<div class="kl-wcal-foot"><span>📒 W Klaserze: <strong>${albumTotal}</strong> • 1 runda dziennie przykleja naklejkę!</span><span>Do 👑 Nagrody: <strong>jeszcze ${left} ${word}</strong></span></div>`;
   }
 
   return `
@@ -117,6 +122,7 @@ export function bindWeeklyCalendarCard(container, opts = {}) {
     btn.addEventListener('click', () => {
       const updated = claimWeeklyStickerChest();
       if (!updated) return;
+      hapticChest();
       if (isCloudConfigured()) syncPetState().catch(() => {});
       opts.onClaimed?.(updated);
     });
@@ -146,6 +152,11 @@ function ensureRewardsStyles() {
     .kl-rw-mile { background:rgba(10,16,34,.82); border:1.5px solid rgba(255,255,255,.14); border-radius:15px; padding:12px; display:flex; flex-direction:column; gap:6px; }
     .kl-rw-mile.ready { border-color:#ffd978; background:linear-gradient(155deg,rgba(66,52,20,.72),rgba(18,24,48,.92)); }
     .kl-rw-mile.done { border-color:rgba(102,224,158,.45); opacity:.84; }
+    .kl-rw-album { display:grid; grid-template-columns:repeat(auto-fill,minmax(76px,1fr)); gap:8px; margin-top:10px; }
+    .kl-rw-stk { background:linear-gradient(160deg,rgba(32,54,48,.82),rgba(13,22,40,.94)); border:1.5px solid rgba(104,224,158,.58); border-radius:14px; padding:9px 4px; display:flex; flex-direction:column; align-items:center; gap:3px; text-align:center; }
+    .kl-rw-stk.locked { background:rgba(10,16,34,.62); border-color:rgba(255,255,255,.12); opacity:.58; }
+    .kl-rw-stk-ico { font-size:1.55rem; line-height:1.1; }
+    .kl-rw-stk-dt { font-size:0.72rem; font-weight:800; color:#dce7ff; }
     .kl-rw-msg { min-height:20px; font-size:0.86rem; font-weight:700; color:#9bf3b4; margin:8px 0 4px; }
     .kl-pou-btn { appearance:none; border:1.5px solid rgba(246,206,114,.44); background:linear-gradient(180deg,rgba(54,74,128,.9),rgba(30,44,82,.94)); color:#fff9ea; font-weight:800; font-size:0.82rem; padding:7px 11px; border-radius:11px; cursor:pointer; touch-action:manipulation; }
     .kl-pou-btn-gold { background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; border-color:#ffeaad; }
@@ -187,12 +198,35 @@ export function renderRewardsView(container, callbacks = {}) {
     const plMaxStars = getGamesByIsland(5).length * 30;
     const readyMissions = countAvailableMissionRewards(pet);
     const unclaimedLvls = LEVEL_MILESTONES.filter((m) => pet.level >= m.level && !pet.claimedLevelRewards.includes(m.level)).length;
+    const album = Array.isArray(pet.stickerAlbum) ? [...pet.stickerAlbum].reverse() : [];
     const rgEye = getLatestEyeTestSummary(pet, 'dichoptic');
     const patchEye = getLatestEyeTestSummary(pet, 'patch');
 
     let bodyHtml = '';
     if (subTab === 'missions') {
       bodyHtml = '<div id="kl-rw-missions-host"></div>';
+    } else if (subTab === 'album') {
+      const nextGoal = ALBUM_MILESTONES.find((m) => m > album.length) || (album.length + 10);
+      const lockedCount = Math.max(2, Math.min(5, nextGoal - album.length));
+      const earnedHtml = album.map((st) => `
+        <div class="kl-rw-stk">
+          <div class="kl-rw-stk-ico">${escapeHtml(st.ico)}</div>
+          <div class="kl-rw-stk-dt">${escapeHtml(formatShortDate(st.date))}</div>
+          <div style="font-size:0.68rem;color:#9ee8bd;">${st.mode === 'patch' ? '🩹 Taśma' : '👓 R/G'}</div>
+        </div>`).join('');
+      const futureHtml = Array.from({ length: lockedCount }, (_, i) => `
+        <div class="kl-rw-stk locked">
+          <div class="kl-rw-stk-ico">✨</div>
+          <div class="kl-rw-stk-dt">#${album.length + i + 1}</div>
+          <div style="font-size:0.68rem;color:#9eb0d8;">Zagraj!</div>
+        </div>`).join('');
+
+      bodyHtml = `
+        <p style="margin:4px 0 8px;font-size:0.86rem;color:#c7d4f2;">
+          Twój trwały album kolekcjonera! Każda naklejka z Kalendarza Pon–Nd zostaje tu na zawsze.
+          Zebrano już: <strong style="color:#ffe5a3;">${album.length}</strong> (kolejny próg albumu: <strong>${nextGoal}</strong>).
+        </p>
+        <div class="kl-rw-album">${earnedHtml}${futureHtml}</div>`;
     } else if (subTab === 'road') {
       bodyHtml = `
         <p style="margin:4px 0 8px;font-size:0.86rem;color:#c7d4f2;">
@@ -244,6 +278,7 @@ export function renderRewardsView(container, callbacks = {}) {
         <section class="kl-rw-card">
           <div class="kl-rw-row">
             <button type="button" class="kl-rw-pill ${subTab === 'missions' ? 'active' : ''}" data-sub="missions">🎯 Misje & Odznaki ${readyMissions > 0 ? `(${readyMissions} 🎁)` : ''}</button>
+            <button type="button" class="kl-rw-pill ${subTab === 'album' ? 'active' : ''}" data-sub="album">📒 Klaser (${album.length})</button>
             <button type="button" class="kl-rw-pill ${subTab === 'road' ? 'active' : ''}" data-sub="road">🏆 Ścieżka XP ${unclaimedLvls > 0 ? `(${unclaimedLvls} 🎁)` : ''}</button>
             <button type="button" class="kl-rw-pill ${subTab === 'eyetest' ? 'active' : ''}" data-sub="eyetest">👁️ Mini-Test 20s ${(rgEye.due || patchEye.due) ? '✨' : ''}</button>
           </div>
@@ -260,22 +295,24 @@ export function renderRewardsView(container, callbacks = {}) {
       }
     });
 
-    container.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => { subTab = b.dataset.sub; toastMsg = ''; render(); }));
+    container.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => { hapticTap(); subTab = b.dataset.sub; toastMsg = ''; render(); }));
     container.querySelectorAll('[data-claim-lvl]').forEach((b) => b.addEventListener('click', () => {
       const m = LEVEL_MILESTONES.find((x) => x.level === Number(b.dataset.claimLvl)); if (!m) return;
       const p = loadPetState(); if (p.level < m.level || p.claimedLevelRewards.includes(m.level)) return;
+      hapticChest();
       p.claimedLevelRewards.push(m.level); p.emeralds += m.emeralds;
       if (m.unlockItem) applyRewardUnlock(p, m.unlockItem);
       savePetState(p, true); if (isCloudConfigured()) syncPetState().catch(() => {});
       toastMsg = `🎁 Odebrano nagrodę Poziomu ${m.level}: ${m.title}!`; callbacks.onStateChanged?.(); render();
     }));
     container.querySelectorAll('[data-run-et]').forEach((b) => b.addEventListener('click', () => {
+      hapticTap();
       openWeeklyEyeTestModal({ initialMode: b.dataset.runEt, onComplete: (res) => { toastMsg = `👁️ Zapisano wynik (${res.mode === 'patch' ? 'Taśma' : 'R/G'}): ${res.minMm} mm!`; callbacks.onStateChanged?.(); render(); } });
     }));
     if (subTab === 'missions') {
       renderMissionsSection(container.querySelector('#kl-rw-missions-host'), {
         onMessage: (msg) => { toastMsg = msg; },
-        onRewardClaimed: () => { callbacks.onStateChanged?.(); render(); }
+        onRewardClaimed: () => { hapticChest(); callbacks.onStateChanged?.(); render(); }
       });
     }
   }
