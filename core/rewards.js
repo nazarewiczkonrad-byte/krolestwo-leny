@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v5.0 — Zakładka „🎁 Nagrody” (Misje, Ścieżka XP, 48 Odznak, Mini-Test 20s)
- * Krok 7.4 | Czysty ES Module | Osobne gwiazdki R/G (720) i Taśma PL (150)
+ * Królestwo Leny v6.0 — Zakładka „🎁 Nagrody” (Misje, Ścieżka XP, 50 Odznak, Mini-Test 20s)
+ * Krok 9.6b | Osobne gwiazdki R/G (720) i Taśma PL (270) = 990 gwiazdek!
  */
 
 import {
@@ -53,7 +53,6 @@ function ensureRewardsStyles() {
     .kl-rw-mile.ready { border-color:#ffd978; background:linear-gradient(155deg,rgba(66,52,20,.72),rgba(18,24,48,.92)); }
     .kl-rw-mile.done { border-color:rgba(102,224,158,.45); opacity:.84; }
     .kl-rw-msg { min-height:20px; font-size:0.86rem; font-weight:700; color:#9bf3b4; margin:8px 0 4px; }
-    /* Wspólne klasy przycisków używane przez missions.js również bez odwiedzania Pupila */
     .kl-pou-btn { appearance:none; border:1.5px solid rgba(246,206,114,.44); background:linear-gradient(180deg,rgba(54,74,128,.9),rgba(30,44,82,.94)); color:#fff9ea; font-weight:800; font-size:0.82rem; padding:7px 11px; border-radius:11px; cursor:pointer; touch-action:manipulation; }
     .kl-pou-btn-gold { background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; border-color:#ffeaad; }
     .kl-pou-pill { appearance:none; padding:5px 10px; border-radius:999px; border:1.5px solid rgba(255,255,255,.18); background:rgba(12,18,36,.8); color:#d5def5; font-size:0.78rem; font-weight:700; cursor:pointer; }
@@ -66,7 +65,8 @@ function applyRewardUnlock(pet, itemId) {
   const item = SHOP_ITEMS.find((x) => x.id === itemId);
   if (!item) return;
   if (!pet.ownedItems.includes(item.id)) pet.ownedItems.push(item.id);
-  if (item.cat === 'species') pet.species = item.val;
+  if (item.cat === 'wallpaper') pet.roomTheme = item.val;
+  else if (item.cat === 'species') pet.species = item.val;
   else if (item.cat === 'fur') pet.furColor = item.val;
   else if (item.cat === 'house') pet.houseLevel = Math.max(pet.houseLevel || 1, item.val);
   else if (item.cat === 'garden') {
@@ -82,7 +82,7 @@ export function renderRewardsView(container, callbacks = {}) {
   if (!container) return () => {};
   ensureRewardsStyles();
 
-  let subTab = 'missions'; // 'missions' | 'road' | 'eyetest'
+  let subTab = 'missions';
   let toastMsg = '';
 
   function render() {
@@ -90,6 +90,7 @@ export function renderRewardsView(container, callbacks = {}) {
     const xp = getXpProgress(pet.xp);
     const rgStars = countModeStars(pet, 'dichoptic');
     const plStars = countModeStars(pet, 'patch');
+    const plMaxStars = getGamesByIsland(5).length * 30;
     const readyMissions = countAvailableMissionRewards(pet);
     const unclaimedLvls = LEVEL_MILESTONES.filter((m) => pet.level >= m.level && !pet.claimedLevelRewards.includes(m.level)).length;
     const rgEye = getLatestEyeTestSummary(pet, 'dichoptic');
@@ -105,20 +106,8 @@ export function renderRewardsView(container, callbacks = {}) {
         </p>
         <div class="kl-rw-road">
           ${LEVEL_MILESTONES.map((m) => {
-            const reached = pet.level >= m.level;
-            const claimed = pet.claimedLevelRewards.includes(m.level);
-            return `
-              <div class="kl-rw-mile ${claimed ? 'done' : (reached ? 'ready' : '')}">
-                <strong style="color:#ffe39d;">Poziom ${m.level}</strong>
-                <span style="font-size:0.84rem;color:#e6eeff;">${escapeHtml(m.title)}</span>
-                <div style="margin-top:auto;">
-                  ${claimed
-                    ? '<span style="font-size:0.8rem;color:#8cf2ad;font-weight:800;">✓ Odebrano</span>'
-                    : (reached
-                        ? `<button type="button" class="kl-rw-btn kl-rw-btn-gold" data-claim-lvl="${m.level}">🎁 Odbierz!</button>`
-                        : `<span style="font-size:0.78rem;color:#9eb0d8;">🔒 Jeszcze ${m.level - pet.level} poz.</span>`)}
-                </div>
-              </div>`;
+            const reached = pet.level >= m.level; const claimed = pet.claimedLevelRewards.includes(m.level);
+            return `<div class="kl-rw-mile ${claimed ? 'done' : (reached ? 'ready' : '')}"><strong style="color:#ffe39d;">Poziom ${m.level}</strong><span style="font-size:0.84rem;color:#e6eeff;">${escapeHtml(m.title)}</span><div style="margin-top:auto;">${claimed ? '<span style="font-size:0.8rem;color:#8cf2ad;font-weight:800;">✓ Odebrano</span>' : (reached ? `<button type="button" class="kl-rw-btn kl-rw-btn-gold" data-claim-lvl="${m.level}">🎁 Odbierz!</button>` : `<span style="font-size:0.78rem;color:#9eb0d8;">🔒 Jeszcze ${m.level - pet.level} poz.</span>`)}</div></div>`;
           }).join('')}
         </div>`;
     } else {
@@ -135,14 +124,8 @@ export function renderRewardsView(container, callbacks = {}) {
           <button type="button" class="kl-rw-btn" data-run-et="patch">🩹 Test 20s (Taśma) ${patchEye.due ? '🎁' : '✓'}</button>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px;">
-          <div style="display:flex;flex-direction:column;gap:6px;">
-            <strong style="font-size:0.84rem;color:#ffe39d;">👓 Historia (Okulary R/G):</strong>
-            ${renderHist(rgEye.history)}
-          </div>
-          <div style="display:flex;flex-direction:column;gap:6px;">
-            <strong style="font-size:0.84rem;color:#a8d8ff;">🩹 Historia (Matowa Taśma):</strong>
-            ${renderHist(patchEye.history)}
-          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;"><strong style="font-size:0.84rem;color:#ffe39d;">👓 Historia (Okulary R/G):</strong>${renderHist(rgEye.history)}</div>
+          <div style="display:flex;flex-direction:column;gap:6px;"><strong style="font-size:0.84rem;color:#a8d8ff;">🩹 Historia (Matowa Taśma):</strong>${renderHist(patchEye.history)}</div>
         </div>`;
     }
 
@@ -150,17 +133,14 @@ export function renderRewardsView(container, callbacks = {}) {
       <div class="kl-rw-wrap">
         <section class="kl-rw-card">
           <div class="kl-rw-row" style="justify-content:space-between;">
-            <div>
-              <strong style="font-size:1.12rem;color:#ffe39d;">🎁 Nagrody i Osiągnięcia • ${escapeHtml(pet.petName)}</strong>
-              <span style="font-size:0.84rem;color:#c9d6f2;margin-left:6px;">${escapeHtml(getMasterTitle(xp.level))}</span>
-            </div>
+            <div><strong style="font-size:1.12rem;color:#ffe39d;">🎁 Nagrody i Osiągnięcia • ${escapeHtml(pet.petName)}</strong><span style="font-size:0.84rem;color:#c9d6f2;margin-left:6px;">${escapeHtml(getMasterTitle(xp.level))}</span></div>
             <span style="font-size:0.84rem;color:#ffe5a3;font-weight:800;">Poz. ${xp.level} / 50 (${pet.xp} XP)</span>
           </div>
           <div class="kl-rw-xpbar"><div class="kl-rw-xpfill" style="width:${xp.pct}%;"></div></div>
           <div class="kl-rw-stats">
             <div class="kl-rw-stat"><div class="kl-rw-stat-k">💎 Szmaragdy</div><div class="kl-rw-stat-v">${pet.emeralds}</div></div>
             <div class="kl-rw-stat"><div class="kl-rw-stat-k">⭐ Okulary R/G</div><div class="kl-rw-stat-v">${rgStars} / 720</div></div>
-            <div class="kl-rw-stat"><div class="kl-rw-stat-k">🩹 Taśma PL</div><div class="kl-rw-stat-v">${plStars} / 150</div></div>
+            <div class="kl-rw-stat"><div class="kl-rw-stat-k">🩹 Taśma PL</div><div class="kl-rw-stat-v">${plStars} / ${plMaxStars}</div></div>
             <div class="kl-rw-stat"><div class="kl-rw-stat-k">🔥 Seria dni</div><div class="kl-rw-stat-v">${pet.streakDays} dni</div></div>
           </div>
         </section>
@@ -176,43 +156,22 @@ export function renderRewardsView(container, callbacks = {}) {
         </section>
       </div>`;
 
-    container.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => {
-      subTab = b.dataset.sub; toastMsg = ''; render();
-    }));
-
+    container.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => { subTab = b.dataset.sub; toastMsg = ''; render(); }));
     container.querySelectorAll('[data-claim-lvl]').forEach((b) => b.addEventListener('click', () => {
-      const m = LEVEL_MILESTONES.find((x) => x.level === Number(b.dataset.claimLvl));
-      if (!m) return;
-      const p = loadPetState();
-      if (p.level < m.level || p.claimedLevelRewards.includes(m.level)) return;
-      p.claimedLevelRewards.push(m.level);
-      p.emeralds += m.emeralds;
+      const m = LEVEL_MILESTONES.find((x) => x.level === Number(b.dataset.claimLvl)); if (!m) return;
+      const p = loadPetState(); if (p.level < m.level || p.claimedLevelRewards.includes(m.level)) return;
+      p.claimedLevelRewards.push(m.level); p.emeralds += m.emeralds;
       if (m.unlockItem) applyRewardUnlock(p, m.unlockItem);
-      savePetState(p, true);
-      if (isCloudConfigured()) syncPetState().catch(() => {});
-      toastMsg = `🎁 Odebrano nagrodę Poziomu ${m.level}: ${m.title}!`;
-      callbacks.onStateChanged?.();
-      render();
+      savePetState(p, true); if (isCloudConfigured()) syncPetState().catch(() => {});
+      toastMsg = `🎁 Odebrano nagrodę Poziomu ${m.level}: ${m.title}!`; callbacks.onStateChanged?.(); render();
     }));
-
     container.querySelectorAll('[data-run-et]').forEach((b) => b.addEventListener('click', () => {
-      openWeeklyEyeTestModal({
-        initialMode: b.dataset.runEt,
-        onComplete: (res) => {
-          toastMsg = `👁️ Zapisano wynik (${res.mode === 'patch' ? 'Taśma' : 'R/G'}): ${res.minMm} mm!`;
-          callbacks.onStateChanged?.();
-          render();
-        }
-      });
+      openWeeklyEyeTestModal({ initialMode: b.dataset.runEt, onComplete: (res) => { toastMsg = `👁️ Zapisano wynik (${res.mode === 'patch' ? 'Taśma' : 'R/G'}): ${res.minMm} mm!`; callbacks.onStateChanged?.(); render(); } });
     }));
-
     if (subTab === 'missions') {
       renderMissionsSection(container.querySelector('#kl-rw-missions-host'), {
         onMessage: (msg) => { toastMsg = msg; },
-        onRewardClaimed: () => {
-          callbacks.onStateChanged?.();
-          render();
-        }
+        onRewardClaimed: () => { callbacks.onStateChanged?.(); render(); }
       });
     }
   }
