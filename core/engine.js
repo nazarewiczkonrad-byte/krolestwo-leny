@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny Silnik Gier 60fps (v7.0: 5 Kłódek PL + Rodzic vs Lena + Delikatna Haptyka!)
- * Krok 11.1 | ZERO dźwięku | Przełącznik 📳/📴 w HUD + tura Rodzica w pełni izolowana
+ * Królestwo Leny — Główny Silnik Gier 60fps (v7.0: Konfetti, Mikro-Fabuła, Asystent Bez Frustracji + Haptyka)
+ * Krok 11.2 | ZERO dźwięku | Konfetti wyłącznie PO zakończeniu planszy medycznej
  */
 
 import {
@@ -51,6 +51,42 @@ import {
 
 let activeEngineDestroy = null;
 
+const GAME_STORIES = Object.freeze({
+  catcher: 'Pomóż Mruczkowi złapać spadające gwiazdy na kolację!',
+  starflight: 'Leć rakietą przez kosmiczne bramy prosto do gwiazdek!',
+  snake: 'Poprowadź magicznego węża po zaczarowane owoce!',
+  jumper: 'Wskakuj po chmurkach coraz wyżej razem z pupilem!',
+  racer: 'Pędź tęczowym torem i omijaj czerwone blokady!',
+  hockey: 'Zdobądź jak najwięcej goli na lodowisku Królestwa!',
+  crystals: 'Zbierz błyszczące kryształy, zanim zgaśnie ich blask!',
+  mole: 'Złap wesołe kreciki wyglądające z magicznych norek!',
+  memory: 'Odkryj pary magicznych kart obojgiem oczu naraz!',
+  intruder: 'Wypatrz jednego ukrytego przybysza w tłumie znaków!',
+  pairs: 'Znajdź wspólny skarb na dwóch czarodziejskich kartach!',
+  sorter: 'Uporządkuj skrzynie ze skarbami według tajnego wzoru!',
+  breaker: 'Rozbij kryształowy mur i złap magiczne bonusy!',
+  slingshot: 'Wyceluj z procy i strąć wszystkie wieże z klocków!',
+  bubbles: 'Przebijaj pasujące bańki mydlane w chmurach!',
+  archer: 'Trafiaj do kosza ponad czerwoną przesłoną!',
+  fishing: 'Złów dla Mruczka najsmaczniejsze zielone rybki!',
+  juggling: 'Żongluj spadającymi gwiazdkami jak prawdziwa mistrzyni!',
+  maze: 'Przeprowadź kulkę światła przez tajemniczy labirynt!',
+  tetris: 'Układaj kolorowe klocki w równe rzędy!',
+  bridge: 'Zbuduj idealnie długi most nad przepaścią!',
+  keylock: 'Dopasuj każdy klucz do jego zaczarowanego zamka!',
+  constellations: 'Połącz gwiazdy na niebie w błyszczące konstelacje!',
+  tictactoe: 'Ułóż linię kółek i przechytrz strażnika planszy!',
+  gabor: 'Dekoder Tajnych Znaków: odczytaj kierunek fal w mgle!',
+  flankers: 'Wskaż ukryty znak schowany między strażnikami!',
+  crowding: 'Odszyfruj środkową literkę E w ciasnym tłumie!',
+  vernier: 'Sprawdź sokole oko — ustaw równe linie co do milimetra!',
+  hunt: 'Znajdź jedyne otwarte kółeczko wśród pierścieni!',
+  mot: 'Śledź zaczarowane świetliki, gdy ruszają w nocny taniec!',
+  contour: 'Wypatrz ukryty magiczny pierścień wśród paseczków!',
+  motion: 'Poczuj kierunek wiatru wśród wirujących płatków!',
+  reading: 'Znajdź ukryte litery i słowa w czarodziejskiej księdze!'
+});
+
 function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -95,9 +131,10 @@ function ensureEngineStyles() {
     .kl-eng-hbtn-ico { padding:5px 8px; font-size:0.9rem; line-height:1.1; }
     .kl-eng-canvas-shell { width:100%; height:100%; padding:52px 18px 18px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; }
     #kl-game-canvas { display:block; max-width:100%; max-height:100%; width:auto; height:auto; aspect-ratio:820 / 520; border-radius:8px; }
-    .kl-eng-overlay { position:absolute; inset:0; z-index:10; background:rgba(6,10,22,.88); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:18px; touch-action:manipulation; cursor:default; }
+    .kl-eng-overlay { position:absolute; inset:0; z-index:10; background:rgba(6,10,22,.88); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:18px; touch-action:manipulation; cursor:default; overflow:hidden; }
     .kl-eng-overlay.hidden { display:none; }
-    .kl-eng-card { width:100%; max-width:540px; max-height:92vh; overflow-y:auto; box-sizing:border-box; background:linear-gradient(155deg,rgba(22,31,58,.96),rgba(12,18,36,.98)); border:1.5px solid rgba(246,206,114,.48); border-radius:22px; padding:20px; text-align:center; box-shadow:0 22px 54px rgba(0,0,0,.6); }
+    .kl-eng-confetti { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; }
+    .kl-eng-card { position:relative; z-index:1; width:100%; max-width:540px; max-height:92vh; overflow-y:auto; box-sizing:border-box; background:linear-gradient(155deg,rgba(22,31,58,.96),rgba(12,18,36,.98)); border:1.5px solid rgba(246,206,114,.48); border-radius:22px; padding:20px; text-align:center; box-shadow:0 22px 54px rgba(0,0,0,.6); }
     .kl-eng-card h2 { margin:0 0 6px; font-size:1.3rem; color:#ffe39d; }
     .kl-eng-card p { margin:0 0 10px; font-size:0.9rem; color:#ccd7f2; line-height:1.45; }
     .kl-eng-stars { font-size:2.05rem; letter-spacing:6px; margin:6px 0 8px; line-height:1.1; }
@@ -116,6 +153,7 @@ function ensureEngineStyles() {
     .kl-eng-btn-danger { background:linear-gradient(180deg,rgba(164,44,58,.92),rgba(112,26,38,.96)); border-color:rgba(255,148,158,.5); }
     .kl-eng-badge-test { display:inline-block; margin-bottom:8px; padding:4px 11px; border-radius:999px; background:rgba(212,112,46,.24); border:1px solid rgba(255,179,97,.6); color:#ffdfb8; font-size:0.8rem; font-weight:800; }
     .kl-eng-note { background:rgba(130,195,255,.12); border:1px solid rgba(130,195,255,.34); border-radius:12px; padding:8px 11px; font-size:0.83rem; color:#d7e8ff; margin:8px 0; }
+    .kl-eng-ease { background:rgba(104,224,158,.12); border:1px solid rgba(104,224,158,.38); border-radius:12px; padding:8px 11px; font-size:0.83rem; color:#caf9dc; margin:8px 0; font-weight:700; }
     .kl-eng-pou { background:rgba(98,212,154,.12); border:1px solid rgba(98,212,154,.36); border-radius:12px; padding:7px 11px; font-size:0.82rem; color:#baf5d0; margin:6px 0 10px; font-weight:700; }
     .kl-eng-duel { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0; }
     .kl-eng-duel-box { background:rgba(10,16,34,.82); border:1.5px solid rgba(246,206,114,.32); border-radius:15px; padding:12px 8px; }
@@ -143,7 +181,6 @@ export function launchGameSession(options = {}) {
   const isParentDuelTurn = versusParent && duelRole === 'parent';
   const mode = (game.mode === 'patch' || therapyMode === 'patch') ? 'patch' : 'dichoptic';
 
-  // Tura Rodzica pomija sprawdzanie limitu/testu 4 kształtów Leny i NIGDY nie zapisuje się w statystykach!
   if (!isParentDuelTurn) {
     const gate = checkPreRoundSafety(mode);
     if (gate.status === 'daily_limit') {
@@ -190,9 +227,13 @@ export function launchGameSession(options = {}) {
 }
 
 function shouldOfferAutoEase(gameId, therapyMode, level, currentAcc) {
-  if (level <= 1 || currentAcc >= 50) return false;
-  const prev = loadSessions().find((s) => s && s.gameId === gameId && (s.therapyMode || 'dichoptic') === therapyMode && Number(s.level) === level);
-  return Boolean(prev && Number(prev.accuracyPct) < 50);
+  if (level <= 1) return false;
+  if (currentAcc < 55) return true;
+  if (currentAcc < 60) {
+    const prev = loadSessions().find((s) => s && s.gameId === gameId && (s.therapyMode || 'dichoptic') === therapyMode && Number(s.level) === level);
+    return Boolean(prev && Number(prev.accuracyPct) < 60);
+  }
+  return false;
 }
 
 function startStage({ game, level, durationSec, therapyMode, versusParent, duelRole, lenaDuelResult, onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode }) {
@@ -203,7 +244,6 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   const deviceCal = loadDeviceCalibration();
   const profile = getActiveProfile();
   const isParentDuelTurn = versusParent && duelRole === 'parent';
-  // W turze Rodzica używamy wysokokontrastowej palety bez R/G (Rodzic gra bez okularów Leny!)
   const visualMode = isParentDuelTurn ? 'patch' : therapyMode;
   const isPatchVisual = visualMode === 'patch';
   const isPlGame = Boolean(game.isPlGame);
@@ -222,6 +262,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
 
   const turnTag = versusParent ? (isParentDuelTurn ? '🧑 Tura Rodzica • ' : '👧 Tura Leny • ') : '';
   const hapticsOn = isHapticsEnabled();
+  const storyHook = GAME_STORIES[game.id] || 'Powodzenia w kolejnej magicznej przygodzie!';
 
   const stage = document.createElement('div');
   stage.id = 'game-stage';
@@ -272,7 +313,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   let state = 'countdown'; let stateBeforeInterrupt = 'countdown';
   let countdownSec = (isPlGame || isParentDuelTurn) ? 3 : 5;
   let effNow = 0; let elapsedSec = 0; let lastFrameRaw = performance.now(); let lastHudUpdateRaw = 0;
-  let rafId = null; let roundFinishedLock = false; let destroyed = false; let cloudSyncTimerId = null;
+  let rafId = null; let confettiRafId = null; let roundFinishedLock = false; let destroyed = false; let cloudSyncTimerId = null;
   let flashKind = null; let flashUntilEff = 0; let lastActX = CW / 2; let lastActY = CH / 2;
 
   const input = { mode: 'mouse', px: CW / 2, py: CH / 2, down: false, k: { left: false, right: false, up: false, down: false, space: false } };
@@ -332,6 +373,63 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     let y = ((clientY - rect.top) / rect.height) * CH;
     if (pType === 'touch' && game.controls === 'xy') y -= 34;
     return { x: clamp(x, 0, CW, CW / 2), y: clamp(y, 0, CH, CH / 2) };
+  }
+
+  function startSummaryConfetti(confettiCanvas) {
+    if (!confettiCanvas) return;
+    if (confettiRafId !== null) { window.cancelAnimationFrame(confettiRafId); confettiRafId = null; }
+    const cctx = confettiCanvas.getContext('2d');
+    if (!cctx) return;
+
+    const w = Math.max(300, Math.round(overlay.clientWidth || window.innerWidth || 640));
+    const h = Math.max(240, Math.round(overlay.clientHeight || window.innerHeight || 480));
+    confettiCanvas.width = w;
+    confettiCanvas.height = h;
+
+    const colors = ['#ffd978', '#68e09e', '#78c6ff', '#ff8cb8', '#c7a2ff'];
+    const parts = Array.from({ length: 56 }, (_, idx) => ({
+      x: (w * ((idx + 0.5) / 56)) + (Math.random() - 0.5) * 28,
+      y: -15 - Math.random() * 140,
+      vx: (Math.random() - 0.5) * 90,
+      vy: 110 + Math.random() * 150,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 8,
+      w: 6 + Math.random() * 6,
+      h: 4 + Math.random() * 5,
+      color: colors[idx % colors.length],
+      life: 2.8 + Math.random() * 1.1
+    }));
+
+    let prev = performance.now();
+    const step = (nowMs) => {
+      if (destroyed || !confettiCanvas.isConnected) { confettiRafId = null; return; }
+      const dt = Math.min(0.04, Math.max(0, (nowMs - prev) / 1000));
+      prev = nowMs;
+      cctx.clearRect(0, 0, w, h);
+
+      let alive = 0;
+      for (let i = 0; i < parts.length; i += 1) {
+        const p = parts[i];
+        p.life -= dt;
+        if (p.life <= 0 || p.y > h + 20) continue;
+        alive += 1;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 85 * dt;
+        p.rot += p.vrot * dt;
+
+        cctx.save();
+        cctx.globalAlpha = clamp(p.life / 0.8, 0, 0.88, 0.88);
+        cctx.translate(p.x, p.y);
+        cctx.rotate(p.rot);
+        cctx.fillStyle = p.color;
+        cctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        cctx.restore();
+      }
+      if (alive > 0) confettiRafId = window.requestAnimationFrame(step);
+      else confettiRafId = null;
+    };
+    confettiRafId = window.requestAnimationFrame(step);
   }
 
   function showPauseOverlay(reasonText = '') {
@@ -398,6 +496,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
       const tie = lenaScore === parentScore;
       overlay.classList.remove('hidden');
       overlay.innerHTML = `
+        <canvas class="kl-eng-confetti" id="kl-eng-confetti"></canvas>
         <div class="kl-eng-card">
           <h2>${lenaWon ? '🏆 Lena Wygrała Pojedynek!' : (tie ? '🤝 Niesamowity Remis!' : '👏 Rodzic Wygrał — Rewanż?')}</h2>
           <p>Wynik tury Rodzica nie zapisuje się w statystykach Leny.</p>
@@ -418,6 +517,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
             <button type="button" class="kl-eng-btn" id="kl-duel-exit">🐾 Wróć</button>
           </div>
         </div>`;
+      startSummaryConfetti(overlay.querySelector('#kl-eng-confetti'));
       overlay.querySelector('#kl-duel-rematch')?.addEventListener('click', () => {
         cleanup();
         launchGameSession({ game, level, durationSec, therapyMode, versusParent: true, duelRole: 'lena', onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode });
@@ -426,7 +526,8 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
       return;
     }
 
-    const offerEase = result.valid && shouldOfferAutoEase(game.id, therapyMode, level, session.accuracyPct);
+    const offerEase = result.valid && !isPlGame && shouldOfferAutoEase(game.id, therapyMode, level, session.accuracyPct);
+    const lowAccEncourage = result.valid && session.accuracyPct < 55 && result.dataQuality !== 'low_attention';
     let reward = null; let savedLocally = false;
 
     if (!parentCfg.testMode && result.valid) {
@@ -458,16 +559,29 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
       pouStatusLine = parts.join(' • ');
     }
 
+    let easeBannerHtml = '';
+    if (lowAccEncourage) {
+      if (isPlGame) {
+        easeBannerHtml = '<div class="kl-eng-ease">🌟 Świetnie, że ćwiczysz! W tych łamigłówkach im większe wyzwanie, tym szybciej oczy się uczą.</div>';
+      } else if (offerEase) {
+        easeBannerHtml = `<div class="kl-eng-ease">🌟 Oczy się rozgrzewają! Każda runda je wzmacnia — możesz spróbować spokojniejszego Poziomu ${level - 1}.</div>`;
+      } else {
+        easeBannerHtml = '<div class="kl-eng-ease">🌟 Oczy się rozgrzewają — brawo za wytrwałość! Kolejna runda pójdzie jeszcze sprawniej.</div>';
+      }
+    }
+
     const starsStr = session.starsEarned > 0 ? '⭐'.repeat(session.starsEarned) + '☆'.repeat(3 - session.starsEarned) : '☆☆☆';
     const unlockedNext = savedLocally && session.starsEarned >= 1 && level < 10;
 
     overlay.classList.remove('hidden');
     overlay.innerHTML = `
+      ${result.valid ? '<canvas class="kl-eng-confetti" id="kl-eng-confetti"></canvas>' : ''}
       <div class="kl-eng-card">
         ${parentCfg.testMode ? '<div class="kl-eng-badge-test">🧪 Tryb Testowy Rodzica — nie zapisano</div>' : ''}
         <h2>${versusParent ? '👧 Koniec Tury Leny!' : (result.valid ? (therapyMode === 'patch' ? '🩹 Koniec rundy w taśmie!' : '🏁 Koniec rundy!') : '⏸️ Runda nieaktywna')}</h2>
         ${result.valid ? `<div class="kl-eng-stars">${starsStr}</div>` : `<p style="color:#ffd996;">${escapeHtml(result.reason)}</p>`}
         ${result.dataQuality === 'low_attention' ? '<div class="kl-eng-note">Spróbuj patrzeć spokojnie i nie śpieszyć się z klikaniem!</div>' : ''}
+        ${easeBannerHtml}
         ${isPlGame && session.plThresholdValue !== null ? `<div class="kl-eng-note">🎯 <strong>${escapeHtml(plMetricTitle(session.plMetricName))}: ${escapeHtml(formatPlMetric(session.plMetricName, session.plThresholdValue))}</strong>${reward?.improvedPlThreshold ? ' • 🏆 Nowy rekord!' : ''}${unlockedAll5Locks ? '<br/>🗝️ Otwarto wszystkie 5 kłódek (+5 💎)!' : ''}</div>` : ''}
         <div class="kl-eng-grid">
           <div class="kl-eng-kpi"><div class="kl-eng-kpi-k">Skuteczność</div><div class="kl-eng-kpi-v">${session.accuracyPct}%</div></div>
@@ -488,6 +602,8 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
                <button type="button" class="kl-eng-btn" id="kl-fin-exit">🐾 Wróć</button>`}
         </div>
       </div>`;
+
+    if (result.valid) startSummaryConfetti(overlay.querySelector('#kl-eng-confetti'));
 
     overlay.querySelectorAll('[data-fat]').forEach((btn) => btn.addEventListener('click', () => {
       hapticTap();
@@ -582,19 +698,23 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   function drawCountdownScene() {
     clearBoard(ctx, palette, CW, CH); drawFusionAnchors(ctx, palette);
     if (isPatchVisual) {
-      drawCircle(ctx, CW / 2, CH / 2 - 22, 34, null, palette.anchorStrong, 3);
-      drawCircle(ctx, CW / 2, CH / 2 - 22, 8, palette.target, null);
+      drawCircle(ctx, CW / 2, CH / 2 - 26, 34, null, palette.anchorStrong, 3);
+      drawCircle(ctx, CW / 2, CH / 2 - 26, 8, palette.target, null);
     } else {
       game.drawCountdown?.(ctx, palette, api);
-      drawFusionTarget(ctx, CW / 2, CH / 2 - 22, Math.round(44 * clamp(sizeMult, 0.85, 1.4, 1)), palette, 'star');
+      drawFusionTarget(ctx, CW / 2, CH / 2 - 26, Math.round(44 * clamp(sizeMult, 0.85, 1.4, 1)), palette, 'star');
     }
     ctx.save();
     try {
       ctx.fillStyle = palette.anchorStrong; ctx.font = '800 44px system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(Math.max(1, Math.ceil(countdownSec))), CW / 2, CH / 2 + 64);
+      ctx.fillText(String(Math.max(1, Math.ceil(countdownSec))), CW / 2, CH / 2 + 54);
       ctx.fillStyle = palette.anchor; ctx.font = '600 17px system-ui, sans-serif';
-      ctx.fillText(isParentDuelTurn ? 'Tura Rodzica — Powodzenia!' : (isPatchVisual ? 'Skup LEWE oko na punkcie pośrodku...' : 'Skup oboje oczu na gwiazdce w środku...'), CW / 2, CH / 2 + 112);
+      ctx.fillText(isParentDuelTurn ? 'Tura Rodzica — Powodzenia!' : (isPatchVisual ? 'Skup LEWE oko na punkcie pośrodku...' : 'Skup oboje oczu na gwiazdce w środku...'), CW / 2, CH / 2 + 96);
+      if (!isParentDuelTurn) {
+        ctx.fillStyle = palette.anchorStrong; ctx.font = '600 14.5px system-ui, sans-serif';
+        ctx.fillText(storyHook, CW / 2, CH / 2 + 126);
+      }
     } finally { ctx.restore(); }
   }
 
@@ -644,6 +764,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     destroyed = true;
     stopHaptics();
     if (rafId !== null) window.cancelAnimationFrame(rafId);
+    if (confettiRafId !== null) window.cancelAnimationFrame(confettiRafId);
     destroyVisGuard();
     stage.removeEventListener('contextmenu', onContextMenu);
     stage.removeEventListener('touchstart', onTouchBlock); stage.removeEventListener('touchmove', onTouchBlock);
