@@ -1,8 +1,8 @@
 /**
  * Gra 13: Blokowy Zbijak (Wyspa 3: Precyzja Oko–Ręka)
- * Krok 1.7 | Prosta, czysta plansza dichoptyczna | 10 Poziomów + Sub-stepping piłeczki
+ * Krok 11.4 (v7.0) | Paletka-deskorolka ze squash & stretch, klocki z wycięciem, ogonek piłeczki
  *
- * Oko Lewe (Zielony): piłeczka, część bloków, górna strefa paletki, czas Szerokiej Paletki
+ * Oko Lewe (Zielony): piłeczka ze śladem ruchu, część bloków, strefa odbicia paletki, pasek Szerokiej Paletki
  * Oko Prawe (Czerwony): część bloków w murze (wymusza współpracę obu oczu!)
  * Fuzja Obuoczna: bloki Fuzji (+3) upuszczające Power-upy (Szeroka Paletka + Multiball)
  */
@@ -12,11 +12,13 @@ import {
   CW,
   CH,
   getLevelProfile,
-  drawPaddle,
   drawCircle,
   drawRoundedRect,
   drawFusionTarget,
-  drawMonoTimerRing
+  drawMonoTimerRing,
+  drawChannelTrail,
+  spawnPopBurst,
+  updateDrawPopBursts
 } from '../core/optics.js';
 
 const WALL_LEFT = 16;
@@ -29,13 +31,17 @@ const WIDE_DURATION_MS = 8000;
 let paddleX = CW / 2;
 let basePaddleW = 132;
 let wideUntilEff = 0;
+let paddleSquash = 0;
 
 let balls = [];
 let bricks = [];
 let powerups = [];
+let pops = [];
 let respawnTimer = 0;
 let ballSpeed = 310;
 let ballR = 11;
+let lastCol = null;
+let lastDt = 0.016;
 
 function createBall(x, y, angleDeg = null) {
   const deg = angleDeg !== null ? angleDeg : (-65 - Math.random() * 50);
@@ -46,7 +52,8 @@ function createBall(x, y, angleDeg = null) {
     vx: Math.cos(rad) * ballSpeed,
     vy: Math.sin(rad) * ballSpeed,
     r: ballR,
-    rtStartMs: null
+    rtStartMs: null,
+    trail: []
   };
 }
 
@@ -68,7 +75,6 @@ function buildWall(api) {
       const bx = marginX + c * (brickW + gap);
       const by = topY + r * (brickH + gap);
 
-      // Mieszany mur L + P + bloki Fuzji (+3 + Power-up)
       let channel = (r + c) % 2 === 0 ? 'left' : 'right';
       let isFusion = false;
       if (Math.random() < prof.fusionChance * 0.85) {
@@ -76,18 +82,9 @@ function buildWall(api) {
         isFusion = true;
       }
 
-      // Na poziomach mistrzowskich (Poz. 6–10) górny rząd ma twardsze bloki (hp = 2)
       const hp = (lvl >= 6 && r === 0 && !isFusion) || (lvl >= 9 && r === 1 && !isFusion) ? 2 : 1;
 
-      bricks.push({
-        x: bx,
-        y: by,
-        w: brickW,
-        h: brickH,
-        channel,
-        isFusion,
-        hp
-      });
+      bricks.push({ x: bx, y: by, w: brickW, h: brickH, channel, isFusion, hp });
     }
   }
 }
@@ -97,11 +94,54 @@ function currentPaddleWidth(now) {
   return Math.round(clamp(basePaddleW * mult, 92, 235, 130));
 }
 
+function drawSkatePaddle(ctx, x, y, w, h, col, squash = 0) {
+  const sx = 1 + squash * 0.35;
+  const sy = 1 - squash * 0.35;
+  ctx.save();
+  try {
+    ctx.translate(x, y);
+    ctx.scale(sx, sy);
+
+    // Kółka deskorolki (neutralna kotwica fuzji widoczna dla OBU oczu)
+    [-w * 0.32, w * 0.32].forEach((wx) => {
+      drawCircle(ctx, wx, h / 2 + 3.5, 4.5, col.bg, col.anchorStrong, 2);
+    });
+
+    // Główna deska
+    drawRoundedRect(ctx, -w / 2, -h / 2, w, h, 8, col.bg, col.anchorStrong, 2.5);
+    // Zielony blat odbijający (kanał Oka Lewego)
+    drawRoundedRect(ctx, -w / 2 + 3, -h / 2 + 2, w - 6, Math.max(6, Math.round(h * 0.52)), 4, col.target, null);
+  } finally { ctx.restore(); }
+}
+
+function drawBrick(ctx, b, col) {
+  if (b.channel === 'fusion') {
+    drawRoundedRect(ctx, b.x, b.y, b.w, b.h, 6, col.bg, col.obstacle, 3.5);
+    drawRoundedRect(ctx, b.x + 6, b.y + 5, b.w - 12, b.h - 10, 3, col.target, null);
+    return;
+  }
+
+  const fill = b.channel === 'left' ? col.target : col.obstacle;
+  const stroke = b.hp > 1 ? col.anchorStrong : null;
+  drawRoundedRect(ctx, b.x, b.y, b.w, b.h, 6, fill, stroke, 2.5);
+
+  // Subtelne wycięcie kolorem tła dla efektu kafelka/kryształu (zero obcego kanału!)
+  if (b.w >= 26 && b.h >= 16) {
+    ctx.save();
+    try {
+      ctx.strokeStyle = col.bg;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(b.x + 5, b.y + 4, b.w - 10, b.h - 8, 3);
+      ctx.stroke();
+    } finally { ctx.restore(); }
+  }
+}
+
 function stepBall(ball, subDt, now, api, curPadW) {
   ball.x += ball.vx * subDt;
   ball.y += ball.vy * subDt;
 
-  // Odbicia od lewej, prawej i górnej ściany
   if (ball.x - ball.r < WALL_LEFT) {
     ball.x = WALL_LEFT + ball.r;
     ball.vx = Math.abs(ball.vx);
@@ -114,12 +154,10 @@ function stepBall(ball, subDt, now, api, curPadW) {
     ball.vy = Math.abs(ball.vy);
   }
 
-  // Zapis momentu wejścia piłeczki lecącej w dół w strefę reakcji RT
   if (ball.vy > 0 && ball.rtStartMs === null && ball.y >= CH * 0.56) {
     ball.rtStartMs = now;
   }
 
-  // Odbicie od paletki gracza
   const halfW = curPadW / 2;
   const pTop = PADDLE_Y - PADDLE_H / 2;
   const pBot = PADDLE_Y + PADDLE_H / 2;
@@ -134,15 +172,15 @@ function stepBall(ball, subDt, now, api, curPadW) {
       api.rt(Math.round(now - ball.rtStartMs));
       ball.rtStartMs = null;
     }
+    paddleSquash = 0.22;
     const rel = clamp((ball.x - paddleX) / Math.max(1, halfW), -1, 1, 0);
-    const bounceAngle = rel * (Math.PI * 0.36); // max ~65 deg od pionu
+    const bounceAngle = rel * (Math.PI * 0.36);
     const speed = Math.hypot(ball.vx, ball.vy);
     ball.vx = Math.sin(bounceAngle) * speed;
     ball.vy = -Math.abs(Math.cos(bounceAngle) * speed);
     ball.y = pTop - ball.r - 0.5;
   }
 
-  // Ochrona przed niemal poziomym utknięciem piłeczki
   const minVy = ballSpeed * 0.28;
   if (Math.abs(ball.vy) < minVy) {
     ball.vy = ball.vy >= 0 ? minVy : -minVy;
@@ -151,7 +189,6 @@ function stepBall(ball, subDt, now, api, curPadW) {
     ball.vy *= norm;
   }
 
-  // Kolizja z blokami (najbliższy punkt prostokąta do środka piłeczki)
   for (let i = bricks.length - 1; i >= 0; i -= 1) {
     const b = bricks[i];
     const cx = clamp(ball.x, b.x, b.x + b.w, b.x);
@@ -160,12 +197,8 @@ function stepBall(ball, subDt, now, api, curPadW) {
     const dy = ball.y - cy;
 
     if (dx * dx + dy * dy <= ball.r * ball.r) {
-      // Ustal kierunek odbicia
-      if (Math.abs(dx) > Math.abs(dy)) {
-        ball.vx = dx >= 0 ? Math.abs(ball.vx) : -Math.abs(ball.vx);
-      } else {
-        ball.vy = dy >= 0 ? Math.abs(ball.vy) : -Math.abs(ball.vy);
-      }
+      if (Math.abs(dx) > Math.abs(dy)) ball.vx = dx >= 0 ? Math.abs(ball.vx) : -Math.abs(ball.vx);
+      else ball.vy = dy >= 0 ? Math.abs(ball.vy) : -Math.abs(ball.vy);
 
       b.hp -= 1;
       if (b.hp <= 0) {
@@ -178,8 +211,10 @@ function stepBall(ball, subDt, now, api, curPadW) {
           isCrowded: b.channel === 'right'
         });
         api.flash(b.isFusion ? 'fusion' : 'hit');
+        if (lastCol) {
+          spawnPopBurst(pops, bx, by, b.channel === 'right' ? lastCol.obstacle : lastCol.target, b.isFusion ? 5 : 4);
+        }
 
-        // Power-up z bloku Fuzji (Szeroka Paletka lub Multiball)
         if (b.isFusion) {
           const pType = (balls.length < 3 && Math.random() < 0.5) ? 'multi' : 'wide';
           powerups.push({
@@ -192,7 +227,6 @@ function stepBall(ball, subDt, now, api, curPadW) {
         }
         bricks.splice(i, 1);
       } else {
-        // Zbicie pancerza twardego bloku (Poz. 6–10)
         api.flash('hit');
       }
       break;
@@ -220,8 +254,12 @@ export default {
 
     paddleX = CW / 2;
     wideUntilEff = 0;
+    paddleSquash = 0;
     powerups = [];
+    pops = [];
     respawnTimer = 0;
+    lastCol = null;
+    lastDt = 0.016;
     buildWall(api);
     balls = [createBall(CW / 2, PADDLE_Y - 26, -75)];
   },
@@ -231,34 +269,25 @@ export default {
   },
 
   update(dt, now, api) {
+    lastDt = dt;
+    if (paddleSquash > 0) paddleSquash = Math.max(0, paddleSquash - dt * 1.4);
+
     const curPadW = currentPaddleWidth(now);
     const halfW = curPadW / 2;
 
-    // Sterowanie paletką
     const kbSpeed = 620;
-    if (api.input.k.left) {
-      paddleX -= kbSpeed * dt;
-    } else if (api.input.k.right) {
-      paddleX += kbSpeed * dt;
-    } else if (api.input.mode === 'mouse' || api.input.mode === 'touch') {
-      paddleX = api.input.px;
-    }
+    if (api.input.k.left) paddleX -= kbSpeed * dt;
+    else if (api.input.k.right) paddleX += kbSpeed * dt;
+    else if (api.input.mode === 'mouse' || api.input.mode === 'touch') paddleX = api.input.px;
     paddleX = clamp(paddleX, WALL_LEFT + halfW + 4, WALL_RIGHT - halfW - 4, CW / 2);
 
-    // Jeśli mur wyczyszczony — natychmiast podaj nową falę bloków
-    if (bricks.length === 0) {
-      buildWall(api);
-    }
+    if (bricks.length === 0) buildWall(api);
 
-    // Odrodzenie piłeczki po chwilowym opóźnieniu
     if (balls.length === 0) {
       respawnTimer -= dt;
-      if (respawnTimer <= 0) {
-        balls.push(createBall(paddleX, PADDLE_Y - 26));
-      }
+      if (respawnTimer <= 0) balls.push(createBall(paddleX, PADDLE_Y - 26));
     }
 
-    // Sub-stepping fizyki piłeczek (Sekcja 12.1 — zero tunnelingu!)
     for (let i = balls.length - 1; i >= 0; i -= 1) {
       const ball = balls[i];
       const moveDist = Math.hypot(ball.vx, ball.vy) * dt;
@@ -269,7 +298,9 @@ export default {
         stepBall(ball, subDt, now, api, curPadW);
       }
 
-      // Piłeczka spadła poniżej paletki
+      ball.trail.push({ x: ball.x, y: ball.y });
+      if (ball.trail.length > 4) ball.trail.shift();
+
       if (ball.y - ball.r > CH + 6) {
         balls.splice(i, 1);
         if (balls.length === 0) {
@@ -280,7 +311,6 @@ export default {
       }
     }
 
-    // Spadające Power-upy Fuzji (Szeroka Paletka / Multiball)
     const pTop = PADDLE_Y - PADDLE_H / 2;
     const pBot = PADDLE_Y + PADDLE_H / 2;
     for (let i = powerups.length - 1; i >= 0; i -= 1) {
@@ -293,6 +323,8 @@ export default {
       if (caughtX && caughtY) {
         api.hit({ points: 3, x: p.x, isFusion: true });
         api.flash('fusion');
+        paddleSquash = 0.24;
+        if (lastCol) spawnPopBurst(pops, p.x, pTop, lastCol.target, 5);
 
         if (p.type === 'wide') {
           wideUntilEff = now + WIDE_DURATION_MS;
@@ -306,43 +338,32 @@ export default {
         continue;
       }
 
-      if (p.y - p.r > CH + 12) {
-        powerups.splice(i, 1);
-      }
+      if (p.y - p.r > CH + 12) powerups.splice(i, 1);
     }
   },
 
   draw(ctx, col, api) {
-    // Mur bloków L, P oraz Fuzji
+    lastCol = col;
+
     for (let i = 0; i < bricks.length; i += 1) {
-      const b = bricks[i];
-      if (b.channel === 'fusion') {
-        // Dwukolorowy blok Fuzji: ramka P + środek L
-        drawRoundedRect(ctx, b.x, b.y, b.w, b.h, 6, col.bg, col.obstacle, 3.5);
-        drawRoundedRect(ctx, b.x + 6, b.y + 5, b.w - 12, b.h - 10, 3, col.target, null);
-      } else {
-        const fill = b.channel === 'left' ? col.target : col.obstacle;
-        // Twardszy blok (hp=2 na Poz. 6–10) ma neutralny obrys (kotwicę fuzji)
-        const stroke = b.hp > 1 ? col.anchorStrong : null;
-        drawRoundedRect(ctx, b.x, b.y, b.w, b.h, 6, fill, stroke, 2.5);
-      }
+      drawBrick(ctx, bricks[i], col);
     }
 
-    // Power-upy Fuzji (Szeroka Paletka = kwadrat, Multiball = koło)
     for (let i = 0; i < powerups.length; i += 1) {
       const p = powerups[i];
       drawFusionTarget(ctx, p.x, p.y, p.r, col, p.type === 'wide' ? 'square' : 'circle');
     }
 
-    // Zielone piłeczki Oka Lewego
     for (let i = 0; i < balls.length; i += 1) {
       const ball = balls[i];
+      drawChannelTrail(ctx, ball.trail, ball.r, col.target, 0.28);
       drawCircle(ctx, ball.x, ball.y, ball.r, col.target, null);
     }
 
-    // Paletka + monochromatyczny wskaźnik czasu Szerokiej Paletki w kanale L
+    updateDrawPopBursts(ctx, pops, lastDt);
+
     const curPadW = currentPaddleWidth(api.now);
-    drawPaddle(ctx, paddleX, PADDLE_Y, curPadW, PADDLE_H, col);
+    drawSkatePaddle(ctx, paddleX, PADDLE_Y, curPadW, PADDLE_H, col, paddleSquash);
 
     if (wideUntilEff > api.now) {
       const frac = clamp((wideUntilEff - api.now) / WIDE_DURATION_MS, 0, 1, 0);
@@ -351,27 +372,18 @@ export default {
   },
 
   drawCountdown(ctx, col) {
-    // Pokazujemy układ muru, paletkę i piłeczkę gotową do startu
     for (let i = 0; i < bricks.length; i += 1) {
-      const b = bricks[i];
-      if (b.channel === 'fusion') {
-        drawRoundedRect(ctx, b.x, b.y, b.w, b.h, 6, col.bg, col.obstacle, 3.5);
-        drawRoundedRect(ctx, b.x + 6, b.y + 5, b.w - 12, b.h - 10, 3, col.target, null);
-      } else {
-        const fill = b.channel === 'left' ? col.target : col.obstacle;
-        drawRoundedRect(ctx, b.x, b.y, b.w, b.h, 6, fill, b.hp > 1 ? col.anchorStrong : null, 2.5);
-      }
+      drawBrick(ctx, bricks[i], col);
     }
-    drawPaddle(ctx, paddleX, PADDLE_Y, basePaddleW, PADDLE_H, col);
+    drawSkatePaddle(ctx, paddleX, PADDLE_Y, basePaddleW, PADDLE_H, col, 0);
     drawCircle(ctx, CW / 2, PADDLE_Y - 26, ballR, col.target, null);
   },
 
   drawPreview(ctx, col) {
-    drawRoundedRect(ctx, 180, 90, 90, 26, 6, col.target, null);
-    drawRoundedRect(ctx, 285, 90, 90, 26, 6, col.obstacle, null);
-    drawRoundedRect(ctx, 390, 90, 90, 26, 6, col.bg, col.obstacle, 3.5);
-    drawRoundedRect(ctx, 396, 95, 78, 16, 3, col.target, null);
+    drawBrick(ctx, { x: 180, y: 90, w: 90, h: 26, channel: 'left', isFusion: false, hp: 1 }, col);
+    drawBrick(ctx, { x: 285, y: 90, w: 90, h: 26, channel: 'right', isFusion: false, hp: 1 }, col);
+    drawBrick(ctx, { x: 390, y: 90, w: 90, h: 26, channel: 'fusion', isFusion: true, hp: 1 }, col);
     drawCircle(ctx, 410, 310, 11, col.target, null);
-    drawPaddle(ctx, CW / 2, PADDLE_Y, 130, PADDLE_H, col);
+    drawSkatePaddle(ctx, CW / 2, PADDLE_Y, 130, PADDLE_H, col, 0);
   }
 };
