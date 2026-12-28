@@ -1,0 +1,18 @@
+{
+  "name": "Królestwo Leny — Platforma Terapii Dichoptycznej",
+  "short_name": "Królestwo Leny",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#17153b",
+  "theme_color": "#17153b",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
