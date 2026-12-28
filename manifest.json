@@ -1,13 +1,36 @@
 {
-  "name": "Królestwo Leny — Platforma Terapii Dichoptycznej",
+  "id": "./",
+  "name": "Królestwo Leny — Terapia Dichoptyczna",
   "short_name": "Królestwo Leny",
+  "description": "Platforma domowego treningu dichoptycznego (24 minigry, 10 poziomów, Królestwo Leny MAX).",
+  "lang": "pl",
+  "dir": "ltr",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#17153b",
+  "background_color": "#0d1326",
   "theme_color": "#17153b",
+  "categories": ["education", "games"],
   "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
     {
       "src": "./icon.svg",
       "sizes": "any",
