@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v5.52: pancerny viewport visualViewport!)
- * Zero obcinania góry i dołu na Androidzie/iOS (fixed + --kl-vh + 4 zakładki w 1 rzędzie)
+ * Królestwo Leny — Główny router aplikacji (v6.00: Tryb Taśmy 2.0 + Osobne Przygody Dnia!)
+ * Krok 9.4 | 33 gry (24 R/G + 9 badawczych PL + 8 Akcji bez R/G) + pełnoekranowy True Pou
  */
 
 import {
@@ -27,6 +27,7 @@ import { renderSettingsView, isParentUnlocked, lockParentPanel } from './core/se
 import { launchGameSession } from './core/engine.js';
 import { renderProgressView, renderCompareView, evaluateAutoBalance } from './core/compare.js';
 import { buildModeSwitchBarHtml, bindModeSwitchBar, openModeChoiceModal } from './core/modegate.js';
+import { buildAdventureCardHtml, bindAdventureCard } from './core/adventure.js';
 import {
   isCloudConfigured,
   isParentCloudSignedIn,
@@ -44,7 +45,7 @@ import {
   loadGameModule
 } from './games/registry.js';
 
-export const APP_VERSION = 'v5.52';
+export const APP_VERSION = 'v6.00';
 const $ = (id) => document.getElementById(id);
 
 function syncViewportHeight() {
@@ -68,107 +69,44 @@ function formatMinSec(sec) {
 function formatPlBest(gameId, val) {
   if (!Number.isFinite(Number(val)) || Number(val) <= 0) return '—';
   const v = Number(val);
-  if (gameId === 'vernier') return `${v.toFixed(1)} mm`;
-  if (gameId === 'crowding') return `${v.toFixed(2)}×`;
+  if (gameId === 'vernier' || gameId === 'mot') return `${v.toFixed(1)} mm`;
+  if (gameId === 'crowding' || gameId === 'reading') return `${v.toFixed(2)}×`;
   return `${Math.round(v)}%`;
 }
 
 function ensureHubStyles() {
   let style = document.getElementById('kl-hub-styles');
-  if (!style) {
-    style = document.createElement('style');
-    style.id = 'kl-hub-styles';
-    document.head.appendChild(style);
-  }
+  if (!style) { style = document.createElement('style'); style.id = 'kl-hub-styles'; document.head.appendChild(style); }
   style.textContent = `
     html.kl-lock-scroll, html.kl-lock-scroll body {
-      height: var(--kl-vh, 100vh) !important;
-      max-height: var(--kl-vh, 100vh) !important;
-      overflow: hidden !important;
-      margin: 0 !important;
-      padding: 0 !important;
-      overscroll-behavior: none !important;
+      height: var(--kl-vh, 100vh) !important; max-height: var(--kl-vh, 100vh) !important;
+      overflow: hidden !important; margin: 0 !important; padding: 0 !important; overscroll-behavior: none !important;
     }
     .app-shell.kl-room-active {
-      position: fixed !important;
-      top: 0 !important;
-      left: 0 !important;
-      right: 0 !important;
-      width: 100% !important;
-      height: var(--kl-vh, 100vh) !important;
-      max-height: var(--kl-vh, 100vh) !important;
-      min-height: 0 !important;
-      overflow: hidden !important;
-      display: flex !important;
-      flex-direction: column !important;
-      margin: 0 !important;
-      padding: 0 !important;
-      box-sizing: border-box !important;
+      position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; width: 100% !important;
+      height: var(--kl-vh, 100vh) !important; max-height: var(--kl-vh, 100vh) !important; min-height: 0 !important;
+      overflow: hidden !important; display: flex !important; flex-direction: column !important;
+      margin: 0 !important; padding: 0 !important; box-sizing: border-box !important;
     }
-    .app-shell.kl-room-active .topbar {
-      flex: 0 0 auto !important;
-      margin: 0 !important;
-      border-radius: 0 !important;
-    }
+    .app-shell.kl-room-active .topbar { flex: 0 0 auto !important; margin: 0 !important; border-radius: 0 !important; }
     .app-shell.kl-room-active .main-wrap {
-      flex: 1 1 0% !important;
-      min-height: 0 !important;
-      height: 0 !important;
-      overflow: hidden !important;
-      display: flex !important;
-      flex-direction: column !important;
+      flex: 1 1 0% !important; min-height: 0 !important; height: 0 !important; overflow: hidden !important;
+      display: flex !important; flex-direction: column !important;
       padding: 6px 6px max(10px, env(safe-area-inset-bottom)) !important;
-      max-width: 1020px !important;
-      width: 100% !important;
-      margin: 0 auto !important;
-      box-sizing: border-box !important;
+      max-width: 1020px !important; width: 100% !important; margin: 0 auto !important; box-sizing: border-box !important;
     }
-    .app-shell.kl-room-active .footer {
-      display: none !important;
-    }
-
+    .app-shell.kl-room-active .footer { display: none !important; }
     @media (max-width: 640px) {
-      .topbar {
-        padding: 7px 10px !important;
-        gap: 6px !important;
-      }
-      .brand-ico {
-        width: 32px !important;
-        height: 32px !important;
-      }
-      .brand h1 {
-        font-size: 1.02rem !important;
-        line-height: 1.15 !important;
-        margin: 0 !important;
-      }
-      .brand .sub {
-        font-size: 0.67rem !important;
-        white-space: nowrap !important;
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
-        max-width: calc(100vw - 70px) !important;
-      }
-      .nav-tabs {
-        display: grid !important;
-        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-        gap: 4px !important;
-        width: 100% !important;
-      }
-      .ntab {
-        padding: 7px 2px !important;
-        font-size: 0.74rem !important;
-        white-space: nowrap !important;
-        text-align: center !important;
-        justify-content: center !important;
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
-        margin: 0 !important;
-      }
+      .topbar { padding: 7px 10px !important; gap: 6px !important; }
+      .brand-ico { width: 32px !important; height: 32px !important; }
+      .brand h1 { font-size: 1.02rem !important; line-height: 1.15 !important; margin: 0 !important; }
+      .brand .sub { font-size: 0.67rem !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; max-width: calc(100vw - 70px) !important; }
+      .nav-tabs { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 4px !important; width: 100% !important; }
+      .ntab { padding: 7px 2px !important; font-size: 0.74rem !important; white-space: nowrap !important; text-align: center !important; justify-content: center !important; overflow: hidden !important; text-overflow: ellipsis !important; margin: 0 !important; }
     }
-
     .kl-hub-wrap { display:flex; flex-direction:column; gap:14px; max-width:1020px; width:100%; min-width:0; margin:0 auto; padding:4px 0 28px; box-sizing:border-box; touch-action:manipulation; }
     .kl-hub-banner { background:linear-gradient(150deg,rgba(25,36,68,.88),rgba(13,19,39,.92)); border:1.5px solid rgba(246,206,114,.38); border-radius:20px; padding:14px 16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
-    .kl-hub-sec-title { margin:6px 2px 0; font-size:1.03rem; font-weight:900; color:#ffe5a3; }
+    .kl-hub-sec-title { margin:4px 2px 0; font-size:1.02rem; font-weight:900; color:#ffe5a3; }
     .kl-hub-islands { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:10px; }
     .kl-isl-btn { appearance:none; text-align:left; background:rgba(15,22,44,.84); border:1.5px solid rgba(255,255,255,.16); border-radius:16px; padding:11px 13px; color:#dfe7fb; cursor:pointer; touch-action:manipulation; }
     .kl-isl-btn.active { background:linear-gradient(155deg,rgba(64,52,22,.82),rgba(28,35,66,.92)); border-color:#ffd978; }
@@ -206,9 +144,7 @@ let hubErrorMsg = '';
 let lastBgSyncTs = 0;
 
 function updateHeaderStatus() {
-  const prof = getActiveProfile();
-  const cfg = loadParentConfig();
-  const ui = loadUiState();
+  const prof = getActiveProfile(); const cfg = loadParentConfig(); const ui = loadUiState();
   if ($('app-ver')) $('app-ver').textContent = APP_VERSION;
   const hsub = $('hsub');
   if (!hsub) return;
@@ -262,6 +198,26 @@ function goToGamesWithPrompt() {
   renderTab();
 }
 
+async function startSingleGame({ gameId, level, therapyMode }) {
+  hubErrorMsg = '';
+  try {
+    const game = await loadGameModule(gameId);
+    launchGameSession({
+      game,
+      level: Number(level) || 1,
+      therapyMode: therapyMode === 'patch' ? 'patch' : 'dichoptic',
+      onConfigChanged: updateHeaderStatus,
+      onSessionSaved: handleAfterSessionSaved,
+      onCloudSyncNeeded: triggerPostRoundCloudSync,
+      onSwitchMode: (otherMode) => { setSelectedTherapyMode(otherMode); renderTab(); },
+      onExit: () => renderTab()
+    });
+  } catch (err) {
+    hubErrorMsg = err?.message || 'Nie udało się uruchomić gry.';
+    renderTab();
+  }
+}
+
 function buildGameCardHtml(g, { pet, cfg, ui, launchMode }) {
   const isPatchLaunch = launchMode === 'patch';
   const isPl = Boolean(g.isPlGame);
@@ -308,10 +264,10 @@ function renderGamesHub(main) {
     const plStars = plGames.reduce((sum, g) => sum + getGameStars(pet, g.id).total, 0);
     contentHtml = `
       <section class="kl-hub-banner" style="border-color:rgba(135,196,255,.48);">
-        <div><strong style="color:#a8d8ff;font-size:1.02rem;">🩹 Tryb w Matowej Taśmie (Oko Prawe zaklejone)</strong><div style="font-size:0.83rem;color:#c8d8f5;margin-top:2px;">Bez okularów R/G! 1–2 ćwiczenia ostrości PL + gra akcji.</div></div>
-        <div style="text-align:right;font-size:0.83rem;color:#d6e6ff;">⏱️ Dziś: <strong>${formatMinSec(daily.patchPlayedSec)} / ${daily.patchLimitMin} min</strong><br/>⭐ PL: <strong>${plStars} / 150</strong></div>
+        <div><strong style="color:#a8d8ff;font-size:1.02rem;">🩹 Tryb w Matowej Taśmie (Oko Prawe zaklejone)</strong><div style="font-size:0.83rem;color:#c8d8f5;margin-top:2px;">Bez okularów R/G! 9 ćwiczeń badawczych PL + 8 gier akcji.</div></div>
+        <div style="text-align:right;font-size:0.83rem;color:#d6e6ff;">⏱️ Dziś: <strong>${formatMinSec(daily.patchPlayedSec)} / ${daily.patchLimitMin} min</strong><br/>⭐ PL: <strong>${plStars} / ${plGames.length * 30}</strong></div>
       </section>
-      <div class="kl-hub-sec-title">🧠 Ćwiczenia Ostrości (Perceptual Learning • 5)</div>
+      <div class="kl-hub-sec-title">🧠 Ćwiczenia Ostrości, Uwagi i Czytania (9)</div>
       <section class="kl-games-grid">${plGames.map((g) => buildGameCardHtml(g, { pet, cfg, ui, launchMode: 'patch' })).join('')}</section>
       <div class="kl-hub-sec-title">⚡ Gry Akcji bez Okularów R/G (8)</div>
       <section class="kl-games-grid">${actionGames.map((g) => buildGameCardHtml(g, { pet, cfg, ui, launchMode: 'patch' })).join('')}</section>`;
@@ -329,23 +285,24 @@ function renderGamesHub(main) {
       <section class="kl-games-grid">${getGamesByIsland(activeIsland.id).map((g) => buildGameCardHtml(g, { pet, cfg, ui, launchMode: 'dichoptic' })).join('')}</section>`;
   }
 
-  main.innerHTML = `<div class="kl-hub-wrap">${buildModeSwitchBarHtml(activeMode)}${hubErrorMsg ? `<div class="kl-hub-err">⚠️ ${escapeHtml(hubErrorMsg)}</div>` : ''}${contentHtml}</div>`;
+  main.innerHTML = `
+    <div class="kl-hub-wrap">
+      ${buildModeSwitchBarHtml(activeMode)}
+      ${buildAdventureCardHtml(activeMode)}
+      ${hubErrorMsg ? `<div class="kl-hub-err">⚠️ ${escapeHtml(hubErrorMsg)}</div>` : ''}
+      ${contentHtml}
+    </div>`;
+
   bindModeSwitchBar(main, () => { hubErrorMsg = ''; renderTab(); });
+  bindAdventureCard(main, {
+    onLaunch: (opts) => startSingleGame(opts),
+    onClaimed: () => { updateHeaderStatus(); renderTab(); }
+  });
   main.querySelectorAll('[data-island]').forEach((b) => b.addEventListener('click', () => { hubErrorMsg = ''; saveUiState({ lastIsland: Number(b.dataset.island) }); renderTab(); }));
   main.querySelectorAll('[data-pick-key]').forEach((b) => b.addEventListener('click', () => { const c = loadUiState(); saveUiState({ lastLevelByGame: { ...(c.lastLevelByGame || {}), [b.dataset.pickKey]: Number(b.dataset.pickLvl) } }); renderTab(); }));
-  main.querySelectorAll('[data-launch-game]').forEach((b) => b.addEventListener('click', async () => {
-    b.disabled = true; b.textContent = '⏳ Wczytywanie...'; hubErrorMsg = '';
-    try {
-      const game = await loadGameModule(b.dataset.launchGame);
-      launchGameSession({
-        game, level: Number(b.dataset.launchLvl) || 1,
-        therapyMode: b.dataset.launchMode === 'patch' ? 'patch' : 'dichoptic',
-        onConfigChanged: updateHeaderStatus, onSessionSaved: handleAfterSessionSaved,
-        onCloudSyncNeeded: triggerPostRoundCloudSync,
-        onSwitchMode: (otherMode) => { setSelectedTherapyMode(otherMode); renderTab(); },
-        onExit: () => renderTab()
-      });
-    } catch (err) { hubErrorMsg = err?.message || 'Nie udało się uruchomić gry.'; renderTab(); }
+  main.querySelectorAll('[data-launch-game]').forEach((b) => b.addEventListener('click', () => {
+    b.disabled = true; b.textContent = '⏳ Wczytywanie...';
+    startSingleGame({ gameId: b.dataset.launchGame, level: Number(b.dataset.launchLvl) || 1, therapyMode: b.dataset.launchMode });
   }));
 }
 
@@ -381,25 +338,16 @@ function renderParentHub(main) {
       <div id="kl-parent-subhost" style="width:100%;min-width:0;"></div>
     </div>`;
 
-  main.querySelectorAll('[data-psub]').forEach((b) => b.addEventListener('click', () => {
-    parentSubTab = b.dataset.psub;
-    renderTab();
-  }));
-  main.querySelector('#kl-par-nopin')?.addEventListener('change', (e) => {
-    saveUiState({ analyticsNoPin: e.target.checked });
-  });
-  main.querySelector('#kl-par-lockall')?.addEventListener('click', () => {
-    lockParentPanel(); parentSubTab = 'progress'; renderTab();
-  });
+  main.querySelectorAll('[data-psub]').forEach((b) => b.addEventListener('click', () => { parentSubTab = b.dataset.psub; renderTab(); }));
+  main.querySelector('#kl-par-nopin')?.addEventListener('change', (e) => saveUiState({ analyticsNoPin: e.target.checked }));
+  main.querySelector('#kl-par-lockall')?.addEventListener('click', () => { lockParentPanel(); parentSubTab = 'progress'; renderTab(); });
 
   const subHost = main.querySelector('#kl-parent-subhost');
   if (typeof parentSubCleanup === 'function') { try { parentSubCleanup(); } catch { /* ok */ } parentSubCleanup = null; }
 
-  if (parentSubTab === 'progress') {
-    parentSubCleanup = renderProgressView(subHost, { onConfigChanged: updateHeaderStatus });
-  } else if (parentSubTab === 'compare') {
-    parentSubCleanup = renderCompareView(subHost, { onConfigChanged: updateHeaderStatus });
-  } else if (parentSubTab === 'calibration') {
+  if (parentSubTab === 'progress') parentSubCleanup = renderProgressView(subHost, { onConfigChanged: updateHeaderStatus });
+  else if (parentSubTab === 'compare') parentSubCleanup = renderCompareView(subHost, { onConfigChanged: updateHeaderStatus });
+  else if (parentSubTab === 'calibration') {
     parentSubCleanup = unlocked
       ? renderCalibrationView(subHost, { onChange: updateHeaderStatus })
       : renderSettingsView(subHost, { onChange: () => { updateHeaderStatus(); if (isParentUnlocked()) renderTab(); } });
@@ -428,15 +376,10 @@ function renderTab() {
   updateHeaderStatus();
 
   try {
-    if (activeTab === 'kingdom') {
-      activeCleanup = renderKingdomView(main, { onGoToGames: goToGamesWithPrompt, onStateChanged: updateHeaderStatus });
-    } else if (activeTab === 'games') {
-      renderGamesHub(main);
-    } else if (activeTab === 'rewards') {
-      activeCleanup = renderRewardsView(main, { onStateChanged: updateHeaderStatus });
-    } else if (activeTab === 'parent') {
-      activeCleanup = renderParentHub(main);
-    }
+    if (activeTab === 'kingdom') activeCleanup = renderKingdomView(main, { onGoToGames: goToGamesWithPrompt, onStateChanged: updateHeaderStatus });
+    else if (activeTab === 'games') renderGamesHub(main);
+    else if (activeTab === 'rewards') activeCleanup = renderRewardsView(main, { onStateChanged: updateHeaderStatus });
+    else if (activeTab === 'parent') activeCleanup = renderParentHub(main);
   } catch (err) {
     main.innerHTML = `<section class="card"><h2 style="margin:0 0 8px">⚠️ Problem z wczytaniem zakładki</h2><p class="sub">${escapeHtml(err?.message || 'Nieznany błąd.')}</p></section>`;
   }
