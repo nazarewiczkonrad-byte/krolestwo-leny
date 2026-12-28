@@ -1,11 +1,17 @@
 /**
- * Królestwo Leny v6.1 — Pełnoekranowy, bezsłowny interfejs „True Pou”
- * Krok 10.1b | Bezpieczny margines nad paskiem Androida ◀ ○ ■ + płynne budzenie w Łazience
+ * Królestwo Leny v6.1 — Pełnoekranowy „True Pou” + Tajemnicza Skrzynia & Magiczne Przysmaki!
+ * Krok 10.4 | Wygrane Magiczne Przysmaki pojawiają się ze złotą poświatą na początku Kuchni!
  */
 
-import { loadPetState, savePetState } from './storage.js';
+import {
+  loadPetState,
+  savePetState,
+  openDailyMysteryBox
+} from './storage.js';
 import {
   FOOD_CATALOG,
+  MAGIC_TREATS,
+  getMagicTreatById,
   getFoodEffectivePrice,
   applyLazyNeedsDecay,
   feedPet,
@@ -141,6 +147,7 @@ function ensurePouStyles() {
     .kl-tp-scroll { display:flex; align-items:center; gap:7px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding:5px 7px; max-width:100%; border-radius:18px; background:rgba(12,18,38,.66); backdrop-filter:blur(6px); border:1.5px solid rgba(255,255,255,.24); pointer-events:auto; touch-action:pan-x; }
     .kl-tp-food { appearance:none; flex-shrink:0; width:54px; height:56px; border-radius:14px; border:1.5px solid rgba(255,255,255,.22); background:rgba(20,28,54,.88); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:grab; touch-action:pan-x; padding:0; }
     .kl-tp-food.free { border-color:#68e09e; box-shadow:0 0 10px rgba(104,224,158,.4); }
+    .kl-tp-food.magic { border-color:#ff9de2; background:linear-gradient(160deg,rgba(82,36,88,.88),rgba(24,28,64,.92)); box-shadow:0 0 12px rgba(255,157,226,.5); }
     .kl-tp-food:disabled { opacity:.42; }
     .kl-tp-food-ico { font-size:1.62rem; line-height:1.05; pointer-events:none; }
     .kl-tp-food-p { font-size:0.64rem; font-weight:800; color:#ffe39d; pointer-events:none; }
@@ -279,14 +286,19 @@ export function renderKingdomView(container, callbacks = {}) {
     if (drawerOpen) { tray.innerHTML = ''; return; }
 
     if (room === 'kitchen') {
-      tray.innerHTML = `
-        <div class="kl-tp-scroll" id="kl-tp-foodbar">
-          ${FOOD_CATALOG.map((f) => {
-            const price = getFoodEffectivePrice(f, pet);
-            const isFree = price === 0;
-            return `<button type="button" class="kl-tp-food ${isFree ? 'free' : ''}" data-fid="${f.id}" data-fico="${f.ico}" ${pet.emeralds < price ? 'disabled' : ''}><span class="kl-tp-food-ico">${f.ico}</span><span class="kl-tp-food-p">${isFree ? '★' : `💎${price}`}</span></button>`;
-          }).join('')}
-        </div>`;
+      const magicHtml = MAGIC_TREATS.filter((mt) => (pet.magicTreats?.[mt.id] || 0) > 0).map((mt) => {
+        const cnt = pet.magicTreats[mt.id];
+        return `<button type="button" class="kl-tp-food magic" data-fid="magic_${mt.id}" data-fico="${mt.badge}"><span class="kl-tp-food-ico">${mt.badge}</span><span class="kl-tp-food-p" style="color:#ffd2f5;">✨×${cnt}</span></button>`;
+      }).join('');
+
+      const stdHtml = FOOD_CATALOG.map((f) => {
+        const price = getFoodEffectivePrice(f, pet);
+        const isFree = price === 0;
+        return `<button type="button" class="kl-tp-food ${isFree ? 'free' : ''}" data-fid="${f.id}" data-fico="${f.ico}" ${pet.emeralds < price ? 'disabled' : ''}><span class="kl-tp-food-ico">${f.ico}</span><span class="kl-tp-food-p">${isFree ? '★' : `💎${price}`}</span></button>`;
+      }).join('');
+
+      tray.innerHTML = `<div class="kl-tp-scroll" id="kl-tp-foodbar">${magicHtml}${stdHtml}</div>`;
+
       tray.querySelectorAll('[data-fid]').forEach((btn) => {
         let sx = 0; let sy = 0; let dragged = false; let down = false;
         btn.addEventListener('pointerdown', (e) => { down = true; dragged = false; sx = e.clientX; sy = e.clientY; });
@@ -372,6 +384,15 @@ export function renderKingdomView(container, callbacks = {}) {
     onWakeByAction: () => {
       const p = loadPetState();
       if (p.isSleeping) { p.isSleeping = false; savePetState(p, true); syncCloudQuiet(); renderOverlays(); }
+    },
+    onMysteryBoxTap: () => {
+      const res = openDailyMysteryBox();
+      if (!res) return;
+      const mt = getMagicTreatById(res.treatId);
+      worldCtrl?.triggerBoxOpen(mt?.badge || '🧁');
+      syncCloudQuiet();
+      callbacks.onStateChanged?.();
+      renderOverlays();
     },
     onFoodDropped: (foodId) => {
       const res = feedPet(foodId);
