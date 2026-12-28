@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v5.5 — Pełnoekranowy, bezsłowny interfejs „True Pou”
- * Krok 8.3 | 4 kółka bez tekstu, strzałki ◀ ▶, przeciąganie jedzenia i wysuwana szuflada 👗!
+ * Królestwo Leny v5.51 — Pełnoekranowy, bezsłowny interfejs „True Pou”
+ * Poprawka: flex: 1 1 0% (ZERO ucinania dołu i góry na smartfonach!)
  */
 
 import {
@@ -46,7 +46,6 @@ export const SHOP_CATEGORIES = Object.freeze([
 ]);
 
 export const SHOP_ITEMS = Object.freeze([
-  // Tapety / kolory ścian pokojów (5 — widoczne w Kuchni, Łazience i Sypialni!)
   { id: 'room_lavender', cat: 'wallpaper', val: 'lavender', name: 'Lawenda',        ico: '💜', price: 0,  reqLvl: 1 },
   { id: 'room_sakura',   cat: 'wallpaper', val: 'sakura',   name: 'Sakura',         ico: '🌸', price: 30, reqLvl: 2 },
   { id: 'room_sky',      cat: 'wallpaper', val: 'sky',      name: 'Błękit',         ico: '🩵', price: 35, reqLvl: 3 },
@@ -132,53 +131,52 @@ function ensurePouStyles() {
   let style = document.getElementById('kl-pou-styles');
   if (!style) { style = document.createElement('style'); style.id = 'kl-pou-styles'; document.head.appendChild(style); }
   style.textContent = `
-    .kl-tp-stage { position:relative; width:100%; max-width:980px; margin:0 auto; height:calc(100svh - 146px); min-height:460px; max-height:760px; border-radius:24px; overflow:hidden; border:2px solid rgba(246,206,114,.52); background:#231d44; box-shadow:0 18px 44px rgba(4,7,20,.56); user-select:none; -webkit-user-select:none; box-sizing:border-box; }
+    .kl-tp-stage { position:relative; flex:1 1 0%; width:100%; max-width:980px; margin:0 auto; height:100%; min-height:0; border-radius:22px; overflow:hidden; border:2px solid rgba(246,206,114,.52); background:#231d44; box-shadow:0 14px 36px rgba(4,7,20,.52); user-select:none; -webkit-user-select:none; box-sizing:border-box; }
     .kl-tp-cv { display:block; width:100%; height:100%; touch-action:none; cursor:pointer; }
 
-    /* Pływający górny pasek 4 bezsłownych kółek + diamenty */
-    .kl-tp-top { position:absolute; top:10px; left:10px; right:10px; display:flex; align-items:center; justify-content:space-between; gap:6px; pointer-events:none; z-index:4; }
-    .kl-tp-gauges { display:flex; align-items:center; gap:7px; pointer-events:auto; }
+    .kl-tp-top { position:absolute; top:8px; left:8px; right:8px; display:flex; align-items:center; justify-content:space-between; gap:5px; pointer-events:none; z-index:4; }
+    .kl-tp-gauges { display:flex; align-items:center; gap:5px; pointer-events:auto; }
     .kl-tp-ring-btn { appearance:none; border:none; background:transparent; padding:0; cursor:pointer; touch-action:manipulation; }
-    .kl-tp-ring { width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; padding:4px; box-sizing:border-box; box-shadow:0 4px 12px rgba(0,0,0,.35); }
-    .kl-tp-ring-in { width:100%; height:100%; border-radius:50%; background:rgba(16,22,44,.90); display:flex; align-items:center; justify-content:center; font-size:1.25rem; }
-    .kl-tp-right { display:flex; align-items:center; gap:6px; pointer-events:auto; }
-    .kl-tp-chip { display:inline-flex; align-items:center; gap:4px; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.55); color:#ffe7a8; font-weight:900; font-size:0.88rem; padding:6px 10px; border-radius:999px; box-shadow:0 4px 12px rgba(0,0,0,.28); }
-    .kl-tp-ico-btn { appearance:none; width:42px; height:42px; border-radius:50%; background:rgba(14,20,42,.80); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.50); color:#fff; font-size:1.25rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 4px 12px rgba(0,0,0,.3); }
-    .kl-tp-ico-btn.gold { background:linear-gradient(180deg,#f5c965,#cd9228); border-color:#fff0bd; color:#1b1204; }
+    .kl-tp-ring { width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; padding:3.5px; box-sizing:border-box; box-shadow:0 4px 10px rgba(0,0,0,.35); }
+    .kl-tp-ring-in { width:100%; height:100%; border-radius:50%; background:rgba(16,22,44,.90); display:flex; align-items:center; justify-content:center; font-size:1.15rem; }
+    .kl-tp-right { display:flex; align-items:center; gap:5px; pointer-events:auto; }
+    .kl-tp-chip { display:inline-flex; align-items:center; gap:3px; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.55); color:#ffe7a8; font-weight:900; font-size:0.82rem; padding:5px 9px; border-radius:999px; box-shadow:0 4px 10px rgba(0,0,0,.28); }
+    .kl-tp-ico-btn { appearance:none; width:38px; height:38px; border-radius:50%; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.50); color:#fff; font-size:1.12rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 4px 10px rgba(0,0,0,.3); }
 
-    /* Strzałki pokoi ◀ ▶ po bokach ekranu (jak w Pou!) */
-    .kl-tp-arrow { position:absolute; top:50%; transform:translateY(-50%); z-index:4; appearance:none; width:42px; height:58px; border-radius:16px; border:1.5px solid rgba(255,255,255,.32); background:rgba(14,20,42,.48); backdrop-filter:blur(4px); color:#fff; font-size:1.35rem; font-weight:900; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
+    .kl-tp-arrow { position:absolute; top:48%; transform:translateY(-50%); z-index:4; appearance:none; width:38px; height:52px; border-radius:14px; border:1.5px solid rgba(255,255,255,.32); background:rgba(14,20,42,.48); backdrop-filter:blur(4px); color:#fff; font-size:1.25rem; font-weight:900; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
     .kl-tp-arrow:active { transform:translateY(-50%) scale(.93); }
-    .kl-tp-arrow.l { left:8px; }
-    .kl-tp-arrow.r { right:8px; }
+    .kl-tp-arrow.l { left:6px; }
+    .kl-tp-arrow.r { right:6px; }
 
-    /* Przezroczysta dolna półka interakcji (jedzenie / gąbka+prysznic / lampka / wyspa) */
-    .kl-tp-tray { position:absolute; bottom:10px; left:10px; right:10px; z-index:4; display:flex; align-items:center; justify-content:center; gap:8px; pointer-events:none; }
-    .kl-tp-scroll { display:flex; align-items:center; gap:8px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding:6px 8px; max-width:100%; border-radius:20px; background:rgba(12,18,38,.58); backdrop-filter:blur(6px); border:1.5px solid rgba(255,255,255,.22); pointer-events:auto; touch-action:pan-x; }
-    .kl-tp-food { appearance:none; flex-shrink:0; width:60px; height:64px; border-radius:15px; border:1.5px solid rgba(255,255,255,.22); background:rgba(20,28,54,.84); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:grab; touch-action:pan-x; padding:0; }
+    .kl-tp-tray { position:absolute; bottom:max(8px, env(safe-area-inset-bottom)); left:8px; right:8px; z-index:4; display:flex; align-items:center; justify-content:center; gap:8px; pointer-events:none; }
+    .kl-tp-scroll { display:flex; align-items:center; gap:7px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding:5px 7px; max-width:100%; border-radius:18px; background:rgba(12,18,38,.58); backdrop-filter:blur(6px); border:1.5px solid rgba(255,255,255,.22); pointer-events:auto; touch-action:pan-x; }
+    .kl-tp-food { appearance:none; flex-shrink:0; width:56px; height:60px; border-radius:14px; border:1.5px solid rgba(255,255,255,.22); background:rgba(20,28,54,.86); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:grab; touch-action:pan-x; padding:0; }
     .kl-tp-food.free { border-color:#68e09e; box-shadow:0 0 10px rgba(104,224,158,.4); }
     .kl-tp-food:disabled { opacity:.42; }
-    .kl-tp-food-ico { font-size:1.8rem; line-height:1.05; pointer-events:none; }
-    .kl-tp-food-p { font-size:0.68rem; font-weight:800; color:#ffe39d; pointer-events:none; }
-    .kl-tp-dock-btn { appearance:none; pointer-events:auto; width:62px; height:62px; border-radius:20px; border:2px solid rgba(255,255,255,.32); background:rgba(14,20,42,.72); backdrop-filter:blur(6px); color:#fff; font-size:1.85rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 18px rgba(0,0,0,.35); }
+    .kl-tp-food-ico { font-size:1.68rem; line-height:1.05; pointer-events:none; }
+    .kl-tp-food-p { font-size:0.65rem; font-weight:800; color:#ffe39d; pointer-events:none; }
+    .kl-tp-dock-btn { appearance:none; pointer-events:auto; width:58px; height:58px; border-radius:18px; border:2px solid rgba(255,255,255,.32); background:rgba(14,20,42,.74); backdrop-filter:blur(6px); color:#fff; font-size:1.7rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 16px rgba(0,0,0,.35); }
     .kl-tp-dock-btn.gold { background:linear-gradient(180deg,#f5c965,#cd9228); border-color:#fff0bd; color:#1b1204; }
 
-    /* Wysuwana pół-wysoka szuflada 👗 Szafa & Tapety (pupil cały czas widoczny nad nią!) */
-    .kl-tp-drawer { position:absolute; left:0; right:0; bottom:0; height:47%; min-height:220px; max-height:310px; z-index:8; background:linear-gradient(180deg,rgba(20,28,54,.94),rgba(11,16,34,.98)); backdrop-filter:blur(10px); border-top:2px solid rgba(246,206,114,.55); border-radius:22px 22px 0 0; display:flex; flex-direction:column; padding:10px 12px 12px; box-sizing:border-box; }
+    .kl-tp-drawer { position:absolute; left:0; right:0; bottom:0; height:48%; min-height:200px; max-height:300px; z-index:8; background:linear-gradient(180deg,rgba(20,28,54,.94),rgba(11,16,34,.98)); backdrop-filter:blur(10px); border-top:2px solid rgba(246,206,114,.55); border-radius:20px 20px 0 0; display:flex; flex-direction:column; padding:9px 11px 11px; box-sizing:border-box; }
     .kl-tp-drawer.hidden { display:none; }
-    .kl-tp-dhead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+    .kl-tp-dhead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; }
     .kl-tp-cats { display:flex; gap:6px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px; }
     .kl-tp-cat { appearance:none; flex-shrink:0; border:1.5px solid rgba(255,255,255,.18); background:rgba(12,18,36,.85); color:#d8e3fb; border-radius:999px; padding:5px 10px; font-size:0.78rem; font-weight:800; cursor:pointer; touch-action:manipulation; }
     .kl-tp-cat.active { background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; border-color:#fff0bd; }
-    .kl-tp-items { flex:1; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,86px),1fr)); gap:7px; padding-top:4px; align-content:start; }
+    .kl-tp-items { flex:1; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,84px),1fr)); gap:7px; padding-top:4px; align-content:start; }
     .kl-tp-item { appearance:none; background:rgba(10,16,34,.88); border:1.5px solid rgba(255,255,255,.16); border-radius:14px; padding:8px 4px; color:#fff; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer; touch-action:manipulation; }
     .kl-tp-item.eq { border-color:#ffd978; background:linear-gradient(160deg,rgba(72,56,22,.78),rgba(18,24,48,.94)); }
     .kl-tp-item:disabled { opacity:.42; cursor:not-allowed; }
     .kl-tp-name-inp { background:rgba(9,14,30,.9); border:1.5px solid rgba(246,206,114,.38); border-radius:10px; color:#fff; padding:4px 8px; font-size:0.84rem; width:112px; }
-    @media (max-width:520px) {
-      .kl-tp-stage { height:calc(100svh - 134px); min-height:430px; border-radius:18px; }
-      .kl-tp-ring { width:40px; height:40px; }
-      .kl-tp-arrow { width:36px; height:50px; }
+
+    @media (max-width:400px) {
+      .kl-tp-ring { width:36px; height:36px; padding:3px; }
+      .kl-tp-ring-in { font-size:1.05rem; }
+      .kl-tp-ico-btn { width:35px; height:35px; font-size:1.02rem; }
+      .kl-tp-chip { font-size:0.76rem; padding:4px 7px; }
+      .kl-tp-food { width:52px; height:56px; }
+      .kl-tp-stage { border-radius:18px; }
     }
   `;
 }
@@ -214,7 +212,7 @@ export function renderKingdomView(container, callbacks = {}) {
   if (!container) return () => {};
   ensurePouStyles();
 
-  let room = 'kitchen';      // 'kitchen' | 'bath' | 'sleep' | 'play'
+  let room = 'kitchen';
   let drawerOpen = false;
   let shopCat = 'wallpaper';
   let worldCtrl = null;
@@ -262,7 +260,7 @@ export function renderKingdomView(container, callbacks = {}) {
           <input id="kl-tp-name" class="kl-tp-name-inp" type="text" maxlength="20" value="${escapeHtml(pet.petName)}" aria-label="Imię"/>
           <button type="button" class="kl-tp-cat" id="kl-tp-savename">✓</button>
         </div>
-        <button type="button" class="kl-tp-ico-btn" id="kl-tp-dclose" style="width:34px;height:34px;font-size:1rem;">✕</button>
+        <button type="button" class="kl-tp-ico-btn" id="kl-tp-dclose" style="width:32px;height:32px;font-size:0.95rem;">✕</button>
       </div>
       <div class="kl-tp-cats">
         ${SHOP_CATEGORIES.map((c) => `<button type="button" class="kl-tp-cat ${shopCat === c.id ? 'active' : ''}" data-cat="${c.id}">${c.label}</button>`).join('')}
@@ -275,8 +273,8 @@ export function renderKingdomView(container, callbacks = {}) {
           const poor = !owned && !locked && pet.emeralds < it.price;
           const badge = owned ? (eq ? '✓' : escapeHtml(it.name)) : (locked ? `🔒${it.reqLvl}` : `💎${it.price}`);
           return `<button type="button" class="kl-tp-item ${eq ? 'eq' : ''}" data-item="${it.id}" ${(locked || poor) ? 'disabled' : ''}>
-            <span style="font-size:1.6rem;line-height:1.05;">${it.ico}</span>
-            <span style="font-size:0.7rem;font-weight:800;color:${eq ? '#ffe39d' : '#dbe5ff'};">${badge}</span>
+            <span style="font-size:1.55rem;line-height:1.05;">${it.ico}</span>
+            <span style="font-size:0.69rem;font-weight:800;color:${eq ? '#ffe39d' : '#dbe5ff'};">${badge}</span>
           </button>`;
         }).join('')}
       </div>`;
@@ -292,20 +290,14 @@ export function renderKingdomView(container, callbacks = {}) {
       const p = loadPetState();
       const owned = it.price === 0 || p.ownedItems.includes(it.id);
       if (owned) {
-        applyEquip(p, it, true);
-        savePetState(p, true);
-        syncCloudQuiet();
+        applyEquip(p, it, true); savePetState(p, true); syncCloudQuiet();
       } else if (p.level >= it.reqLvl && p.emeralds >= it.price) {
         p.emeralds -= it.price;
         if (!p.ownedItems.includes(it.id)) p.ownedItems.push(it.id);
-        applyEquip(p, it, false);
-        savePetState(p, true);
-        worldCtrl?.triggerCelebration('levelup');
-        syncCloudQuiet();
-        callbacks.onStateChanged?.();
+        applyEquip(p, it, false); savePetState(p, true);
+        worldCtrl?.triggerCelebration('levelup'); syncCloudQuiet(); callbacks.onStateChanged?.();
       }
-      updateTopOverlay();
-      renderDrawer();
+      updateTopOverlay(); renderDrawer();
     }));
   }
 
@@ -313,7 +305,6 @@ export function renderKingdomView(container, callbacks = {}) {
     const tray = container.querySelector('#kl-tp-tray');
     if (!tray) return;
     const pet = refreshPet();
-
     if (drawerOpen) { tray.innerHTML = ''; return; }
 
     if (room === 'kitchen') {
@@ -322,20 +313,16 @@ export function renderKingdomView(container, callbacks = {}) {
           ${FOOD_CATALOG.map((f) => {
             const price = getFoodEffectivePrice(f, pet);
             const isFree = price === 0;
-            const dis = pet.emeralds < price;
-            return `<button type="button" class="kl-tp-food ${isFree ? 'free' : ''}" data-fid="${f.id}" data-fico="${f.ico}" ${dis ? 'disabled' : ''}>
+            return `<button type="button" class="kl-tp-food ${isFree ? 'free' : ''}" data-fid="${f.id}" data-fico="${f.ico}" ${pet.emeralds < price ? 'disabled' : ''}>
               <span class="kl-tp-food-ico">${f.ico}</span>
               <span class="kl-tp-food-p">${isFree ? '★' : `💎${price}`}</span>
             </button>`;
           }).join('')}
         </div>`;
 
-      // Przeciąganie jedzenia w górę prosto do buzi pupila + szybki klik!
       tray.querySelectorAll('[data-fid]').forEach((btn) => {
         let sx = 0; let sy = 0; let dragged = false; let down = false;
-        btn.addEventListener('pointerdown', (e) => {
-          down = true; dragged = false; sx = e.clientX; sy = e.clientY;
-        });
+        btn.addEventListener('pointerdown', (e) => { down = true; dragged = false; sx = e.clientX; sy = e.clientY; });
         btn.addEventListener('pointermove', (e) => {
           if (!down || dragged) return;
           const dx = e.clientX - sx; const dy = e.clientY - sy;
@@ -349,12 +336,8 @@ export function renderKingdomView(container, callbacks = {}) {
         btn.addEventListener('click', () => {
           if (dragged) { dragged = false; return; }
           const res = feedPet(btn.dataset.fid);
-          if (res.ok) {
-            worldCtrl?.feedAnimated(btn.dataset.fid, btn.dataset.fico, false);
-            syncCloudQuiet(); updateTopOverlay(); renderTray();
-          } else if (res.full) {
-            worldCtrl?.feedAnimated(btn.dataset.fid, btn.dataset.fico, true);
-          }
+          if (res.ok) { worldCtrl?.feedAnimated(btn.dataset.fid, btn.dataset.fico, false); syncCloudQuiet(); updateTopOverlay(); renderTray(); }
+          else if (res.full) { worldCtrl?.feedAnimated(btn.dataset.fid, btn.dataset.fico, true); }
         });
       });
       return;
@@ -372,16 +355,13 @@ export function renderKingdomView(container, callbacks = {}) {
       return;
     }
 
-    // Play / Wyspa MAX
     const dayIco = DAY_ICONS[pet.dayTimeTheme || 'sunset'] || '🌅';
     tray.innerHTML = `
       <button type="button" class="kl-tp-dock-btn" id="kl-tp-day" aria-label="Pora dnia">${dayIco}</button>
       <button type="button" class="kl-tp-dock-btn" id="kl-tp-closet" aria-label="Szafa i Tapety">👗</button>
       <button type="button" class="kl-tp-dock-btn gold" id="kl-tp-play" aria-label="Graj">🎮</button>`;
     tray.querySelector('#kl-tp-day')?.addEventListener('click', () => {
-      const p = loadPetState();
-      const idx = DAY_CYCLE.indexOf(p.dayTimeTheme || 'sunset');
-      p.dayTimeTheme = DAY_CYCLE[(idx + 1) % DAY_CYCLE.length];
+      const p = loadPetState(); p.dayTimeTheme = DAY_CYCLE[(DAY_CYCLE.indexOf(p.dayTimeTheme || 'sunset') + 1) % DAY_CYCLE.length];
       savePetState(p, true); syncCloudQuiet(); renderTray();
     });
     tray.querySelector('#kl-tp-closet')?.addEventListener('click', () => { drawerOpen = true; renderOverlays(); });
@@ -397,8 +377,7 @@ export function renderKingdomView(container, callbacks = {}) {
   }
 
   function shiftRoom(delta) {
-    const idx = ROOM_ORDER.indexOf(room);
-    room = ROOM_ORDER[(idx + delta + ROOM_ORDER.length) % ROOM_ORDER.length];
+    room = ROOM_ORDER[(ROOM_ORDER.indexOf(room) + delta + ROOM_ORDER.length) % ROOM_ORDER.length];
     drawerOpen = false;
     renderOverlays();
   }
