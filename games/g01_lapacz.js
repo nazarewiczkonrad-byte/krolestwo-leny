@@ -1,8 +1,8 @@
 /**
  * Gra 01: Łapacz Gwiazdek (Wyspa 1: Śledzenie i Refleks)
- * Krok 1.6 | Prosta, czysta plansza dichoptyczna | 10 Poziomów (Poz. 6–10 mistrzowskie)
+ * Krok 11.3 (v7.0) | Paletka-kotek, szlifowane kryształy, obracające się gwiazdki, squash & stretch
  *
- * Oko Lewe (Zielony): gwiazdki (+1), mini-kryształy (+2), górna strefa paletki
+ * Oko Lewe (Zielony): gwiazdki (+1), szlifowane kryształy (+2), strefa łapania paletki-kotka
  * Oko Prawe (Czerwony): spadające bloki-przeszkody (do ominięcia!)
  * Fuzja Obuoczna: dwukolorowe Gwiazdy Fuzji (+3) + neutralna ramka paletki i linia podłogi
  */
@@ -14,20 +14,25 @@ import {
   getTargetRadius,
   getLevelProfile,
   drawStar,
-  drawDiamond,
+  drawFacetedCrystal,
   drawFusionTarget,
-  drawPaddle,
-  drawObstacleBlock
+  drawCatPaddle,
+  drawStripedObstacle,
+  spawnPopBurst,
+  updateDrawPopBursts
 } from '../core/optics.js';
 
 let paddleX = CW / 2;
 let paddleY = CH - 48;
 let paddleW = 124;
 const paddleH = 18;
+let paddleSquash = 0;
 
 let items = [];
+let pops = [];
 let spawnTimer = 0;
 let waveIndex = 0;
+let lastCol = null;
 
 function pickSafeX(margin, avoidXs = []) {
   for (let tries = 0; tries < 10; tries += 1) {
@@ -48,7 +53,6 @@ function spawnWave(api) {
   waveIndex += 1;
   const usedXs = [];
 
-  // 1) Główny cel Oka Lewego (Gwiazdka +1, Mini-Kryształ +2 lub Gwiazda Fuzji +3)
   const roll = Math.random();
   let kind = 'star';
   let points = 1;
@@ -63,7 +67,6 @@ function spawnWave(api) {
   } else if (lvl >= 2 && roll < prof.fusionChance + 0.22) {
     kind = 'mini';
     points = 2;
-    // Twardy próg bezpieczeństwa: nie mniejsze niż 16 px promienia na Poz. 5–10
     r = Math.max(16, Math.round(baseR * 0.84));
     speed = baseSpeed * 1.12;
   }
@@ -73,20 +76,13 @@ function spawnWave(api) {
 
   const swayAmp = lvl >= 7 ? (18 + (lvl - 6) * 8) : 0;
   items.push({
-    kind,
-    points,
-    x: x1,
-    baseX: x1,
-    y: -r - 8,
-    r,
-    vy: speed,
-    swayAmp,
-    swayFreq: 2.2 + Math.random() * 1.2,
-    swayPhase: Math.random() * Math.PI * 2,
+    kind, points, x: x1, baseX: x1, y: -r - 8, r, vy: speed,
+    rot: Math.random() * Math.PI * 2,
+    vrot: (Math.random() < 0.5 ? 1 : -1) * (1.2 + Math.random() * 0.9),
+    swayAmp, swayFreq: 2.2 + Math.random() * 1.2, swayPhase: Math.random() * Math.PI * 2,
     enterZoneAt: null
   });
 
-  // 2) Opcjonalna czerwona przeszkoda Oka Prawego (do ominięcia!)
   const obsChance = clamp(0.28 + lvl * 0.055, 0.30, 0.78, 0.45);
   if (Math.random() < obsChance) {
     const ox = pickSafeX(margin, usedXs);
@@ -94,36 +90,18 @@ function spawnWave(api) {
     const ow = Math.round((44 + (lvl >= 6 ? 6 : 0)) * clamp(api.sizeMult, 0.85, 1.35, 1));
     const oh = Math.round(26 * clamp(api.sizeMult, 0.85, 1.35, 1));
     items.push({
-      kind: 'obstacle',
-      x: ox,
-      baseX: ox,
-      y: -oh - 26 - Math.random() * 40,
-      w: ow,
-      h: oh,
-      r: ow / 2,
-      vy: baseSpeed * (0.95 + Math.random() * 0.16),
-      swayAmp: 0,
-      swayFreq: 0,
-      swayPhase: 0,
-      enterZoneAt: null
+      kind: 'obstacle', x: ox, baseX: ox, y: -oh - 26 - Math.random() * 40,
+      w: ow, h: oh, r: ow / 2, vy: baseSpeed * (0.95 + Math.random() * 0.16),
+      rot: 0, vrot: 0, swayAmp: 0, swayFreq: 0, swayPhase: 0, enterZoneAt: null
     });
   }
 
-  // 3) Na poziomach mistrzowskich (Poz. 6–10) co 3. fala ma drugi cel z bezpiecznym odstępem
   if (lvl >= 6 && waveIndex % 3 === 0) {
     const x2 = pickSafeX(margin, usedXs);
     items.push({
-      kind: 'star',
-      points: 1,
-      x: x2,
-      baseX: x2,
-      y: -baseR - 72,
-      r: baseR,
-      vy: baseSpeed * 0.98,
-      swayAmp: 0,
-      swayFreq: 0,
-      swayPhase: 0,
-      enterZoneAt: null
+      kind: 'star', points: 1, x: x2, baseX: x2, y: -baseR - 72,
+      r: baseR, vy: baseSpeed * 0.98, rot: 0, vrot: 1.4,
+      swayAmp: 0, swayFreq: 0, swayPhase: 0, enterZoneAt: null
     });
   }
 }
@@ -144,9 +122,12 @@ export default {
     paddleW = Math.round(clamp(baseW * clamp(api.sizeMult, 0.85, 1.35, 1), 88, 175, 120));
     paddleX = CW / 2;
     paddleY = CH - 48;
+    paddleSquash = 0;
     items = [];
+    pops = [];
     spawnTimer = 0.25;
     waveIndex = 0;
+    lastCol = null;
   },
 
   onRoundStart(now, api) {
@@ -155,22 +136,18 @@ export default {
   },
 
   update(dt, now, api) {
+    if (paddleSquash > 0) paddleSquash = Math.max(0, paddleSquash - dt * 1.4);
+
     const halfW = paddleW / 2;
     const minX = halfW + 16;
     const maxX = CW - halfW - 16;
 
-    // Sterowanie klawiaturą lub myszą/dotykiem
     const kbSpeed = 580;
-    if (api.input.k.left) {
-      paddleX -= kbSpeed * dt;
-    } else if (api.input.k.right) {
-      paddleX += kbSpeed * dt;
-    } else if (api.input.mode === 'mouse' || api.input.mode === 'touch') {
-      paddleX = api.input.px;
-    }
+    if (api.input.k.left) paddleX -= kbSpeed * dt;
+    else if (api.input.k.right) paddleX += kbSpeed * dt;
+    else if (api.input.mode === 'mouse' || api.input.mode === 'touch') paddleX = api.input.px;
     paddleX = clamp(paddleX, minX, maxX, CW / 2);
 
-    // Kolejne fale
     spawnTimer -= dt;
     if (spawnTimer <= 0) {
       spawnWave(api);
@@ -185,67 +162,53 @@ export default {
     for (let i = items.length - 1; i >= 0; i -= 1) {
       const it = items[i];
       it.y += it.vy * dt;
+      it.rot += it.vrot * dt;
       if (it.swayAmp > 0) {
         it.swayPhase += it.swayFreq * dt;
         it.x = clamp(it.baseX + Math.sin(it.swayPhase) * it.swayAmp, 42, CW - 42, it.baseX);
       }
 
-      // Strefa pomiaru czasu reakcji RT (dolna połowa planszy)
       if (it.kind !== 'obstacle' && it.enterZoneAt === null && it.y >= CH * 0.52) {
         it.enterZoneAt = now;
       }
 
       if (it.kind === 'obstacle') {
-        // Lekko wybaczający hitbox przeszkody (brak niesprawiedliwych muśnięć)
         const hitX = Math.abs(it.x - paddleX) < (halfW + it.w / 2 - 5);
         const hitY = (it.y + it.h / 2) >= pTop + 2 && (it.y - it.h / 2) <= pBot - 2;
         if (hitX && hitY) {
           api.col({ x: it.x });
           api.flash('col');
+          if (lastCol) spawnPopBurst(pops, it.x, it.y, lastCol.obstacle, 4);
           items.splice(i, 1);
           continue;
         }
-        if (it.y - it.h / 2 > CH + 12) {
-          items.splice(i, 1);
-        }
+        if (it.y - it.h / 2 > CH + 12) items.splice(i, 1);
         continue;
       }
 
-      // Sprawdź czy w pobliżu celu jest czerwona przeszkoda (metryka crowdingu)
       const isCrowded = items.some((o) => o.kind === 'obstacle' && Math.hypot(o.x - it.x, o.y - it.y) < 115);
-
-      // Hojny hitbox łapania dla celów Oka Lewego
       const catchX = Math.abs(it.x - paddleX) <= (halfW + it.r * 0.72 + 6);
       const catchY = (it.y + it.r * 0.75) >= pTop && (it.y - it.r * 0.5) <= pBot + 8;
 
       if (catchX && catchY) {
         const rtMs = it.enterZoneAt !== null ? Math.round(now - it.enterZoneAt) : null;
-        api.hit({
-          points: it.points,
-          x: it.x,
-          rtMs,
-          isFusion: it.kind === 'fusion',
-          isCrowded
-        });
+        api.hit({ points: it.points, x: it.x, rtMs, isFusion: it.kind === 'fusion', isCrowded });
         api.flash(it.kind === 'fusion' ? 'fusion' : 'hit');
+        paddleSquash = 0.24;
+        if (lastCol) spawnPopBurst(pops, it.x, pTop, lastCol.target, it.kind === 'fusion' ? 5 : 4);
         items.splice(i, 1);
         continue;
       }
 
-      // Pudło po przekroczeniu dolnej krawędzi
       if (it.y - it.r > CH - 12) {
-        api.miss({
-          x: it.x,
-          isFusion: it.kind === 'fusion',
-          isCrowded
-        });
+        api.miss({ x: it.x, isFusion: it.kind === 'fusion', isCrowded });
         items.splice(i, 1);
       }
     }
   },
 
-  draw(ctx, col) {
-    // Subtelna linia podłogi jako kotwica fuzji obuocznej
+  draw(ctx, col, api) {
+    lastCol = col;
     ctx.save();
     try {
       ctx.strokeStyle = col.anchorSoft;
@@ -254,35 +217,36 @@ export default {
       ctx.moveTo(16, CH - 24);
       ctx.lineTo(CW - 16, CH - 24);
       ctx.stroke();
-    } finally {
-      ctx.restore();
-    }
+    } finally { ctx.restore(); }
 
+    const pulse = 1 + Math.sin((api?.now || 0) * 0.008) * 0.05;
     for (let i = 0; i < items.length; i += 1) {
       const it = items[i];
       if (it.kind === 'obstacle') {
-        drawObstacleBlock(ctx, it.x - it.w / 2, it.y - it.h / 2, it.w, it.h, col, 6);
+        drawStripedObstacle(ctx, it.x - it.w / 2, it.y - it.h / 2, it.w, it.h, col, 6);
       } else if (it.kind === 'fusion') {
-        drawFusionTarget(ctx, it.x, it.y, it.r, col, 'star');
+        drawFusionTarget(ctx, it.x, it.y, it.r * pulse, col, 'star');
       } else if (it.kind === 'mini') {
-        drawDiamond(ctx, it.x, it.y, it.r, col.target, null);
+        drawFacetedCrystal(ctx, it.x, it.y, it.r, col.target, col.bg);
       } else {
-        drawStar(ctx, it.x, it.y, it.r, col.target, null);
+        drawStar(ctx, it.x, it.y, it.r, col.target, null, 5, 2, it.rot);
       }
     }
 
-    drawPaddle(ctx, paddleX, paddleY, paddleW, paddleH, col);
+    updateDrawPopBursts(ctx, pops, 0.016);
+    drawCatPaddle(ctx, paddleX, paddleY, paddleW, paddleH, col, 1 + paddleSquash * 0.6, 1 - paddleSquash * 0.42);
   },
 
   drawCountdown(ctx, col) {
-    drawPaddle(ctx, paddleX, paddleY, paddleW, paddleH, col);
+    drawCatPaddle(ctx, paddleX, paddleY, paddleW, paddleH, col);
   },
 
   drawPreview(ctx, col, level) {
     const r = getTargetRadius(level, 1);
-    drawStar(ctx, 210, 160, r, col.target, null);
-    drawFusionTarget(ctx, 410, 140, Math.max(22, r), col, 'star');
-    drawObstacleBlock(ctx, 560, 180, 56, 28, col, 6);
-    drawPaddle(ctx, CW / 2, CH - 48, 120, 18, col);
+    drawStar(ctx, 210, 160, r, col.target, null, 5, 2, 0.25);
+    drawFacetedCrystal(ctx, 310, 210, Math.max(16, r * 0.85), col.target, col.bg);
+    drawFusionTarget(ctx, 430, 140, Math.max(22, r), col, 'star');
+    drawStripedObstacle(ctx, 560, 180, 56, 28, col, 6);
+    drawCatPaddle(ctx, CW / 2, CH - 48, 120, 18, col);
   }
 };
