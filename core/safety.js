@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Moduł Bezpieczeństwa Oczu i Higieny Terapii (v4.0 PRO)
- * Krok 6.2 | Obsługuje oba tryby: Okulary R/G ('dichoptic') oraz Matowa Biała Taśma ('patch')
+ * Królestwo Leny — Moduł Bezpieczeństwa Oczu i Higieny Terapii (v5.0: nagroda dla Pupila!)
+ * Krok 7.6 | Obsługuje oba tryby: Okulary R/G ('dichoptic') oraz Matowa Biała Taśma ('patch')
  */
 
 import {
@@ -51,8 +51,7 @@ export function hasPassedFourShapeInSession() {
 export function hasPassedPatchCheckInSession() {
   const pet = loadPetState();
   const ts = Number(pet.daily?.patchCheckPassedAt) || 0;
-  if (!ts) return false;
-  return (Date.now() - ts) < 25 * 60 * 1000;
+  return Boolean(ts && (Date.now() - ts) < 25 * 60 * 1000);
 }
 
 export function isEveningHours() {
@@ -100,36 +99,25 @@ function pickRandomShape(excludeId = null) {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-/**
- * Bramka bezpieczeństwa przed startem rundy (oddzielna dla 'dichoptic' i 'patch'!).
- */
 export function checkPreRoundSafety(therapyMode = 'dichoptic') {
   const mode = therapyMode === 'patch' ? 'patch' : 'dichoptic';
   const cfg = loadParentConfig();
   if (cfg.testMode) return { status: 'ok', testMode: true, therapyMode: mode };
-
   const pet = loadPetState();
   const daily = getDailyLimitStatus(pet, cfg, mode);
-
   if (daily.reached) return { status: 'daily_limit', daily, therapyMode: mode };
   if (daily.needsBreak202020) return { status: 'break_202020', daily, therapyMode: mode };
-
   if (mode === 'patch') {
-    if (!hasPassedPatchCheckInSession()) {
-      return { status: 'patch_check', daily, therapyMode: mode };
-    }
-    return { status: 'ok', daily, therapyMode: mode };
+    return hasPassedPatchCheckInSession()
+      ? { status: 'ok', daily, therapyMode: mode }
+      : { status: 'patch_check', daily, therapyMode: mode };
   }
-
   if (cfg.requireFourShapeTest && !hasPassedFourShapeInSession()) {
     return { status: 'four_shape_test', daily, therapyMode: mode };
   }
   return { status: 'ok', daily, therapyMode: mode };
 }
 
-/**
- * Szybki 3-sekundowy check obrazkowy dla Trybu Matowej Taśmy (bez Testu 4 Kształtów R/G!).
- */
 export function openPatchSelfCheckModal({ onPass, onSwitchToDichoptic, onCancel } = {}) {
   ensureSafetyStyles();
   const touch = isTouchDevice();
@@ -137,18 +125,14 @@ export function openPatchSelfCheckModal({ onPass, onSwitchToDichoptic, onCancel 
   const overlay = document.createElement('div');
   overlay.className = 'kl-safe-overlay';
   document.body.appendChild(overlay);
-
-  const close = () => { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); };
+  const close = () => overlay.parentNode?.removeChild(overlay);
 
   overlay.innerHTML = `
     <div class="kl-safe-card" role="dialog" aria-modal="true" aria-label="Sprawdzenie taśmy matowej">
       <h3 class="kl-safe-title">🩹 Gotowa do treningu w taśmie?</h3>
-      <div style="display:flex;justify-content:center;margin:10px 0 12px;">
-        ${getGlassesSvg('patch', 200)}
-      </div>
+      <div style="display:flex;justify-content:center;margin:10px 0 12px;">${getGlassesSvg('patch', 200)}</div>
       <p class="kl-safe-text">
-        Sprawdź szybciutko przed startem:<br/>
-        • Czy biała matowa taśma jest na <strong>PRAWYM oku</strong>? (nie podglądamy z boku!)<br/>
+        • Czy biała matowa taśma jest na <strong>PRAWYM oku</strong>? (nie podglądamy!)<br/>
         • 📏 ${touch ? 'Trzymaj telefon na wyprostowaną rękę (<strong>~38–40 cm</strong>).' : 'Usiądź wygodnie (<strong>~55 cm</strong> od monitora).'}
       </p>
       ${late ? '<div class="kl-safe-note">🌙 <strong>Wieczór:</strong> włącz lampkę w pokoju, żeby oczy się nie męczyły!</div>' : ''}
@@ -159,51 +143,28 @@ export function openPatchSelfCheckModal({ onPass, onSwitchToDichoptic, onCancel 
       </div>
     </div>`;
 
-  overlay.querySelector('#kl-pc-ok')?.addEventListener('click', () => {
-    recordPatchSelfCheck();
-    close();
-    onPass?.();
-  });
-  overlay.querySelector('#kl-pc-switch')?.addEventListener('click', () => {
-    setSelectedTherapyMode('dichoptic');
-    close();
-    onSwitchToDichoptic?.();
-  });
-  overlay.querySelector('#kl-pc-cancel')?.addEventListener('click', () => {
-    close();
-    onCancel?.();
-  });
+  overlay.querySelector('#kl-pc-ok')?.addEventListener('click', () => { recordPatchSelfCheck(); close(); onPass?.(); });
+  overlay.querySelector('#kl-pc-switch')?.addEventListener('click', () => { setSelectedTherapyMode('dichoptic'); close(); onSwitchToDichoptic?.(); });
+  overlay.querySelector('#kl-pc-cancel')?.addEventListener('click', () => { close(); onCancel?.(); });
 }
 
-/**
- * Test Wyboru 4 Kształtów (Anti-Cheating wyłącznie dla trybu Okularów R/G!).
- */
 export function openFourShapeTestModal({ onPass, onCancel, onContrastLowered, onSwitchToPatch } = {}) {
   ensureSafetyStyles();
   const overlay = document.createElement('div');
   overlay.className = 'kl-safe-overlay';
   document.body.appendChild(overlay);
-
   let currentShape = pickRandomShape(null);
-  let feedback = '';
-  let suggestLower = false;
-  let mistakes = 0;
-
-  const close = () => { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); };
+  let feedback = ''; let suggestLower = false; let mistakes = 0;
+  const close = () => overlay.parentNode?.removeChild(overlay);
 
   function drawTestCanvas(canvas) {
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const ctx = canvas.getContext('2d'); if (!ctx) return;
     const cfg = loadParentConfig();
     const col = computePalette(getActiveProfile(), {
-      level: 1,
-      rightEyeContrast: cfg.rightEyeContrast,
-      scaleTargetContrast: false,
-      allowRoleRotation: cfg.allowRoleRotation,
-      rolesSwapped: cfg.rolesSwapped,
-      previewMode: 'anaglyph',
-      therapyMode: 'dichoptic'
+      level: 1, rightEyeContrast: cfg.rightEyeContrast, scaleTargetContrast: false,
+      allowRoleRotation: cfg.allowRoleRotation, rolesSwapped: cfg.rolesSwapped,
+      previewMode: 'anaglyph', therapyMode: 'dichoptic'
     });
     clearBoard(ctx, col, 380, 230);
     drawFusionAnchors(ctx, col, { w: 380, h: 230 });
@@ -216,7 +177,6 @@ export function openFourShapeTestModal({ onPass, onCancel, onContrastLowered, on
     const touch = isTouchDevice();
     const late = isEveningHours();
     const lowerTarget = Math.max(20, cfg.rightEyeContrast - 10);
-
     overlay.innerHTML = `
       <div class="kl-safe-card" role="dialog" aria-modal="true" aria-label="Test 4 Kształtów">
         <h3 class="kl-safe-title">👓 Szybki Test Okularów R/G</h3>
@@ -224,79 +184,25 @@ export function openFourShapeTestModal({ onPass, onCancel, onContrastLowered, on
           Załóż okulary <strong>L-Zielony / P-Czerwony</strong>. Jaki kształt widzisz <strong>w środku kółka</strong>?
           ${touch ? '<br/><small style="color:#ffd996;">📱 Wyłącz żółty filtr oczu / tryb czytania!</small>' : ''}
         </p>
-        <div class="kl-safe-canvas-wrap">
-          <canvas id="kl-safe-4shape-cv" class="kl-safe-canvas" width="380" height="230"></canvas>
-        </div>
-        <div class="kl-safe-grid">
-          ${SHAPES.map((s) => `<button type="button" class="kl-safe-btn" data-shape="${s.id}">${s.label}</button>`).join('')}
-        </div>
+        <div class="kl-safe-canvas-wrap"><canvas id="kl-safe-4shape-cv" class="kl-safe-canvas" width="380" height="230"></canvas></div>
+        <div class="kl-safe-grid">${SHAPES.map((s) => `<button type="button" class="kl-safe-btn" data-shape="${s.id}">${s.label}</button>`).join('')}</div>
         <button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-safe-empty" style="width:100%;">○ Widzę puste kółko</button>
         <div class="kl-safe-msg">${escapeHtml(feedback)}</div>
-        ${suggestLower && cfg.rightEyeContrast > 20 ? `
-          <div style="margin-bottom:8px;">
-            <button type="button" class="kl-safe-btn kl-safe-btn-gold" id="kl-safe-lower">
-              📉 Obniż kontrast Oka P o 10% (${cfg.rightEyeContrast}% → ${lowerTarget}%)
-            </button>
-          </div>` : ''}
-        ${mistakes >= 2 ? `
-          <div style="margin-bottom:8px;">
-            <button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-safe-to-patch">
-              🩹 Może masz zaklejone prawe oko? Przełącz na Tryb Taśmy!
-            </button>
-          </div>` : ''}
+        ${suggestLower && cfg.rightEyeContrast > 20 ? `<div style="margin-bottom:8px;"><button type="button" class="kl-safe-btn kl-safe-btn-gold" id="kl-safe-lower">📉 Obniż kontrast Oka P o 10% (${cfg.rightEyeContrast}% → ${lowerTarget}%)</button></div>` : ''}
+        ${mistakes >= 2 ? `<div style="margin-bottom:8px;"><button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-safe-to-patch">🩹 Może masz zaklejone prawe oko? Przełącz na Taśmę!</button></div>` : ''}
         ${late ? '<div class="kl-safe-note">🌙 Wieczór — włącz lampkę w pokoju!</div>' : ''}
-        <div class="kl-safe-foot">
-          <button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-safe-cancel">Wróć</button>
-        </div>
+        <div class="kl-safe-foot"><button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-safe-cancel">Wróć</button></div>
       </div>`;
-
     drawTestCanvas(overlay.querySelector('#kl-safe-4shape-cv'));
-
-    overlay.querySelectorAll('[data-shape]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (btn.dataset.shape === currentShape.id) {
-          lastFourShapePassTs = Date.now();
-          lastFourShapePassContrast = loadParentConfig().rightEyeContrast;
-          close();
-          onPass?.();
-          return;
-        }
-        mistakes += 1;
-        currentShape = pickRandomShape(currentShape.id);
-        suggestLower = true;
-        feedback = 'Spróbuj jeszcze raz — kształt został zmieniony. Sprawdź okulary lub obniż kontrast Oka P o 10%.';
-        render();
-      });
-    });
-
-    overlay.querySelector('#kl-safe-empty')?.addEventListener('click', () => {
-      mistakes += 1;
-      currentShape = pickRandomShape(currentShape.id);
-      suggestLower = true;
-      feedback = 'Oko Lewe chwilowo odpoczywa! Sprawdź ułożenie okularów lub obniż kontrast Oka P o 10%.';
-      render();
-    });
-
-    overlay.querySelector('#kl-safe-lower')?.addEventListener('click', () => {
-      const nextVal = Math.round(clamp(loadParentConfig().rightEyeContrast - 10, 20, 100, 50));
-      saveParentConfig({ rightEyeContrast: nextVal });
-      resetFourShapeSessionPass();
-      currentShape = pickRandomShape(currentShape.id);
-      feedback = `Obniżono kontrast Oka Prawego do ${nextVal}%. Wskaż nowy kształt!`;
-      onContrastLowered?.(nextVal);
-      render();
-    });
-
-    overlay.querySelector('#kl-safe-to-patch')?.addEventListener('click', () => {
-      setSelectedTherapyMode('patch');
-      close();
-      onSwitchToPatch?.();
-    });
-
-    overlay.querySelector('#kl-safe-cancel')?.addEventListener('click', () => {
-      close();
-      onCancel?.();
-    });
+    overlay.querySelectorAll('[data-shape]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.shape === currentShape.id) { lastFourShapePassTs = Date.now(); lastFourShapePassContrast = loadParentConfig().rightEyeContrast; close(); onPass?.(); return; }
+      mistakes += 1; currentShape = pickRandomShape(currentShape.id); suggestLower = true;
+      feedback = 'Spróbuj jeszcze raz — kształt został zmieniony.'; render();
+    }));
+    overlay.querySelector('#kl-safe-empty')?.addEventListener('click', () => { mistakes += 1; currentShape = pickRandomShape(currentShape.id); suggestLower = true; feedback = 'Oko Lewe odpoczywa! Sprawdź okulary lub obniż kontrast Oka P.'; render(); });
+    overlay.querySelector('#kl-safe-lower')?.addEventListener('click', () => { const nv = Math.round(clamp(loadParentConfig().rightEyeContrast - 10, 20, 100, 50)); saveParentConfig({ rightEyeContrast: nv }); resetFourShapeSessionPass(); currentShape = pickRandomShape(currentShape.id); feedback = `Obniżono kontrast Oka P do ${nv}%.`; onContrastLowered?.(nv); render(); });
+    overlay.querySelector('#kl-safe-to-patch')?.addEventListener('click', () => { setSelectedTherapyMode('patch'); close(); onSwitchToPatch?.(); });
+    overlay.querySelector('#kl-safe-cancel')?.addEventListener('click', () => { close(); onCancel?.(); });
   }
 
   render();
@@ -308,50 +214,34 @@ export function openBreak202020Modal({ onComplete, onSkipByParent } = {}) {
   const overlay = document.createElement('div');
   overlay.className = 'kl-safe-overlay';
   document.body.appendChild(overlay);
+  let remaining = 20; let completed = false; let timerId = null;
 
-  let remaining = 20;
-  let completed = false;
-  let timerId = null;
-
-  const cleanup = () => {
-    if (timerId !== null) { window.clearInterval(timerId); timerId = null; }
-    if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
-  };
+  const cleanup = () => { if (timerId !== null) { window.clearInterval(timerId); timerId = null; } overlay.parentNode?.removeChild(overlay); };
 
   function render() {
     overlay.innerHTML = `
       <div class="kl-safe-card" role="dialog" aria-modal="true" aria-label="Przerwa 20-20-20">
         <h3 class="kl-safe-title">🌿 Przerwa dla Oczu 20-20-20</h3>
         <p class="kl-safe-text">
-          Popatrz teraz przez <strong>20 sekund daleko przez okno</strong>, kilka razy zamrugaj,
-          <strong>wyprostuj plecy i odsuń ekran</strong> (~40 cm telefon / ~55 cm PC).
+          Popatrz przez <strong>20 sekund daleko przez okno</strong>, zamrugaj i <strong>odsuń ekran</strong>.<br/>
+          Twoje oczy odpoczną, a pupil dostanie <strong>+25% Energii ⚡</strong>!
         </p>
         ${daily.totalScreenWarnReached ? '<div class="kl-safe-note">⚠️ Dziś oczy pracowały już długo przy ekranie — po tej rundzie zrób dłuższą przerwę bez ekranu!</div>' : ''}
         <div class="kl-safe-timer-ring">
           <div class="kl-safe-timer-num" id="kl-b20-num">${remaining}</div>
           <div class="kl-safe-timer-unit">${completed ? 'GOTOWE!' : 'sekund'}</div>
         </div>
-        <div class="kl-safe-msg">${completed ? '✨ Brawo! +10 XP i +5 💎 za dbanie o oczy!' : 'Odpoczynek wzmacnia super-wzrok!'}</div>
+        <div class="kl-safe-msg">${completed ? '✨ Brawo! +25% ⚡ Energii dla pupila, +10 XP i +5 💎!' : 'Odpoczynek wzmacnia super-wzrok i budzi pupila!'}</div>
         <div class="kl-safe-foot">
           <button type="button" class="kl-safe-btn kl-safe-btn-gold" id="kl-b20-done" ${completed ? '' : 'disabled'}>✨ Oczy wypoczęte — gram dalej!</button>
           ${!completed ? '<button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-b20-skip">🔒 Pomiń (PIN)</button>' : ''}
         </div>
       </div>`;
-
-    overlay.querySelector('#kl-b20-done')?.addEventListener('click', () => {
-      if (!completed) return;
-      cleanup();
-      onComplete?.();
-    });
+    overlay.querySelector('#kl-b20-done')?.addEventListener('click', () => { if (!completed) return; cleanup(); onComplete?.(); });
     overlay.querySelector('#kl-b20-skip')?.addEventListener('click', () => {
       openPinModal({
-        title: 'Pominięcie przerwy 20-20-20',
-        subtitle: 'Wpisz PIN Rodzica, aby pominąć przerwę między rundami.',
-        onSuccess: () => {
-          recordBreak202020();
-          cleanup();
-          (onSkipByParent || onComplete)?.();
-        }
+        title: 'Pominięcie przerwy 20-20-20', subtitle: 'Wpisz PIN Rodzica, aby pominąć przerwę.',
+        onSuccess: () => { recordBreak202020(); cleanup(); (onSkipByParent || onComplete)?.(); }
       });
     });
   }
@@ -359,15 +249,8 @@ export function openBreak202020Modal({ onComplete, onSkipByParent } = {}) {
   render();
   timerId = window.setInterval(() => {
     remaining = Math.max(0, remaining - 1);
-    const numEl = overlay.querySelector('#kl-b20-num');
-    if (numEl) numEl.textContent = String(remaining);
-    if (remaining <= 0 && !completed) {
-      completed = true;
-      window.clearInterval(timerId);
-      timerId = null;
-      recordBreak202020();
-      render();
-    }
+    const numEl = overlay.querySelector('#kl-b20-num'); if (numEl) numEl.textContent = String(remaining);
+    if (remaining <= 0 && !completed) { completed = true; window.clearInterval(timerId); timerId = null; recordBreak202020(); render(); }
   }, 1000);
 }
 
@@ -378,27 +261,21 @@ export function openDailyLimitModal({ therapyMode = 'dichoptic', onBonusAdded, o
   const overlay = document.createElement('div');
   overlay.className = 'kl-safe-overlay';
   document.body.appendChild(overlay);
-
-  const close = () => { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); };
+  const close = () => overlay.parentNode?.removeChild(overlay);
 
   overlay.innerHTML = `
     <div class="kl-safe-card" role="dialog" aria-modal="true" aria-label="Dzienny limit czasu gry">
       <h3 class="kl-safe-title">
-        ${isPatch
-          ? `🩹 Ekranowy trening w taśmie (${daily.totalLimitMin} min) ukończony!`
-          : `🌙 Dzienny trening w okularach R/G (${daily.totalLimitMin} min) ukończony!`}
+        ${isPatch ? `🩹 Trening ekranowy w taśmie (${daily.totalLimitMin} min) gotowy!` : `🌙 Trening w okularach R/G (${daily.totalLimitMin} min) gotowy!`}
       </h3>
       <p class="kl-safe-text">
         ${isPatch
-          ? 'Świetna praca Oka Lewego! Resztę czasu w taśmie pobaw się klockami, porysuj, poczytaj albo wyjdź na dwór! 🌳'
-          : 'Wspaniała robota dzisiaj! Nadal możesz odwiedzać <strong>Królestwo Leny</strong>, przebierać pupila i oglądać odznaki.'}
+          ? 'Piękna praca Oka Lewego! Resztę czasu w taśmie pobaw się klockami, porysuj albo wyjdź na dwór! 🌳'
+          : 'Wspaniała robota dzisiaj! Możesz teraz nakarmić, wykąpać lub utulić swojego pupila!'}
       </p>
       <div class="kl-safe-foot" style="flex-direction:column;">
-        <button type="button" class="kl-safe-btn kl-safe-btn-gold" id="kl-lim-close">🏰 Wróć do Królestwa</button>
-        ${typeof onSwitchMode === 'function' ? `
-          <button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-lim-switch">
-            ${isPatch ? '👓 Przełącz na Okulary R/G' : '🩹 Przełącz na Taśmę Matową'}
-          </button>` : ''}
+        <button type="button" class="kl-safe-btn kl-safe-btn-gold" id="kl-lim-close">🐾 Wróć do Pupila</button>
+        ${typeof onSwitchMode === 'function' ? `<button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-lim-switch">${isPatch ? '👓 Przełącz na Okulary R/G' : '🩹 Przełącz na Taśmę Matową'}</button>` : ''}
         <button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-lim-more">🔒 Rodzic: +10 min dziś</button>
       </div>
     </div>`;
@@ -407,22 +284,14 @@ export function openDailyLimitModal({ therapyMode = 'dichoptic', onBonusAdded, o
   overlay.querySelector('#kl-lim-switch')?.addEventListener('click', () => { close(); onSwitchMode?.(isPatch ? 'dichoptic' : 'patch'); });
   overlay.querySelector('#kl-lim-more')?.addEventListener('click', () => {
     openPinModal({
-      title: 'Dodatkowy czas na dziś',
-      subtitle: `Dodaj +10 min wyłącznie na dziś (${isPatch ? 'Tryb Taśmy' : 'Tryb R/G'}).`,
-      onSuccess: () => {
-        addBonusDailyMinutes(10, therapyMode);
-        close();
-        onBonusAdded?.();
-      }
+      title: 'Dodatkowy czas na dziś', subtitle: `Dodaj +10 min wyłącznie na dziś (${isPatch ? 'Tryb Taśmy' : 'Tryb R/G'}).`,
+      onSuccess: () => { addBonusDailyMinutes(10, therapyMode); close(); onBonusAdded?.(); }
     });
   });
 }
 
 export function createVisibilityGuard({ onPause, onResumeHint } = {}) {
-  const handleVisibility = () => {
-    if (document.hidden) onPause?.('visibilitychange');
-    else onResumeHint?.();
-  };
+  const handleVisibility = () => { if (document.hidden) onPause?.('visibilitychange'); else onResumeHint?.(); };
   const handleBlur = () => onPause?.('blur');
   const handlePageHide = () => onPause?.('pagehide');
   document.addEventListener('visibilitychange', handleVisibility);
@@ -436,12 +305,10 @@ export function createVisibilityGuard({ onPause, onResumeHint } = {}) {
 }
 
 export function isPortraitSmallScreen() {
-  if (typeof window === 'undefined') return false;
-  return window.innerWidth < window.innerHeight && window.innerWidth < 760;
+  return typeof window !== 'undefined' && window.innerWidth < window.innerHeight && window.innerWidth < 760;
 }
 
 export function getSafetyCalibrationSnapshot() {
-  const cal = loadDeviceCalibration();
-  const cfg = loadParentConfig();
+  const cal = loadDeviceCalibration(); const cfg = loadParentConfig();
   return { pxPerMm: cal.pxPerMm, gamma: cal.gamma, rightEyeContrast: cfg.rightEyeContrast, testMode: cfg.testMode };
 }
