@@ -1,6 +1,6 @@
 /**
  * Królestwo Leny — Rejestr 4 Wysp i 24 Minigier z bezpiecznym ładowaniem dynamicznym
- * Krok 1.6 | Czysty ES Module | Wszystkie ścieżki małymi literami (wymóg GitHub Pages / Linux)
+ * Krok 1.7 | Aktywne 4 gry: Łapacz Gwiazdek, Gwiezdny Lot, Łowca Kryształów, Blokowy Zbijak
  */
 
 export const ISLANDS = Object.freeze([
@@ -130,8 +130,8 @@ export const GAMES_CATALOG = Object.freeze([
     controls: 'tap',
     controlsLabel: 'Klik / Dotyk',
     desc: 'Klikaj ruchome zielone kryształy przed końcem pierścienia czasu, omijając czerwonych strażników.',
-    available: false,
-    modulePath: null
+    available: true,
+    modulePath: './g07_krysztaly.js'
   },
   {
     id: 'mole',
@@ -210,8 +210,8 @@ export const GAMES_CATALOG = Object.freeze([
     controls: 'x',
     controlsLabel: 'Mysz / Palec / ← →',
     desc: 'Odbijaj zieloną piłeczkę i rozbijaj bloki L/P. Zbieraj Szeroką Paletkę i Multiball!',
-    available: false,
-    modulePath: null
+    available: true,
+    modulePath: './g13_zbijak.js'
   },
   {
     id: 'slingshot',
