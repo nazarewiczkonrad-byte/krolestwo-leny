@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny Silnik Gier 60fps (v6.1: 5 Kłódek Skarbu PL + Tryb Rodzic vs Lena!)
- * Krok 10.3 | Tura Rodzica w pełni izolowana (zero zapisu do statystyk medycznych Leny)
+ * Królestwo Leny — Główny Silnik Gier 60fps (v7.0: 5 Kłódek PL + Rodzic vs Lena + Delikatna Haptyka!)
+ * Krok 11.1 | ZERO dźwięku | Przełącznik 📳/📴 w HUD + tura Rodzica w pełni izolowana
  */
 
 import {
@@ -39,6 +39,15 @@ import {
   createVisibilityGuard,
   isPortraitSmallScreen
 } from './safety.js';
+import {
+  isHapticsEnabled,
+  toggleHaptics,
+  hapticTap,
+  hapticHit,
+  hapticFusion,
+  hapticWin,
+  stopHaptics
+} from './haptics.js';
 
 let activeEngineDestroy = null;
 
@@ -76,12 +85,14 @@ function ensureEngineStyles() {
   style.textContent = `
     #game-stage { position:fixed; inset:0; z-index:9999; background:#060606; display:flex; flex-direction:column; align-items:center; justify-content:center; overscroll-behavior:none; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; overflow:hidden; color:#f8f5ec; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
     #game-stage.kl-hide-cursor { cursor:none; }
-    .kl-eng-hud { position:absolute; top:0; left:0; right:0; height:46px; padding:6px 18px; display:flex; align-items:center; justify-content:space-between; gap:8px; background:rgba(8,10,18,.84); border-bottom:1px solid rgba(255,255,255,.12); z-index:4; }
-    .kl-eng-hud-left, .kl-eng-hud-right { display:flex; align-items:center; gap:9px; flex-wrap:nowrap; min-width:0; }
-    .kl-eng-title { font-weight:800; font-size:0.88rem; color:#e6e6e6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .kl-eng-stat { font-size:0.82rem; font-weight:700; color:#cfcfcf; font-variant-numeric:tabular-nums; white-space:nowrap; }
-    .kl-eng-locks { font-size:0.84rem; letter-spacing:1px; white-space:nowrap; }
-    .kl-eng-hbtn { appearance:none; border:1px solid rgba(255,255,255,.25); background:rgba(24,30,48,.92); color:#f0f0f0; border-radius:10px; padding:6px 12px; font-size:0.82rem; font-weight:700; cursor:pointer; touch-action:manipulation; }
+    .kl-eng-hud { position:absolute; top:0; left:0; right:0; height:46px; padding:6px 14px; display:flex; align-items:center; justify-content:space-between; gap:8px; background:rgba(8,10,18,.84); border-bottom:1px solid rgba(255,255,255,.12); z-index:4; }
+    .kl-eng-hud-left { display:flex; align-items:center; gap:8px; flex:1 1 auto; min-width:0; }
+    .kl-eng-hud-right { display:flex; align-items:center; gap:7px; flex:0 0 auto; flex-wrap:nowrap; }
+    .kl-eng-title { font-weight:800; font-size:0.86rem; color:#e6e6e6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .kl-eng-stat { font-size:0.8rem; font-weight:700; color:#cfcfcf; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .kl-eng-locks { font-size:0.82rem; letter-spacing:1px; white-space:nowrap; }
+    .kl-eng-hbtn { appearance:none; border:1px solid rgba(255,255,255,.25); background:rgba(24,30,48,.92); color:#f0f0f0; border-radius:10px; padding:6px 10px; font-size:0.8rem; font-weight:700; cursor:pointer; touch-action:manipulation; white-space:nowrap; }
+    .kl-eng-hbtn-ico { padding:5px 8px; font-size:0.9rem; line-height:1.1; }
     .kl-eng-canvas-shell { width:100%; height:100%; padding:52px 18px 18px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; }
     #kl-game-canvas { display:block; max-width:100%; max-height:100%; width:auto; height:auto; aspect-ratio:820 / 520; border-radius:8px; }
     .kl-eng-overlay { position:absolute; inset:0; z-index:10; background:rgba(6,10,22,.88); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:18px; touch-action:manipulation; cursor:default; }
@@ -210,6 +221,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   });
 
   const turnTag = versusParent ? (isParentDuelTurn ? '🧑 Tura Rodzica • ' : '👧 Tura Leny • ') : '';
+  const hapticsOn = isHapticsEnabled();
 
   const stage = document.createElement('div');
   stage.id = 'game-stage';
@@ -225,6 +237,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
         <span class="kl-eng-stat" id="kl-hud-time">${roundSec} s</span>
         <span class="kl-eng-stat" id="kl-hud-score">${isPlGame ? 'Próby: 0' : 'Pkt: 0'}</span>
         <span class="kl-eng-stat" id="kl-hud-acc">0%</span>
+        <button type="button" class="kl-eng-hbtn kl-eng-hbtn-ico" id="kl-hud-haptics" aria-label="Wibracje" aria-pressed="${String(hapticsOn)}" title="Delikatne wibracje (wł./wył.)">${hapticsOn ? '📳' : '📴'}</button>
         <button type="button" class="kl-eng-hbtn" id="kl-hud-pause">⏸ Pauza</button>
       </div>
     </div>
@@ -245,6 +258,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   const hudScore = stage.querySelector('#kl-hud-score');
   const hudAcc = stage.querySelector('#kl-hud-acc');
   const hudLocks = stage.querySelector('#kl-hud-locks');
+  const hudHaptics = stage.querySelector('#kl-hud-haptics');
 
   let sizeMult = 1;
   const telemetry = createRoundTelemetry({
@@ -269,15 +283,27 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     now: 0, t0: 0, elapsed: 0, remaining: roundSec, durationSec: roundSec, progress: 0, input,
     hit(arg) {
       if (state !== 'playing') return;
+      const before = telemetry.getLiveStats();
       const opts = typeof arg === 'number' ? { points: arg } : (arg && typeof arg === 'object' ? { ...arg } : { points: 1 });
       opts.elapsedRatio = roundSec > 0 ? clamp(elapsedSec / roundSec, 0, 1, 0) : 0;
       telemetry.recordHit(opts);
+      const after = telemetry.getLiveStats();
+      const unlockedLock = isPlGame && after.attempts <= 20 && Math.floor(after.attempts / 4) > Math.floor(before.attempts / 4);
+      if (opts.isFusion || unlockedLock) hapticFusion();
+      else hapticHit();
     },
     miss(arg) {
       if (state !== 'playing') return;
+      const before = telemetry.getLiveStats();
       const opts = arg && typeof arg === 'object' ? { ...arg } : {};
       opts.elapsedRatio = roundSec > 0 ? clamp(elapsedSec / roundSec, 0, 1, 0) : 0;
       telemetry.recordMiss(opts);
+      if (isPlGame) {
+        const after = telemetry.getLiveStats();
+        if (after.attempts <= 20 && Math.floor(after.attempts / 4) > Math.floor(before.attempts / 4)) {
+          hapticFusion();
+        }
+      }
     },
     col(arg) { if (state === 'playing') telemetry.recordCollision(arg && typeof arg === 'object' ? arg : {}); },
     rt(ms) { if (state === 'playing') telemetry.recordReaction(ms); },
@@ -323,6 +349,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
 
   function pauseGame(reasonText = '') {
     if (state === 'finished' || state === 'paused' || state === 'portrait') return;
+    stopHaptics();
     stateBeforeInterrupt = state; state = 'paused';
     telemetry.pause(performance.now()); updateCursorVisibility(); showPauseOverlay(reasonText);
   }
@@ -339,11 +366,11 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     refreshSizeMult();
     if (state === 'finished') return;
     if (isPortraitSmallScreen()) {
-      if (state !== 'portrait') { if (state !== 'paused') { stateBeforeInterrupt = state; telemetry.pause(performance.now()); } state = 'portrait'; updateCursorVisibility(); showPortraitOverlay(); }
+      if (state !== 'portrait') { if (state !== 'paused') { stateBeforeInterrupt = state; telemetry.pause(performance.now()); } stopHaptics(); state = 'portrait'; updateCursorVisibility(); showPortraitOverlay(); }
     } else if (state === 'portrait') { state = 'paused'; showPauseOverlay('Ekran obrócony! Kliknij „Wznów grę”.'); }
   }
 
-  function abortAndExit() { telemetry.markAborted(); cleanup(); onExit?.({ aborted: true }); }
+  function abortAndExit() { stopHaptics(); telemetry.markAborted(); cleanup(); onExit?.({ aborted: true }); }
 
   function triggerCloudSync(sessionId, immediate = false) {
     if (typeof onCloudSyncNeeded !== 'function') return;
@@ -361,6 +388,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     const session = result.session;
     const totalAttempts = session.hits + session.misses;
     const unlockedAll5Locks = Boolean(isPlGame && result.valid && totalAttempts >= 20);
+    if (result.valid || isParentDuelTurn) hapticWin();
 
     // Karta finałowa Tury 2 (Rodzic vs Lena) — zero zapisu dla tury Rodzica!
     if (isParentDuelTurn && lenaDuelResult) {
@@ -462,6 +490,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
       </div>`;
 
     overlay.querySelectorAll('[data-fat]').forEach((btn) => btn.addEventListener('click', () => {
+      hapticTap();
       const f = Number(btn.dataset.fat) || 1;
       overlay.querySelectorAll('[data-fat]').forEach((b) => b.classList.toggle('active', Number(b.dataset.fat) === f));
       if (savedLocally) { updateSession(session.id, { fatigue: f, synced: false }); triggerCloudSync(session.id, true); }
@@ -528,6 +557,12 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     if (e.code === 'Space') input.k.space = false;
   };
 
+  hudHaptics?.addEventListener('click', () => {
+    const nextOn = toggleHaptics();
+    hudHaptics.textContent = nextOn ? '📳' : '📴';
+    hudHaptics.setAttribute('aria-pressed', String(nextOn));
+    if (nextOn) hapticTap();
+  });
   stage.querySelector('#kl-hud-pause')?.addEventListener('click', () => { if (state === 'playing' || state === 'countdown') pauseGame(); });
   stage.addEventListener('contextmenu', onContextMenu);
   stage.addEventListener('touchstart', onTouchBlock, { passive: false });
@@ -607,6 +642,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   function cleanup() {
     if (destroyed) return;
     destroyed = true;
+    stopHaptics();
     if (rafId !== null) window.cancelAnimationFrame(rafId);
     destroyVisGuard();
     stage.removeEventListener('contextmenu', onContextMenu);
