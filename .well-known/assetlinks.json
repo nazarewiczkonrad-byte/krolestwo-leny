@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "pl.przystanlogopedy.gra.twa",
+        "sha256_cert_fingerprints": ["CE:68:65:8C:AC:19:92:A6:99:09:21:0B:01:3B:4D:27:C3:8C:30:B6:0A:36:83:8D:77:85:8E:C7:25:54:60:AE"]
+      }
+    }]
