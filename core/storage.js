@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Pamięć lokalna, konfiguracja i stan świata (v6.1: Kalendarz 7 Naklejek + Paliwo dla Pou!)
- * Krok 10.2 | Zero zmian SQL w Supabase (100% wsteczna kompatybilność)
+ * Królestwo Leny — Pamięć lokalna, konfiguracja i stan świata (v7.0: Haptyka + Kalendarz + Paliwo dla Pou)
+ * Krok 11.1 | Zero zmian SQL w Supabase (100% wsteczna kompatybilność)
  */
 
 export const STORAGE_LIMITS = Object.freeze({
@@ -828,7 +828,8 @@ export function loadUiState() {
     lastModeSelectedAt: Math.max(0, Number(src.lastModeSelectedAt) || 0),
     lastModeSelectedDate: typeof src.lastModeSelectedDate === 'string' ? src.lastModeSelectedDate : '',
     lastLevelByGame: src.lastLevelByGame && typeof src.lastLevelByGame === 'object' ? src.lastLevelByGame : {},
-    analyticsNoPin: Boolean(src.analyticsNoPin)
+    analyticsNoPin: Boolean(src.analyticsNoPin),
+    hapticsEnabled: src.hapticsEnabled !== undefined ? Boolean(src.hapticsEnabled) : true
   };
 }
 
@@ -837,6 +838,7 @@ export function saveUiState(patch) {
   next.lastIsland = Math.round(clamp(next.lastIsland, 1, 5, 1));
   next.lastTherapyMode = next.lastTherapyMode === 'patch' ? 'patch' : 'dichoptic';
   next.analyticsNoPin = Boolean(next.analyticsNoPin);
+  next.hapticsEnabled = next.hapticsEnabled !== undefined ? Boolean(next.hapticsEnabled) : true;
   safeSet(KEYS.UI_STATE, next); return next;
 }
 
@@ -860,5 +862,5 @@ export function saveCloudConfig(patch) { safeSet(KEYS.CLOUD_CFG, { ...loadCloudC
 
 export function exportFullBackup() {
   const { parentPin: _omitPin, ...safeParent } = loadParentConfig();
-  return { schemaVersion: '6.1', exportedAt: new Date().toISOString(), deviceCalibration: loadDeviceCalibration(), parentConfig: safeParent, petState: loadPetState(), sessions: loadSessions() };
+  return { schemaVersion: '7.0', exportedAt: new Date().toISOString(), deviceCalibration: loadDeviceCalibration(), parentConfig: safeParent, petState: loadPetState(), sessions: loadSessions() };
 }
