@@ -1,4 +1,4 @@
-const CACHE_NAME = 'krolestwo-leny-v550';
+const CACHE_NAME = 'krolestwo-leny-v552';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -17,7 +17,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Strategia Network-First z fallbackiem offline
   event.respondWith(
     fetch(event.request)
       .then((res) => {
