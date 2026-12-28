@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Pamięć lokalna, konfiguracja i stan świata (v6.0 Tryb Taśmy 2.0!)
- * Krok 9.1 | 9 kluczy PL, osobne Przygody Dnia (R/G vs Taśma), zdarzenia kliniczne (zero zmian SQL!)
+ * Królestwo Leny — Pamięć lokalna, konfiguracja i stan świata (v6.1: Kalendarz 7 Naklejek + Paliwo dla Pou!)
+ * Krok 10.2 | Zero zmian SQL w Supabase (100% wsteczna kompatybilność)
  */
 
 export const STORAGE_LIMITS = Object.freeze({
@@ -29,6 +29,7 @@ export const PL_KEYS = Object.freeze([
   'mot', 'contour', 'motion', 'reading'
 ]);
 
+const MAGIC_TREAT_IDS = Object.freeze(['rainbow_cupcake', 'star_cocktail', 'golden_berry']);
 const ROOM_THEMES = Object.freeze(['lavender', 'sakura', 'sky', 'mint', 'royal']);
 const EVENT_KINDS = Object.freeze(['glasses', 'tape', 'visit', 'other']);
 const memStore = new Map();
@@ -45,6 +46,17 @@ export function getTodayKey(dateObj = new Date()) {
 
 function getYesterdayKey(dateObj = new Date()) {
   return getTodayKey(new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate() - 1, 12, 0, 0));
+}
+
+export function getMondayWeekKey(dateObj = new Date()) {
+  const d = dateObj.getDay();
+  const offset = d === 0 ? -6 : 1 - d;
+  return getTodayKey(new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate() + offset, 12, 0, 0));
+}
+
+export function getWeekdayIndexMon0(dateObj = new Date()) {
+  const d = dateObj.getDay();
+  return d === 0 ? 6 : d - 1;
 }
 
 export function safeGet(key, fallback = null) {
@@ -91,44 +103,49 @@ function sanitizePlThresholds(raw) {
   return out;
 }
 
+function sanitizeMagicTreats(raw) {
+  const out = { rainbow_cupcake: 0, star_cocktail: 0, golden_berry: 0 };
+  if (!raw || typeof raw !== 'object') return out;
+  for (const k of MAGIC_TREAT_IDS) {
+    out[k] = Math.max(0, Math.min(99, Math.floor(Number(raw[k]) || 0)));
+  }
+  return out;
+}
+
+function sanitizeWeeklyCalendar(raw) {
+  const curWeek = getMondayWeekKey();
+  if (!raw || typeof raw !== 'object' || raw.weekKey !== curWeek) {
+    return { weekKey: curWeek, days: [], chestClaimed: false };
+  }
+  const days = Array.isArray(raw.days)
+    ? [...new Set(raw.days.map((n) => Math.round(Number(n))).filter((n) => n >= 0 && n <= 6))].sort((a, b) => a - b)
+    : [];
+  return { weekKey: curWeek, days, chestClaimed: Boolean(raw.chestClaimed) };
+}
+
 function sanitizeClinicalEvents(raw) {
   if (!Array.isArray(raw)) return [];
-  const seen = new Set();
-  const out = [];
+  const seen = new Set(); const out = [];
   for (const ev of raw) {
     if (!ev || typeof ev !== 'object' || !ev.id || !ev.date || !ev.label) continue;
     const id = String(ev.id).slice(0, 60);
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push({
-      id,
-      date: String(ev.date).slice(0, 10),
-      label: String(ev.label).trim().slice(0, 80),
-      kind: EVENT_KINDS.includes(ev.kind) ? ev.kind : 'other'
-    });
+    out.push({ id, date: String(ev.date).slice(0, 10), label: String(ev.label).trim().slice(0, 80), kind: EVENT_KINDS.includes(ev.kind) ? ev.kind : 'other' });
   }
   out.sort((a, b) => a.date.localeCompare(b.date));
   return out.slice(-40);
 }
 
 function createEmptyAdventures() {
-  return {
-    dichoptic: { completed: [], bonusClaimed: false },
-    patch: { completed: [], bonusClaimed: false }
-  };
+  return { dichoptic: { completed: [], bonusClaimed: false }, patch: { completed: [], bonusClaimed: false } };
 }
 
 function sanitizeAdventures(raw) {
   const def = createEmptyAdventures();
   if (!raw || typeof raw !== 'object') return def;
-  const cleanOne = (o) => ({
-    completed: Array.isArray(o?.completed) ? [...new Set(o.completed.map(String))] : [],
-    bonusClaimed: Boolean(o?.bonusClaimed)
-  });
-  return {
-    dichoptic: cleanOne(raw.dichoptic),
-    patch: cleanOne(raw.patch)
-  };
+  const cleanOne = (o) => ({ completed: Array.isArray(o?.completed) ? [...new Set(o.completed.map(String))] : [], bonusClaimed: Boolean(o?.bonusClaimed) });
+  return { dichoptic: cleanOne(raw.dichoptic), patch: cleanOne(raw.patch) };
 }
 
 // ============================================================================
@@ -145,12 +162,7 @@ export const DEFAULT_PROFILES = Object.freeze([
 
 function sanitizeChannel(ch, def) {
   const src = ch && typeof ch === 'object' ? ch : def;
-  return {
-    r: Math.round(clamp(src.r, 0, 255, def.r)),
-    g: Math.round(clamp(src.g, 0, 255, def.g)),
-    b: Math.round(clamp(src.b, 0, 255, def.b)),
-    luminance: Math.round(clamp(src.luminance, 10, 100, def.luminance))
-  };
+  return { r: Math.round(clamp(src.r, 0, 255, def.r)), g: Math.round(clamp(src.g, 0, 255, def.g)), b: Math.round(clamp(src.b, 0, 255, def.b)), luminance: Math.round(clamp(src.luminance, 10, 100, def.luminance)) };
 }
 
 export function sanitizeProfile(prof, fallback = DEFAULT_PROFILES[0]) {
@@ -167,13 +179,7 @@ export function sanitizeProfile(prof, fallback = DEFAULT_PROFILES[0]) {
 }
 
 function createDefaultDeviceCalibration() {
-  return {
-    activeProfileId: 'main-calibrated',
-    profiles: cloneDeep(DEFAULT_PROFILES),
-    pxPerMm: 3.78, cardCalibrated: false,
-    gamma: 2.2, gammaCalibrated: false,
-    previewMode: 'anaglyph'
-  };
+  return { activeProfileId: 'main-calibrated', profiles: cloneDeep(DEFAULT_PROFILES), pxPerMm: 3.78, cardCalibrated: false, gamma: 2.2, gammaCalibrated: false, previewMode: 'anaglyph' };
 }
 
 export function loadDeviceCalibration() {
@@ -206,49 +212,30 @@ export function getActiveProfile() {
 }
 
 export function upsertColorProfile(profile) {
-  const cal = loadDeviceCalibration();
-  const clean = sanitizeProfile(profile, DEFAULT_PROFILES[0]);
+  const cal = loadDeviceCalibration(); const clean = sanitizeProfile(profile, DEFAULT_PROFILES[0]);
   const idx = cal.profiles.findIndex((p) => p.id === clean.id);
   if (idx >= 0) cal.profiles[idx] = clean; else cal.profiles.push(clean);
-  cal.activeProfileId = clean.id;
-  return saveDeviceCalibration(cal);
+  cal.activeProfileId = clean.id; return saveDeviceCalibration(cal);
 }
 
 export function deleteColorProfile(profileId) {
   if (profileId === 'main-calibrated') return loadDeviceCalibration();
-  const cal = loadDeviceCalibration();
-  cal.profiles = cal.profiles.filter((p) => p.id !== profileId);
+  const cal = loadDeviceCalibration(); cal.profiles = cal.profiles.filter((p) => p.id !== profileId);
   if (cal.activeProfileId === profileId) cal.activeProfileId = 'main-calibrated';
   return saveDeviceCalibration(cal);
 }
 
-export function resetDeviceCalibration() {
-  const def = createDefaultDeviceCalibration();
-  safeSet(KEYS.DEVICE_CAL, def);
-  return def;
-}
+export function resetDeviceCalibration() { const def = createDefaultDeviceCalibration(); safeSet(KEYS.DEVICE_CAL, def); return def; }
 
 // ============================================================================
 // 2. USTAWIENIA RODZICA
 // ============================================================================
 
 export const DEFAULT_PARENT_CONFIG = Object.freeze({
-  rightEyeContrast: 60,
-  dailyLimitMin: 30,
-  patchDailyLimitMin: 20,
-  totalScreenWarnMin: 45,
-  allowSelfModeSwitch: true,
-  breakIntervalSec: 300,
-  roundDurationSec: 45,
-  autoBalance: false,
-  scaleTargetContrast: true,
-  allowRoleRotation: false,
-  rolesSwapped: false,
-  requireFourShapeTest: true,
-  testMode: false,
-  unlockAllLevels: false,
-  parentPin: '1234',
-  updatedAt: null
+  rightEyeContrast: 60, dailyLimitMin: 30, patchDailyLimitMin: 20, totalScreenWarnMin: 45,
+  allowSelfModeSwitch: true, breakIntervalSec: 300, roundDurationSec: 45,
+  autoBalance: false, scaleTargetContrast: true, allowRoleRotation: false, rolesSwapped: false,
+  requireFourShapeTest: true, testMode: false, unlockAllLevels: false, parentPin: '1234', updatedAt: null
 });
 
 function sanitizeParentConfig(raw) {
@@ -265,11 +252,9 @@ function sanitizeParentConfig(raw) {
     roundDurationSec: Math.round(clamp(src.roundDurationSec, 20, 120, 45)),
     autoBalance: Boolean(src.autoBalance),
     scaleTargetContrast: src.scaleTargetContrast !== undefined ? Boolean(src.scaleTargetContrast) : true,
-    allowRoleRotation: allowRot,
-    rolesSwapped: allowRot ? Boolean(src.rolesSwapped) : false,
+    allowRoleRotation: allowRot, rolesSwapped: allowRot ? Boolean(src.rolesSwapped) : false,
     requireFourShapeTest: src.requireFourShapeTest !== undefined ? Boolean(src.requireFourShapeTest) : true,
-    testMode: Boolean(src.testMode),
-    unlockAllLevels: Boolean(src.unlockAllLevels),
+    testMode: Boolean(src.testMode), unlockAllLevels: Boolean(src.unlockAllLevels),
     parentPin: pinStr.length === 4 ? pinStr : DEFAULT_PARENT_CONFIG.parentPin,
     updatedAt: typeof src.updatedAt === 'string' ? src.updatedAt : null
   };
@@ -279,32 +264,18 @@ export function loadParentConfig() { return sanitizeParentConfig(safeGet(KEYS.PA
 
 export function saveParentConfig(patch) {
   const next = sanitizeParentConfig({ ...loadParentConfig(), ...(patch && typeof patch === 'object' ? patch : {}), updatedAt: new Date().toISOString() });
-  safeSet(KEYS.PARENT_CFG, next);
-  return next;
+  safeSet(KEYS.PARENT_CFG, next); return next;
 }
 
 export function getCloudSyncableParentConfig() {
   const cfg = loadParentConfig();
-  return {
-    right_eye_contrast: cfg.rightEyeContrast,
-    daily_limit_min: cfg.dailyLimitMin,
-    auto_balance: cfg.autoBalance,
-    scale_target_contrast: cfg.scaleTargetContrast,
-    allow_role_rotation: cfg.allowRoleRotation,
-    updated_at: cfg.updatedAt || new Date().toISOString()
-  };
+  return { right_eye_contrast: cfg.rightEyeContrast, daily_limit_min: cfg.dailyLimitMin, auto_balance: cfg.autoBalance, scale_target_contrast: cfg.scaleTargetContrast, allow_role_rotation: cfg.allowRoleRotation, updated_at: cfg.updatedAt || new Date().toISOString() };
 }
 
 export function applyRemoteParentConfig(remote) {
   if (!remote || typeof remote !== 'object') return loadParentConfig();
   const c = loadParentConfig();
-  return saveParentConfig({
-    rightEyeContrast: remote.right_eye_contrast ?? c.rightEyeContrast,
-    dailyLimitMin: remote.daily_limit_min ?? c.dailyLimitMin,
-    autoBalance: remote.auto_balance ?? c.autoBalance,
-    scaleTargetContrast: remote.scale_target_contrast ?? c.scaleTargetContrast,
-    allowRoleRotation: remote.allow_role_rotation ?? c.allowRoleRotation
-  });
+  return saveParentConfig({ rightEyeContrast: remote.right_eye_contrast ?? c.rightEyeContrast, dailyLimitMin: remote.daily_limit_min ?? c.dailyLimitMin, autoBalance: remote.auto_balance ?? c.autoBalance, scaleTargetContrast: remote.scale_target_contrast ?? c.scaleTargetContrast, allowRoleRotation: remote.allow_role_rotation ?? c.allowRoleRotation });
 }
 
 // ============================================================================
@@ -314,10 +285,7 @@ export function applyRemoteParentConfig(remote) {
 function trimSessionsWindow(sessions) {
   if (!Array.isArray(sessions)) return [];
   const unsynced = []; const synced = [];
-  for (const s of sessions) {
-    if (!s || !s.id) continue;
-    if (s.synced === true) synced.push(s); else unsynced.push(s);
-  }
+  for (const s of sessions) { if (!s || !s.id) continue; if (s.synced === true) synced.push(s); else unsynced.push(s); }
   synced.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
   const combined = [...unsynced, ...synced.slice(0, STORAGE_LIMITS.MAX_SYNCED_SESSIONS)];
   combined.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
@@ -328,17 +296,8 @@ export function loadSessions() { const r = safeGet(KEYS.SESSIONS, []); return Ar
 
 export function saveSession(session) {
   if (!session || !session.id) return false;
-  const list = loadSessions();
-  const idx = list.findIndex((it) => it.id === session.id);
-  const record = {
-    ...session,
-    patientTag: 'corka_8',
-    therapyMode: session.therapyMode === 'patch' ? 'patch' : 'dichoptic',
-    level: Math.round(clamp(session.level, STORAGE_LIMITS.MIN_LEVEL, STORAGE_LIMITS.MAX_LEVEL, 1)),
-    starsEarned: Math.round(clamp(session.starsEarned, 0, 3, 0)),
-    fatigue: Math.round(clamp(session.fatigue, 1, 5, 1)),
-    synced: Boolean(session.synced)
-  };
+  const list = loadSessions(); const idx = list.findIndex((it) => it.id === session.id);
+  const record = { ...session, patientTag: 'corka_8', therapyMode: session.therapyMode === 'patch' ? 'patch' : 'dichoptic', level: Math.round(clamp(session.level, STORAGE_LIMITS.MIN_LEVEL, STORAGE_LIMITS.MAX_LEVEL, 1)), starsEarned: Math.round(clamp(session.starsEarned, 0, 3, 0)), fatigue: Math.round(clamp(session.fatigue, 1, 5, 1)), synced: Boolean(session.synced) };
   if (idx >= 0) list[idx] = record; else list.unshift(record);
   return safeSet(KEYS.SESSIONS, trimSessionsWindow(list));
 }
@@ -349,9 +308,7 @@ export function updateSession(id, patch) {
   if (idx < 0) return null;
   const updated = { ...list[idx], ...patch };
   if (patch.fatigue !== undefined) updated.fatigue = Math.round(clamp(patch.fatigue, 1, 5, 1));
-  list[idx] = updated;
-  safeSet(KEYS.SESSIONS, trimSessionsWindow(list));
-  return updated;
+  list[idx] = updated; safeSet(KEYS.SESSIONS, trimSessionsWindow(list)); return updated;
 }
 
 export function getUnsyncedSessions() { return loadSessions().filter((s) => s && s.synced !== true); }
@@ -363,7 +320,7 @@ export function markSessionsSynced(ids) {
 }
 
 // ============================================================================
-// 4. STAN ŚWIATA + POTRZEBY POU + PRZYGODY DNIA (R/G vs TAŚMA) + ZDARZENIA
+// 4. STAN ŚWIATA + KALENDARZ TYGODNIA + PALIWO DLA POU (MYSTERY BOX!)
 // ============================================================================
 
 export function xpNeededForLevel(lvl) { return 75 + (Math.round(clamp(lvl, 1, STORAGE_LIMITS.MAX_PET_LEVEL, 1)) - 1) * 25; }
@@ -386,34 +343,30 @@ export function getXpProgress(totalXp) {
 
 function createEmptyDaily(dateKey = getTodayKey()) {
   return {
-    date: dateKey,
-    playSec: 0, patchPlaySec: 0,
-    bonusLimitMin: 0, patchBonusLimitMin: 0,
-    sinceBreakSec: 0, breaksCompleted: 0,
-    roundsToday: 0, dichopticRoundsToday: 0, patchRoundsToday: 0, plRoundsToday: 0, patchActionRoundsToday: 0,
-    gamesPlayedToday: [], fusionCaughtToday: 0, highAccRoundsToday: 0, starsEarnedToday: 0,
-    petInteractionsToday: 0, fedToday: 0, washedToday: 0, sleptToday: 0, ballBouncesToday: 0,
-    lowAttentionCountToday: 0, patchCheckPassedAt: 0,
-    adventures: createEmptyAdventures(),
-    missionsClaimed: [], chestsClaimed: []
+    date: dateKey, playSec: 0, patchPlaySec: 0, bonusLimitMin: 0, patchBonusLimitMin: 0,
+    sinceBreakSec: 0, breaksCompleted: 0, roundsToday: 0, dichopticRoundsToday: 0, patchRoundsToday: 0,
+    plRoundsToday: 0, patchActionRoundsToday: 0, gamesPlayedToday: [], fusionCaughtToday: 0,
+    highAccRoundsToday: 0, starsEarnedToday: 0, petInteractionsToday: 0, fedToday: 0, washedToday: 0,
+    sleptToday: 0, ballBouncesToday: 0, lowAttentionCountToday: 0, patchCheckPassedAt: 0,
+    mysteryBoxReady: false, mysteryBoxOpened: false,
+    adventures: createEmptyAdventures(), missionsClaimed: [], chestsClaimed: []
   };
 }
 
 export function createDefaultPetState() {
   return {
     id: 'corka_8', revision: 0, updatedAt: new Date().toISOString(),
-    petName: 'Mruczek', species: 'cat', furColor: 'cream',
-    dayTimeTheme: 'sunset', roomTheme: 'lavender',
+    petName: 'Mruczek', species: 'cat', furColor: 'cream', dayTimeTheme: 'sunset', roomTheme: 'lavender',
     xp: 0, level: 1, emeralds: 50, houseLevel: 1, mood: 100,
     hunger: 82, hygiene: 90, energy: 92, chubbiness: 28, dirtSpots: 0,
     isSleeping: false, lastNeedsTickAt: Date.now(), freeAppleDate: null,
+    magicTreats: { rainbow_cupcake: 0, star_cocktail: 0, golden_berry: 0 },
+    weeklyCalendar: sanitizeWeeklyCalendar(null),
     streakDays: 0, lastPlayedDate: null, totalPlaySec: 0, totalRounds: 0,
-    daily: createEmptyDaily(),
-    stars: {}, bestScores: {},
+    daily: createEmptyDaily(), stars: {}, bestScores: {},
     plBestThresholds: createEmptyPlThresholds(),
     plBestByDevice: { PC: createEmptyPlThresholds(), Dotyk: createEmptyPlThresholds() },
-    clinicalEvents: [],
-    islandChestsClaimed: [], claimedLevelRewards: [],
+    clinicalEvents: [], islandChestsClaimed: [], claimedLevelRewards: [],
     ownedItems: ['species_cat', 'fur_cream', 'house_1', 'room_lavender'],
     equipped: { hat: null, wings: null, hand: null, aura: null, companion: null, garden: [] },
     badges: [], weeklyEyeTests: [], weeklyPatchEyeTests: []
@@ -466,6 +419,8 @@ function sanitizePetState(raw) {
         ballBouncesToday: Math.max(0, Math.floor(Number(rawDaily.ballBouncesToday) || 0)),
         lowAttentionCountToday: Math.max(0, Math.floor(Number(rawDaily.lowAttentionCountToday) || 0)),
         patchCheckPassedAt: Math.max(0, Number(rawDaily.patchCheckPassedAt) || 0),
+        mysteryBoxReady: Boolean(rawDaily.mysteryBoxReady),
+        mysteryBoxOpened: Boolean(rawDaily.mysteryBoxOpened),
         adventures: sanitizeAdventures(rawDaily.adventures),
         missionsClaimed: Array.isArray(rawDaily.missionsClaimed) ? [...new Set(rawDaily.missionsClaimed)] : [],
         chestsClaimed: Array.isArray(rawDaily.chestsClaimed) ? [...new Set(rawDaily.chestsClaimed)] : []
@@ -478,8 +433,7 @@ function sanitizePetState(raw) {
   if (!owned.includes('room_lavender')) owned.push('room_lavender');
 
   return {
-    ...def,
-    id: 'corka_8',
+    ...def, id: 'corka_8',
     revision: Math.max(0, Math.floor(Number(src.revision) || 0)),
     updatedAt: typeof src.updatedAt === 'string' ? src.updatedAt : new Date().toISOString(),
     petName: String(src.petName || def.petName).trim().slice(0, 24) || def.petName,
@@ -499,6 +453,8 @@ function sanitizePetState(raw) {
     isSleeping: Boolean(src.isSleeping),
     lastNeedsTickAt: Number.isFinite(Number(src.lastNeedsTickAt)) && Number(src.lastNeedsTickAt) > 0 ? Number(src.lastNeedsTickAt) : Date.now(),
     freeAppleDate: typeof src.freeAppleDate === 'string' ? src.freeAppleDate : null,
+    magicTreats: sanitizeMagicTreats(src.magicTreats),
+    weeklyCalendar: sanitizeWeeklyCalendar(src.weeklyCalendar),
     streakDays: Math.max(0, Math.floor(Number(src.streakDays) || 0)),
     lastPlayedDate: typeof src.lastPlayedDate === 'string' ? src.lastPlayedDate : null,
     totalPlaySec: Math.max(0, Math.floor(Number(src.totalPlaySec) || 0)),
@@ -511,11 +467,7 @@ function sanitizePetState(raw) {
     islandChestsClaimed: Array.isArray(src.islandChestsClaimed) ? [...new Set(src.islandChestsClaimed)] : [],
     claimedLevelRewards: Array.isArray(src.claimedLevelRewards) ? [...new Set(src.claimedLevelRewards)] : [],
     ownedItems: owned,
-    equipped: {
-      hat: rawEq.hat || null, wings: rawEq.wings || null, hand: rawEq.hand || null,
-      aura: rawEq.aura || null, companion: rawEq.companion || null,
-      garden: Array.isArray(rawEq.garden) ? [...new Set(rawEq.garden)] : []
-    },
+    equipped: { hat: rawEq.hat || null, wings: rawEq.wings || null, hand: rawEq.hand || null, aura: rawEq.aura || null, companion: rawEq.companion || null, garden: Array.isArray(rawEq.garden) ? [...new Set(rawEq.garden)] : [] },
     badges: Array.isArray(src.badges) ? [...new Set(src.badges)] : [],
     weeklyEyeTests: Array.isArray(src.weeklyEyeTests) ? src.weeklyEyeTests.slice(-30) : [],
     weeklyPatchEyeTests: Array.isArray(src.weeklyPatchEyeTests) ? src.weeklyPatchEyeTests.slice(-30) : []
@@ -547,30 +499,19 @@ export function mergePetStates(localRaw, remoteRaw) {
   for (const [gId, rec] of Object.entries(remote.bestScores)) {
     const prev = mergedBest[gId];
     if (!prev) mergedBest[gId] = cloneDeep(rec);
-    else mergedBest[gId] = {
-      score: Math.max(prev.score || 0, rec.score || 0),
-      accuracyPct: Math.max(prev.accuracyPct || 0, rec.accuracyPct || 0),
-      maxCombo: Math.max(prev.maxCombo || 0, rec.maxCombo || 0),
-      bestRtMs: prev.bestRtMs && rec.bestRtMs ? Math.min(prev.bestRtMs, rec.bestRtMs) : (prev.bestRtMs || rec.bestRtMs || null)
-    };
+    else mergedBest[gId] = { score: Math.max(prev.score || 0, rec.score || 0), accuracyPct: Math.max(prev.accuracyPct || 0, rec.accuracyPct || 0), maxCombo: Math.max(prev.maxCombo || 0, rec.maxCombo || 0), bestRtMs: prev.bestRtMs && rec.bestRtMs ? Math.min(prev.bestRtMs, rec.bestRtMs) : (prev.bestRtMs || rec.bestRtMs || null) };
   }
 
-  const mergePl = (a, b) => {
-    const out = createEmptyPlThresholds();
-    for (const k of PL_KEYS) out[k] = minPositive(a?.[k], b?.[k]);
-    return out;
-  };
-
+  const mergePl = (a, b) => { const out = createEmptyPlThresholds(); for (const k of PL_KEYS) out[k] = minPositive(a?.[k], b?.[k]); return out; };
   const mergeAdv = (a, b) => ({
-    dichoptic: {
-      completed: [...new Set([...(a?.dichoptic?.completed || []), ...(b?.dichoptic?.completed || [])])],
-      bonusClaimed: Boolean(a?.dichoptic?.bonusClaimed || b?.dichoptic?.bonusClaimed)
-    },
-    patch: {
-      completed: [...new Set([...(a?.patch?.completed || []), ...(b?.patch?.completed || [])])],
-      bonusClaimed: Boolean(a?.patch?.bonusClaimed || b?.patch?.bonusClaimed)
-    }
+    dichoptic: { completed: [...new Set([...(a?.dichoptic?.completed || []), ...(b?.dichoptic?.completed || [])])], bonusClaimed: Boolean(a?.dichoptic?.bonusClaimed || b?.dichoptic?.bonusClaimed) },
+    patch: { completed: [...new Set([...(a?.patch?.completed || []), ...(b?.patch?.completed || [])])], bonusClaimed: Boolean(a?.patch?.bonusClaimed || b?.patch?.bonusClaimed) }
   });
+
+  const curWeek = getMondayWeekKey();
+  const weeklyCalendar = (local.weeklyCalendar.weekKey === curWeek && remote.weeklyCalendar.weekKey === curWeek)
+    ? { weekKey: curWeek, days: [...new Set([...local.weeklyCalendar.days, ...remote.weeklyCalendar.days])].sort((a, b) => a - b), chestClaimed: Boolean(local.weeklyCalendar.chestClaimed || remote.weeklyCalendar.chestClaimed) }
+    : newer.weeklyCalendar;
 
   const maxXp = Math.max(local.xp, remote.xp);
   const today = getTodayKey();
@@ -599,6 +540,8 @@ export function mergePetStates(localRaw, remoteRaw) {
         ballBouncesToday: Math.max(local.daily.ballBouncesToday, remote.daily.ballBouncesToday),
         lowAttentionCountToday: Math.max(local.daily.lowAttentionCountToday, remote.daily.lowAttentionCountToday),
         patchCheckPassedAt: Math.max(local.daily.patchCheckPassedAt, remote.daily.patchCheckPassedAt),
+        mysteryBoxReady: Boolean(local.daily.mysteryBoxReady || remote.daily.mysteryBoxReady),
+        mysteryBoxOpened: Boolean(local.daily.mysteryBoxOpened || remote.daily.mysteryBoxOpened),
         adventures: mergeAdv(local.daily.adventures, remote.daily.adventures),
         missionsClaimed: [...new Set([...local.daily.missionsClaimed, ...remote.daily.missionsClaimed])],
         chestsClaimed: [...new Set([...local.daily.chestsClaimed, ...remote.daily.chestsClaimed])]
@@ -606,8 +549,7 @@ export function mergePetStates(localRaw, remoteRaw) {
     : newer.daily;
 
   const mergeTests = (a, b) => {
-    const map = new Map();
-    [...(a || []), ...(b || [])].forEach((t) => { if (t?.timestamp) map.set(t.timestamp, t); });
+    const map = new Map(); [...(a || []), ...(b || [])].forEach((t) => { if (t?.timestamp) map.set(t.timestamp, t); });
     return [...map.values()].sort((x, y) => String(x.timestamp).localeCompare(String(y.timestamp))).slice(-30);
   };
 
@@ -620,7 +562,8 @@ export function mergePetStates(localRaw, remoteRaw) {
     streakDays: Math.max(local.streakDays, remote.streakDays),
     totalPlaySec: Math.max(local.totalPlaySec, remote.totalPlaySec),
     totalRounds: Math.max(local.totalRounds, remote.totalRounds),
-    daily, stars: mergedStars, bestScores: mergedBest,
+    magicTreats: newer.magicTreats,
+    weeklyCalendar, daily, stars: mergedStars, bestScores: mergedBest,
     plBestThresholds: mergePl(local.plBestThresholds, remote.plBestThresholds),
     plBestByDevice: { PC: mergePl(local.plBestByDevice?.PC, remote.plBestByDevice?.PC), Dotyk: mergePl(local.plBestByDevice?.Dotyk, remote.plBestByDevice?.Dotyk) },
     clinicalEvents: sanitizeClinicalEvents([...local.clinicalEvents, ...remote.clinicalEvents]),
@@ -633,7 +576,7 @@ export function mergePetStates(localRaw, remoteRaw) {
   });
 }
 
-// --- Pomocniki gwiazdek, progów PL, limitów, przygód i zdarzeń klinicznych ---
+// --- Pomocniki gwiazdek, progów PL, Skrzyni Dnia, Kalendarza Tygodnia i Zdarzeń ---
 
 export function getGameStars(petState, gameId) {
   const map = (petState?.stars && petState.stars[gameId]) || {};
@@ -697,9 +640,41 @@ export function claimAdventureBonus(therapyMode) {
   const adv = state.daily.adventures?.[mode];
   if (!adv || adv.bonusClaimed) return null;
   adv.bonusClaimed = true;
-  state.xp += 40;
+  state.xp += 40; state.level = calcLevelFromXp(state.xp); state.emeralds += 25;
+  return savePetState(state, true);
+}
+
+/**
+ * Otwiera codzienną „Tajemniczą Skrzynię” w świecie Pou po ukończeniu min. 1 rundy!
+ */
+export function openDailyMysteryBox() {
+  const state = loadPetState();
+  if (!state.daily.mysteryBoxReady || state.daily.mysteryBoxOpened) return null;
+  const pickId = MAGIC_TREAT_IDS[Math.floor(Math.random() * MAGIC_TREAT_IDS.length)];
+  const emeraldsGain = 18 + Math.floor(Math.random() * 13); // 18..30 💎
+  const xpGain = 20;
+  state.daily.mysteryBoxOpened = true;
+  state.magicTreats[pickId] = (state.magicTreats[pickId] || 0) + 1;
+  state.emeralds += emeraldsGain;
+  state.xp += xpGain;
   state.level = calcLevelFromXp(state.xp);
-  state.emeralds += 25;
+  const saved = savePetState(state, true);
+  return { pet: saved, treatId: pickId, emeraldsGain, xpGain };
+}
+
+/**
+ * Odbiera Królewską Nagrodę Tygodnia po uzbieraniu >= 5 naklejek (Pon–Nd)!
+ */
+export function claimWeeklyStickerChest() {
+  const state = loadPetState();
+  const cal = state.weeklyCalendar;
+  if (!cal || cal.chestClaimed || cal.days.length < 5) return null;
+  cal.chestClaimed = true;
+  state.emeralds += 80;
+  state.xp += 60;
+  state.level = calcLevelFromXp(state.xp);
+  state.magicTreats.rainbow_cupcake = (state.magicTreats.rainbow_cupcake || 0) + 1;
+  state.magicTreats.star_cocktail = (state.magicTreats.star_cocktail || 0) + 1;
   return savePetState(state, true);
 }
 
@@ -709,8 +684,7 @@ export function getDailyLimitStatus(petState = loadPetState(), parentConfig = lo
   const dichopticPlayedSec = Math.max(0, totalPlayedSec - patchPlayedSec);
   const dichLimitMin = parentConfig.dailyLimitMin + (petState.daily?.bonusLimitMin || 0);
   const patchLimitMin = (parentConfig.patchDailyLimitMin || 20) + (petState.daily?.patchBonusLimitMin || 0);
-  const dichLimitSec = dichLimitMin * 60;
-  const patchLimitSec = patchLimitMin * 60;
+  const dichLimitSec = dichLimitMin * 60; const patchLimitSec = patchLimitMin * 60;
   const isPatch = therapyMode === 'patch';
   const activePlayed = isPatch ? patchPlayedSec : dichopticPlayedSec;
   const activeLimitSec = isPatch ? patchLimitSec : dichLimitSec;
@@ -772,6 +746,15 @@ export function recordCompletedRoundProgress(summary) {
     state.lastPlayedDate = today;
   }
 
+  // Przyklej dzisiejszą naklejkę w Kalendarzu Tygodnia + uruchom Tajemniczą Skrzynię dla Pou!
+  const dayIdx = getWeekdayIndexMon0();
+  if (!state.weeklyCalendar.days.includes(dayIdx)) {
+    state.weeklyCalendar.days.push(dayIdx);
+    state.weeklyCalendar.days.sort((a, b) => a - b);
+  }
+  const boxJustUnlocked = !state.daily.mysteryBoxReady;
+  state.daily.mysteryBoxReady = true;
+
   state.daily.playSec += durationSec;
   state.daily.sinceBreakSec += durationSec;
   state.daily.roundsToday += 1;
@@ -784,7 +767,6 @@ export function recordCompletedRoundProgress(summary) {
   state.daily.fusionCaughtToday += fusionHits;
   if (accuracyPct >= 80 && !lowAttention) state.daily.highAccRoundsToday += 1;
 
-  // Osobne zaliczanie kroku Dzisiejszej Przygody dla danego trybu okularów!
   if (!state.daily.adventures) state.daily.adventures = createEmptyAdventures();
   if (!state.daily.adventures[therapyMode].completed.includes(gameId)) {
     state.daily.adventures[therapyMode].completed.push(gameId);
@@ -811,16 +793,11 @@ export function recordCompletedRoundProgress(summary) {
   if (!lowAttention) {
     const prevBest = state.bestScores[starKey] || { score: 0, accuracyPct: 0, maxCombo: 0, bestRtMs: null };
     const rtMs = Number(summary.medianReactionMs || summary.avgReactionMs) || null;
-    state.bestScores[starKey] = {
-      score: Math.max(prevBest.score || 0, Number(summary.score) || 0),
-      accuracyPct: Math.max(prevBest.accuracyPct || 0, accuracyPct),
-      maxCombo: Math.max(prevBest.maxCombo || 0, Number(summary.maxCombo) || 0),
-      bestRtMs: prevBest.bestRtMs && rtMs ? Math.min(prevBest.bestRtMs, rtMs) : (prevBest.bestRtMs || rtMs)
-    };
+    state.bestScores[starKey] = { score: Math.max(prevBest.score || 0, Number(summary.score) || 0), accuracyPct: Math.max(prevBest.accuracyPct || 0, accuracyPct), maxCombo: Math.max(prevBest.maxCombo || 0, Number(summary.maxCombo) || 0), bestRtMs: prevBest.bestRtMs && rtMs ? Math.min(prevBest.bestRtMs, rtMs) : (prevBest.bestRtMs || rtMs) };
   }
 
   const saved = savePetState(state, true);
-  return { petState: saved, xpGain, emeraldGain, levelBefore, levelAfter: saved.level, leveledUp: saved.level > levelBefore, starsEarned, newStarsDelta, improvedPlThreshold, lowAttention };
+  return { petState: saved, xpGain, emeraldGain, levelBefore, levelAfter: saved.level, leveledUp: saved.level > levelBefore, starsEarned, newStarsDelta, improvedPlThreshold, lowAttention, boxJustUnlocked };
 }
 
 export function recordBreak202020() {
@@ -833,10 +810,7 @@ export function recordBreak202020() {
   return savePetState(state, true);
 }
 
-export function recordPatchSelfCheck() {
-  const state = loadPetState(); state.daily.patchCheckPassedAt = Date.now();
-  return savePetState(state, false);
-}
+export function recordPatchSelfCheck() { const s = loadPetState(); s.daily.patchCheckPassedAt = Date.now(); return savePetState(s, false); }
 
 export function addBonusDailyMinutes(minutes = 10, therapyMode = 'dichoptic') {
   const state = loadPetState();
@@ -846,8 +820,7 @@ export function addBonusDailyMinutes(minutes = 10, therapyMode = 'dichoptic') {
 }
 
 export function loadUiState() {
-  const saved = safeGet(KEYS.UI_STATE, null);
-  const src = saved && typeof saved === 'object' ? saved : {};
+  const saved = safeGet(KEYS.UI_STATE, null); const src = saved && typeof saved === 'object' ? saved : {};
   return {
     lastGameId: typeof src.lastGameId === 'string' ? src.lastGameId : 'catcher',
     lastIsland: Math.round(clamp(src.lastIsland, 1, 5, 1)),
@@ -864,8 +837,7 @@ export function saveUiState(patch) {
   next.lastIsland = Math.round(clamp(next.lastIsland, 1, 5, 1));
   next.lastTherapyMode = next.lastTherapyMode === 'patch' ? 'patch' : 'dichoptic';
   next.analyticsNoPin = Boolean(next.analyticsNoPin);
-  safeSet(KEYS.UI_STATE, next);
-  return next;
+  safeSet(KEYS.UI_STATE, next); return next;
 }
 
 export function setSelectedTherapyMode(mode) {
@@ -880,32 +852,13 @@ export function isModePromptNeeded(maxAgeMs = 2 * 60 * 60 * 1000) {
 }
 
 export function loadCloudConfig() {
-  const saved = safeGet(KEYS.CLOUD_CFG, null);
-  const src = saved && typeof saved === 'object' ? saved : {};
-  return {
-    url: typeof src.url === 'string' ? src.url.trim() : '',
-    anonKey: typeof src.anonKey === 'string' ? src.anonKey.trim() : '',
-    email: typeof src.email === 'string' ? src.email.trim() : '',
-    accessToken: typeof src.accessToken === 'string' ? src.accessToken : '',
-    refreshToken: typeof src.refreshToken === 'string' ? src.refreshToken : '',
-    tokenExpiresAt: Number(src.tokenExpiresAt) || 0,
-    lastSyncAt: typeof src.lastSyncAt === 'string' ? src.lastSyncAt : null
-  };
+  const saved = safeGet(KEYS.CLOUD_CFG, null); const src = saved && typeof saved === 'object' ? saved : {};
+  return { url: typeof src.url === 'string' ? src.url.trim() : '', anonKey: typeof src.anonKey === 'string' ? src.anonKey.trim() : '', email: typeof src.email === 'string' ? src.email.trim() : '', accessToken: typeof src.accessToken === 'string' ? src.accessToken : '', refreshToken: typeof src.refreshToken === 'string' ? src.refreshToken : '', tokenExpiresAt: Number(src.tokenExpiresAt) || 0, lastSyncAt: typeof src.lastSyncAt === 'string' ? src.lastSyncAt : null };
 }
 
-export function saveCloudConfig(patch) {
-  safeSet(KEYS.CLOUD_CFG, { ...loadCloudConfig(), ...(patch && typeof patch === 'object' ? patch : {}) });
-  return loadCloudConfig();
-}
+export function saveCloudConfig(patch) { safeSet(KEYS.CLOUD_CFG, { ...loadCloudConfig(), ...(patch && typeof patch === 'object' ? patch : {}) }); return loadCloudConfig(); }
 
 export function exportFullBackup() {
   const { parentPin: _omitPin, ...safeParent } = loadParentConfig();
-  return {
-    schemaVersion: '6.0',
-    exportedAt: new Date().toISOString(),
-    deviceCalibration: loadDeviceCalibration(),
-    parentConfig: safeParent,
-    petState: loadPetState(),
-    sessions: loadSessions()
-  };
+  return { schemaVersion: '6.1', exportedAt: new Date().toISOString(), deviceCalibration: loadDeviceCalibration(), parentConfig: safeParent, petState: loadPetState(), sessions: loadSessions() };
 }
