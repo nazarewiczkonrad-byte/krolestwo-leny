@@ -1,12 +1,14 @@
 /**
- * Królestwo Leny — Główny router aplikacji + Centrum 4 Wysp i 24 Minigier
- * Krok 1.6 | Pełna grywalność (Łapacz Gwiazdek + Gwiezdny Lot na 10 poziomach!)
+ * Królestwo Leny — Główny router aplikacji (Faza 1 KOMPLETNA!)
+ * Krok 1.8 | Wszystkie 6 zakładek aktywne: Królestwo, Gry, Kalibracja, Progres, Porównywarka, Rodzic
  */
 
 import {
   clamp,
   getActiveProfile,
   loadParentConfig,
+  saveParentConfig,
+  loadSessions,
   loadPetState,
   getDailyLimitStatus,
   getXpProgress,
@@ -20,13 +22,18 @@ import { renderCalibrationView } from './core/calibration.js';
 import { renderSettingsView } from './core/settings.js';
 import { launchGameSession } from './core/engine.js';
 import {
+  renderProgressView,
+  renderCompareView,
+  evaluateAutoBalance
+} from './core/compare.js';
+import {
   ISLANDS,
   GAMES_CATALOG,
   getGamesByIsland,
   loadGameModule
 } from './games/registry.js';
 
-export const APP_VERSION = 'v1.06';
+export const APP_VERSION = 'v1.08';
 
 const $ = (id) => document.getElementById(id);
 
@@ -216,19 +223,6 @@ function ensureHubStyles() {
   document.head.appendChild(style);
 }
 
-const TAB_PLACEHOLDERS = {
-  progress: {
-    title: '📈 Progres i Ukryta Telemetria Wzrokowa',
-    lead: 'Twoje wyniki z Łapacza Gwiazdek i Gwiezdnego Lotu już się zapisują lokalnie! Wykresy skuteczności, mediany/SD czasu reakcji, stref L/Ś/P i eksport CSV/JSON pojawią się w Kroku 1.8.',
-    next: 'Krok 1.7: Gry 3 i 4 (Łowca Kryształów + Blokowy Zbijak), a potem Krok 1.8: core/compare.js.'
-  },
-  compare: {
-    title: '🔎 Porównywarka Postępów i Doradca Ustawień',
-    lead: 'Porównywarka z filtrem PC / Dotyk, grupami tempa, Auto-Balansem kontrastu oka prawego oraz wydrukiem Raportu A4 PDF dla specjalisty.',
-    next: 'Krok 1.8 (lokalnie) + Krok 2.2 (chmura Supabase + PDF).'
-  }
-};
-
 let activeTab = 'kingdom';
 let activeCleanup = null;
 let hubErrorMsg = '';
@@ -256,6 +250,17 @@ function getIslandStars(petState, islandId) {
   return sum;
 }
 
+function handleAfterSessionSaved() {
+  const cfg = loadParentConfig();
+  if (cfg.autoBalance) {
+    const rec = evaluateAutoBalance(loadSessions(), cfg.rightEyeContrast);
+    if (rec.action === 'up' || rec.action === 'down') {
+      saveParentConfig({ rightEyeContrast: rec.recommendedContrast });
+    }
+  }
+  updateHeaderStatus();
+}
+
 function renderKingdomOverview(main) {
   const prof = getActiveProfile();
   const cfg = loadParentConfig();
@@ -264,22 +269,24 @@ function renderKingdomOverview(main) {
   const totalStars = getTotalStars(pet);
   const daily = getDailyLimitStatus(pet, cfg);
   const readyCount = GAMES_CATALOG.filter((g) => g.available).length;
+  const sessionsCount = loadSessions().length;
 
   main.innerHTML = `
     <section class="card">
       <div class="row" style="margin-bottom:10px">
-        <h2 style="margin:0">🏰 Królestwo Leny MAX — Stan Platformy</h2>
-        <span class="pill pill-g">✓ Grywalne! (${APP_VERSION})</span>
+        <h2 style="margin:0">🏰 Królestwo Leny MAX — Faza 1 Ukończona!</h2>
+        <span class="pill pill-g">✓ Pełna wersja lokalna (${APP_VERSION})</span>
       </div>
       <p style="margin:0 0 12px;line-height:1.5">
-        Silnik 60fps i pierwsze <strong>${readyCount} gry</strong> (Łapacz Gwiazdek oraz Gwiezdny Lot na 10 poziomach) już działają!
-        Założ okulary L-Zielony / P-Czerwony i przetestuj trening z zapisem gwiazdek i XP.
+        Wszystkie 6 zakładek platformy działają w pełni: <strong>${readyCount} pierwsze gry</strong> na 10 poziomach,
+        Kalibracja R/G + Karta 8,5 cm, Progres z wykresami SVG, Porównywarka, Raport PDF A4 oraz Panel Rodzica!
       </p>
 
       <div class="info-box" style="margin-bottom:14px">
         <strong>Pupil:</strong> ${escapeHtml(pet.petName)} (Poz. ${xpInfo.level}/50 • ${pet.xp} XP) &nbsp;|&nbsp;
         <strong>💎 Szmaragdy:</strong> ${pet.emeralds} &nbsp;|&nbsp;
-        <strong>⭐ Gwiazdki:</strong> ${totalStars} / 720<br/>
+        <strong>⭐ Gwiazdki:</strong> ${totalStars} / 720 &nbsp;|&nbsp;
+        <strong>📊 Sesje:</strong> ${sessionsCount}<br/>
         <strong>⏱️ Czas gry dziś:</strong> ${formatMinSec(daily.playedSec)} / ${daily.totalLimitMin} min &nbsp;|&nbsp;
         <strong>🎯 Profil ekranu:</strong> ${escapeHtml(prof.name)} (Kontrast P: ${cfg.rightEyeContrast}%)
         ${cfg.testMode ? '<br/><strong style="color:#ffd27d">🧪 Uwaga: aktywny Tryb Testowy Rodzica (sesje nie zapisują się).</strong>' : ''}
@@ -292,10 +299,10 @@ function renderKingdomOverview(main) {
       </div>
 
       <div class="step-grid">
-        <div class="step-item done"><b>✓ Krok 1.1–1.3 — Szkielet, Pamięć & Kalibracja</b><span class="sub">Optyka R/G, Karta 8,5 cm, PIN Rodzica</span></div>
-        <div class="step-item done"><b>✓ Krok 1.4 — Telemetria & Bezpieczeństwo</b><span class="sub">Test 4 Kształtów, 20-20-20, AFK 15s/22s</span></div>
-        <div class="step-item done"><b>✓ Krok 1.5–1.6 — Silnik 60fps & Gry 1–2</b><span class="sub">Łapacz Gwiazdek + Gwiezdny Lot (Poz. 1–10)</span></div>
-        <div class="step-item"><b>⏳ Krok 1.7 — Gry 3 i 4</b><span class="sub">Łowca Kryształów + Blokowy Zbijak</span></div>
+        <div class="step-item done"><b>✓ Faza 1 (Kroki 1.1–1.8)</b><span class="sub">Silnik 60fps, 4 gry, Kalibracja, Progres, Porównywarka, PDF</span></div>
+        <div class="step-item"><b>⏳ Faza 2 (Kroki 2.1–2.2)</b><span class="sub">Chmura Supabase & Zdalna Kontrola Rodzica</span></div>
+        <div class="step-item"><b>⏳ Faza 3 (Kroki 3.1–3.2)</b><span class="sub">Plik .apk na Androida (PWABuilder + assetlinks)</span></div>
+        <div class="step-item"><b>⏳ Faza 4–5</b><span class="sub">Żywy świat Królestwa MAX (40+ sprzętów, 10 Misji) + 20 kolejnych gier</span></div>
       </div>
     </section>
   `;
@@ -340,7 +347,7 @@ function renderGamesHub(main) {
             </div>
           </div>
           <p class="kl-gcard-desc">${escapeHtml(g.desc)}</p>
-          <span class="kl-soon-pill">⏳ W przygotowaniu (kolejny krok)</span>
+          <span class="kl-soon-pill">⏳ W przygotowaniu (Faza 5)</span>
         </article>
       `;
     }
@@ -424,7 +431,6 @@ function renderGamesHub(main) {
     </div>
   `;
 
-  // Przełączanie wyspy
   main.querySelectorAll('[data-island]').forEach((btn) => {
     btn.addEventListener('click', () => {
       hubErrorMsg = '';
@@ -433,7 +439,6 @@ function renderGamesHub(main) {
     });
   });
 
-  // Wybór poziomu 1..10
   main.querySelectorAll('[data-pick-game]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const gId = btn.dataset.pickGame;
@@ -447,7 +452,6 @@ function renderGamesHub(main) {
     });
   });
 
-  // Start wybranej gry
   main.querySelectorAll('[data-launch-game]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const gId = btn.dataset.launchGame;
@@ -462,7 +466,7 @@ function renderGamesHub(main) {
           game,
           level: lvl,
           onConfigChanged: () => updateHeaderStatus(),
-          onSessionSaved: () => updateHeaderStatus(),
+          onSessionSaved: () => handleAfterSessionSaved(),
           onExit: () => {
             renderTab();
           }
@@ -473,22 +477,6 @@ function renderGamesHub(main) {
       }
     });
   });
-}
-
-function renderPlaceholderTab(main, tabKey) {
-  const info = TAB_PLACEHOLDERS[tabKey] || TAB_PLACEHOLDERS.progress;
-  main.innerHTML = `
-    <section class="card">
-      <div class="row" style="margin-bottom:10px">
-        <h2 style="margin:0">${info.title}</h2>
-        <span class="pill pill-g">W przygotowaniu (${APP_VERSION})</span>
-      </div>
-      <p style="margin:0 0 12px;line-height:1.5">${info.lead}</p>
-      <div class="info-box">
-        <strong>Następny zaplanowany krok:</strong> ${info.next}
-      </div>
-    </section>
-  `;
 }
 
 function renderTab() {
@@ -519,12 +507,18 @@ function renderTab() {
       activeCleanup = renderCalibrationView(main, {
         onChange: () => updateHeaderStatus()
       });
+    } else if (activeTab === 'progress') {
+      activeCleanup = renderProgressView(main, {
+        onConfigChanged: () => updateHeaderStatus()
+      });
+    } else if (activeTab === 'compare') {
+      activeCleanup = renderCompareView(main, {
+        onConfigChanged: () => updateHeaderStatus()
+      });
     } else if (activeTab === 'settings') {
       activeCleanup = renderSettingsView(main, {
         onChange: () => updateHeaderStatus()
       });
-    } else {
-      renderPlaceholderTab(main, activeTab);
     }
   } catch (err) {
     main.innerHTML = `
