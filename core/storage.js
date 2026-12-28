@@ -1,24 +1,17 @@
 /**
- * Królestwo Leny — Moduł pamięci lokalnej, konfiguracji i stanu świata (v5.5 True Pou!)
- * Krok 8.1 | 100% wsteczna kompatybilność z v3.1 / v4.0 / v5.0 i Supabase (zero zmian SQL!)
+ * Królestwo Leny — Pamięć lokalna, konfiguracja i stan świata (v6.0 Tryb Taśmy 2.0!)
+ * Krok 9.1 | 9 kluczy PL, osobne Przygody Dnia (R/G vs Taśma), zdarzenia kliniczne (zero zmian SQL!)
  */
 
 export const STORAGE_LIMITS = Object.freeze({
   MAX_SYNCED_SESSIONS: 150,
-  MIN_CONTRAST: 20,
-  MAX_CONTRAST: 100,
-  MIN_LEVEL: 1,
-  MAX_LEVEL: 10,
-  MIN_PX_PER_MM: 2,
-  MAX_PX_PER_MM: 25,
-  MIN_SIZE_MULT: 0.7,
-  MAX_SIZE_MULT: 2.2,
-  MIN_DAILY_MIN: 5,
-  MAX_DAILY_MIN: 90,
-  MIN_PATCH_DAILY_MIN: 5,
-  MAX_PATCH_DAILY_MIN: 45,
-  MIN_GAMMA: 1.6,
-  MAX_GAMMA: 2.6,
+  MIN_CONTRAST: 20, MAX_CONTRAST: 100,
+  MIN_LEVEL: 1, MAX_LEVEL: 10,
+  MIN_PX_PER_MM: 2, MAX_PX_PER_MM: 25,
+  MIN_SIZE_MULT: 0.7, MAX_SIZE_MULT: 2.2,
+  MIN_DAILY_MIN: 5, MAX_DAILY_MIN: 90,
+  MIN_PATCH_DAILY_MIN: 5, MAX_PATCH_DAILY_MIN: 45,
+  MIN_GAMMA: 1.6, MAX_GAMMA: 2.6,
   MAX_PET_LEVEL: 50
 });
 
@@ -31,28 +24,27 @@ const KEYS = Object.freeze({
   CLOUD_CFG: 'kl_cloud_cfg_v1'
 });
 
-const PL_KEYS = Object.freeze(['gabor', 'flankers', 'crowding', 'vernier', 'hunt']);
+export const PL_KEYS = Object.freeze([
+  'gabor', 'flankers', 'crowding', 'vernier', 'hunt',
+  'mot', 'contour', 'motion', 'reading'
+]);
+
 const ROOM_THEMES = Object.freeze(['lavender', 'sakura', 'sky', 'mint', 'royal']);
+const EVENT_KINDS = Object.freeze(['glasses', 'tape', 'visit', 'other']);
 const memStore = new Map();
 
 export function clamp(val, min, max, fallback = min) {
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;
-  if (n < min) return min;
-  if (n > max) return max;
-  return n;
+  return n < min ? min : (n > max ? max : n);
 }
 
 export function getTodayKey(dateObj = new Date()) {
-  const y = dateObj.getFullYear();
-  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const d = String(dateObj.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
 }
 
 function getYesterdayKey(dateObj = new Date()) {
-  const prev = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate() - 1, 12, 0, 0);
-  return getTodayKey(prev);
+  return getTodayKey(new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate() - 1, 12, 0, 0));
 }
 
 export function safeGet(key, fallback = null) {
@@ -80,13 +72,13 @@ function minPositive(a, b) {
   const okA = Number.isFinite(na) && na > 0;
   const okB = Number.isFinite(nb) && nb > 0;
   if (okA && okB) return Math.min(na, nb);
-  if (okA) return na;
-  if (okB) return nb;
-  return null;
+  return okA ? na : (okB ? nb : null);
 }
 
 function createEmptyPlThresholds() {
-  return { gabor: null, flankers: null, crowding: null, vernier: null, hunt: null };
+  const out = {};
+  for (const k of PL_KEYS) out[k] = null;
+  return out;
 }
 
 function sanitizePlThresholds(raw) {
@@ -97,6 +89,46 @@ function sanitizePlThresholds(raw) {
     out[k] = Number.isFinite(v) && v > 0 ? Number(v.toFixed(2)) : null;
   }
   return out;
+}
+
+function sanitizeClinicalEvents(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const ev of raw) {
+    if (!ev || typeof ev !== 'object' || !ev.id || !ev.date || !ev.label) continue;
+    const id = String(ev.id).slice(0, 60);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      date: String(ev.date).slice(0, 10),
+      label: String(ev.label).trim().slice(0, 80),
+      kind: EVENT_KINDS.includes(ev.kind) ? ev.kind : 'other'
+    });
+  }
+  out.sort((a, b) => a.date.localeCompare(b.date));
+  return out.slice(-40);
+}
+
+function createEmptyAdventures() {
+  return {
+    dichoptic: { completed: [], bonusClaimed: false },
+    patch: { completed: [], bonusClaimed: false }
+  };
+}
+
+function sanitizeAdventures(raw) {
+  const def = createEmptyAdventures();
+  if (!raw || typeof raw !== 'object') return def;
+  const cleanOne = (o) => ({
+    completed: Array.isArray(o?.completed) ? [...new Set(o.completed.map(String))] : [],
+    bonusClaimed: Boolean(o?.bonusClaimed)
+  });
+  return {
+    dichoptic: cleanOne(raw.dichoptic),
+    patch: cleanOne(raw.patch)
+  };
 }
 
 // ============================================================================
@@ -138,10 +170,8 @@ function createDefaultDeviceCalibration() {
   return {
     activeProfileId: 'main-calibrated',
     profiles: cloneDeep(DEFAULT_PROFILES),
-    pxPerMm: 3.78,
-    cardCalibrated: false,
-    gamma: 2.2,
-    gammaCalibrated: false,
+    pxPerMm: 3.78, cardCalibrated: false,
+    gamma: 2.2, gammaCalibrated: false,
     previewMode: 'anaglyph'
   };
 }
@@ -150,11 +180,9 @@ export function loadDeviceCalibration() {
   const def = createDefaultDeviceCalibration();
   const saved = safeGet(KEYS.DEVICE_CAL, null);
   if (!saved || typeof saved !== 'object') return def;
-
   const rawProfiles = Array.isArray(saved.profiles) && saved.profiles.length > 0 ? saved.profiles : def.profiles;
   const sanitizedProfiles = rawProfiles.map((p) => sanitizeProfile(p, DEFAULT_PROFILES.find((b) => b.id === p?.id) || DEFAULT_PROFILES[0]));
   if (!sanitizedProfiles.some((p) => p.id === 'main-calibrated')) sanitizedProfiles.unshift(cloneDeep(DEFAULT_PROFILES[0]));
-
   const allowedPreviews = ['anaglyph', 'sim-left', 'sim-right', 'contrast-mask', 'patch'];
   return {
     activeProfileId: sanitizedProfiles.some((p) => p.id === saved.activeProfileId) ? saved.activeProfileId : 'main-calibrated',
@@ -201,7 +229,7 @@ export function resetDeviceCalibration() {
 }
 
 // ============================================================================
-// 2. USTAWIENIA RODZICA (TERAPIA R/G + TAŚMA MATOWA + ZABEZPIECZENIA)
+// 2. USTAWIENIA RODZICA
 // ============================================================================
 
 export const DEFAULT_PARENT_CONFIG = Object.freeze({
@@ -335,7 +363,7 @@ export function markSessionsSynced(ids) {
 }
 
 // ============================================================================
-// 4. STAN ŚWIATA + POTRZEBY POU + TAPETY POKOJÓW (roomTheme!)
+// 4. STAN ŚWIATA + POTRZEBY POU + PRZYGODY DNIA (R/G vs TAŚMA) + ZDARZENIA
 // ============================================================================
 
 export function xpNeededForLevel(lvl) { return 75 + (Math.round(clamp(lvl, 1, STORAGE_LIMITS.MAX_PET_LEVEL, 1)) - 1) * 25; }
@@ -366,20 +394,16 @@ function createEmptyDaily(dateKey = getTodayKey()) {
     gamesPlayedToday: [], fusionCaughtToday: 0, highAccRoundsToday: 0, starsEarnedToday: 0,
     petInteractionsToday: 0, fedToday: 0, washedToday: 0, sleptToday: 0, ballBouncesToday: 0,
     lowAttentionCountToday: 0, patchCheckPassedAt: 0,
+    adventures: createEmptyAdventures(),
     missionsClaimed: [], chestsClaimed: []
   };
 }
 
 export function createDefaultPetState() {
   return {
-    id: 'corka_8',
-    revision: 0,
-    updatedAt: new Date().toISOString(),
-    petName: 'Mruczek',
-    species: 'cat',
-    furColor: 'cream',
-    dayTimeTheme: 'sunset',
-    roomTheme: 'lavender', // NOWE v5.5: 'lavender' | 'sakura' | 'sky' | 'mint' | 'royal'
+    id: 'corka_8', revision: 0, updatedAt: new Date().toISOString(),
+    petName: 'Mruczek', species: 'cat', furColor: 'cream',
+    dayTimeTheme: 'sunset', roomTheme: 'lavender',
     xp: 0, level: 1, emeralds: 50, houseLevel: 1, mood: 100,
     hunger: 82, hygiene: 90, energy: 92, chubbiness: 28, dirtSpots: 0,
     isSleeping: false, lastNeedsTickAt: Date.now(), freeAppleDate: null,
@@ -388,6 +412,7 @@ export function createDefaultPetState() {
     stars: {}, bestScores: {},
     plBestThresholds: createEmptyPlThresholds(),
     plBestByDevice: { PC: createEmptyPlThresholds(), Dotyk: createEmptyPlThresholds() },
+    clinicalEvents: [],
     islandChestsClaimed: [], claimedLevelRewards: [],
     ownedItems: ['species_cat', 'fur_cream', 'house_1', 'room_lavender'],
     equipped: { hat: null, wings: null, hand: null, aura: null, companion: null, garden: [] },
@@ -441,6 +466,7 @@ function sanitizePetState(raw) {
         ballBouncesToday: Math.max(0, Math.floor(Number(rawDaily.ballBouncesToday) || 0)),
         lowAttentionCountToday: Math.max(0, Math.floor(Number(rawDaily.lowAttentionCountToday) || 0)),
         patchCheckPassedAt: Math.max(0, Number(rawDaily.patchCheckPassedAt) || 0),
+        adventures: sanitizeAdventures(rawDaily.adventures),
         missionsClaimed: Array.isArray(rawDaily.missionsClaimed) ? [...new Set(rawDaily.missionsClaimed)] : [],
         chestsClaimed: Array.isArray(rawDaily.chestsClaimed) ? [...new Set(rawDaily.chestsClaimed)] : []
       }
@@ -477,11 +503,11 @@ function sanitizePetState(raw) {
     lastPlayedDate: typeof src.lastPlayedDate === 'string' ? src.lastPlayedDate : null,
     totalPlaySec: Math.max(0, Math.floor(Number(src.totalPlaySec) || 0)),
     totalRounds: Math.max(0, Math.floor(Number(src.totalRounds) || 0)),
-    daily,
-    stars: sanitizeStarsMap(src.stars),
+    daily, stars: sanitizeStarsMap(src.stars),
     bestScores: src.bestScores && typeof src.bestScores === 'object' ? cloneDeep(src.bestScores) : {},
     plBestThresholds: sanitizePlThresholds(src.plBestThresholds),
     plBestByDevice: { PC: sanitizePlThresholds(rawPlDev.PC), Dotyk: sanitizePlThresholds(rawPlDev.Dotyk) },
+    clinicalEvents: sanitizeClinicalEvents(src.clinicalEvents),
     islandChestsClaimed: Array.isArray(src.islandChestsClaimed) ? [...new Set(src.islandChestsClaimed)] : [],
     claimedLevelRewards: Array.isArray(src.claimedLevelRewards) ? [...new Set(src.claimedLevelRewards)] : [],
     ownedItems: owned,
@@ -535,6 +561,17 @@ export function mergePetStates(localRaw, remoteRaw) {
     return out;
   };
 
+  const mergeAdv = (a, b) => ({
+    dichoptic: {
+      completed: [...new Set([...(a?.dichoptic?.completed || []), ...(b?.dichoptic?.completed || [])])],
+      bonusClaimed: Boolean(a?.dichoptic?.bonusClaimed || b?.dichoptic?.bonusClaimed)
+    },
+    patch: {
+      completed: [...new Set([...(a?.patch?.completed || []), ...(b?.patch?.completed || [])])],
+      bonusClaimed: Boolean(a?.patch?.bonusClaimed || b?.patch?.bonusClaimed)
+    }
+  });
+
   const maxXp = Math.max(local.xp, remote.xp);
   const today = getTodayKey();
   const daily = (local.daily.date === today && remote.daily.date === today)
@@ -562,6 +599,7 @@ export function mergePetStates(localRaw, remoteRaw) {
         ballBouncesToday: Math.max(local.daily.ballBouncesToday, remote.daily.ballBouncesToday),
         lowAttentionCountToday: Math.max(local.daily.lowAttentionCountToday, remote.daily.lowAttentionCountToday),
         patchCheckPassedAt: Math.max(local.daily.patchCheckPassedAt, remote.daily.patchCheckPassedAt),
+        adventures: mergeAdv(local.daily.adventures, remote.daily.adventures),
         missionsClaimed: [...new Set([...local.daily.missionsClaimed, ...remote.daily.missionsClaimed])],
         chestsClaimed: [...new Set([...local.daily.chestsClaimed, ...remote.daily.chestsClaimed])]
       }
@@ -585,6 +623,7 @@ export function mergePetStates(localRaw, remoteRaw) {
     daily, stars: mergedStars, bestScores: mergedBest,
     plBestThresholds: mergePl(local.plBestThresholds, remote.plBestThresholds),
     plBestByDevice: { PC: mergePl(local.plBestByDevice?.PC, remote.plBestByDevice?.PC), Dotyk: mergePl(local.plBestByDevice?.Dotyk, remote.plBestByDevice?.Dotyk) },
+    clinicalEvents: sanitizeClinicalEvents([...local.clinicalEvents, ...remote.clinicalEvents]),
     islandChestsClaimed: [...new Set([...local.islandChestsClaimed, ...remote.islandChestsClaimed])],
     claimedLevelRewards: [...new Set([...local.claimedLevelRewards, ...remote.claimedLevelRewards])],
     ownedItems: [...new Set([...local.ownedItems, ...remote.ownedItems])],
@@ -594,7 +633,7 @@ export function mergePetStates(localRaw, remoteRaw) {
   });
 }
 
-// --- Pomocniki gwiazdek, progów PL i limitów R/G + Matowa Taśma ---
+// --- Pomocniki gwiazdek, progów PL, limitów, przygód i zdarzeń klinicznych ---
 
 export function getGameStars(petState, gameId) {
   const map = (petState?.stars && petState.stars[gameId]) || {};
@@ -625,6 +664,43 @@ export function getPlBestThreshold(petState, key, deviceType = null) {
   if (!PL_KEYS.includes(key)) return null;
   if (deviceType === 'PC' || deviceType === 'Dotyk') return petState?.plBestByDevice?.[deviceType]?.[key] ?? null;
   return petState?.plBestThresholds?.[key] ?? null;
+}
+
+export function addClinicalEvent({ date = getTodayKey(), label, kind = 'other' } = {}) {
+  const cleanLabel = String(label || '').trim().slice(0, 80);
+  if (!cleanLabel) return loadPetState();
+  const state = loadPetState();
+  state.clinicalEvents.push({ id: `ev_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, date: String(date).slice(0, 10), label: cleanLabel, kind: EVENT_KINDS.includes(kind) ? kind : 'other' });
+  return savePetState(state, true);
+}
+
+export function deleteClinicalEvent(id) {
+  const state = loadPetState();
+  state.clinicalEvents = state.clinicalEvents.filter((e) => e.id !== id);
+  return savePetState(state, true);
+}
+
+export function recordAdventureStepDone(therapyMode, gameId) {
+  const mode = therapyMode === 'patch' ? 'patch' : 'dichoptic';
+  const state = loadPetState();
+  if (!state.daily.adventures) state.daily.adventures = createEmptyAdventures();
+  if (!state.daily.adventures[mode].completed.includes(gameId)) {
+    state.daily.adventures[mode].completed.push(gameId);
+    return savePetState(state, true);
+  }
+  return state;
+}
+
+export function claimAdventureBonus(therapyMode) {
+  const mode = therapyMode === 'patch' ? 'patch' : 'dichoptic';
+  const state = loadPetState();
+  const adv = state.daily.adventures?.[mode];
+  if (!adv || adv.bonusClaimed) return null;
+  adv.bonusClaimed = true;
+  state.xp += 40;
+  state.level = calcLevelFromXp(state.xp);
+  state.emeralds += 25;
+  return savePetState(state, true);
 }
 
 export function getDailyLimitStatus(petState = loadPetState(), parentConfig = loadParentConfig(), therapyMode = 'dichoptic') {
@@ -707,6 +783,12 @@ export function recordCompletedRoundProgress(summary) {
   if (!state.daily.gamesPlayedToday.includes(gameId)) state.daily.gamesPlayedToday.push(gameId);
   state.daily.fusionCaughtToday += fusionHits;
   if (accuracyPct >= 80 && !lowAttention) state.daily.highAccRoundsToday += 1;
+
+  // Osobne zaliczanie kroku Dzisiejszej Przygody dla danego trybu okularów!
+  if (!state.daily.adventures) state.daily.adventures = createEmptyAdventures();
+  if (!state.daily.adventures[therapyMode].completed.includes(gameId)) {
+    state.daily.adventures[therapyMode].completed.push(gameId);
+  }
 
   let improvedPlThreshold = false;
   const plKey = summary.plKey || null;
@@ -819,7 +901,7 @@ export function saveCloudConfig(patch) {
 export function exportFullBackup() {
   const { parentPin: _omitPin, ...safeParent } = loadParentConfig();
   return {
-    schemaVersion: '5.5',
+    schemaVersion: '6.0',
     exportedAt: new Date().toISOString(),
     deviceCalibration: loadDeviceCalibration(),
     parentConfig: safeParent,
