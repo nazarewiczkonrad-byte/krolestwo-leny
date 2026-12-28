@@ -2,7 +2,7 @@
 <html lang="pl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#17153b" />
   <title>Królestwo Leny — Pupil i Gry dla Oczu</title>
   <link rel="manifest" href="./manifest.json" />
@@ -17,7 +17,7 @@
           <img src="./icon.svg" alt="" class="brand-ico" />
           <div>
             <h1>Królestwo Leny</h1>
-            <div class="sub" id="hsub">Okulary R/G &amp; Matowa Taśma • v5.00</div>
+            <div class="sub" id="hsub">Okulary R/G &amp; Matowa Taśma • v6.10</div>
           </div>
         </div>
       </div>
@@ -33,7 +33,7 @@
     <main class="main-wrap" id="main"></main>
 
     <footer class="footer">
-      <span>Królestwo Leny <b id="app-ver">v5.00</b> • Aplikacja edukacyjno-treningowa — nie zastępuje konsultacji z optometrystą ani okulistą.</span>
+      <span>Królestwo Leny <b id="app-ver">v6.10</b> • Aplikacja edukacyjno-treningowa — nie zastępuje konsultacji z optometrystą ani okulistą.</span>
     </footer>
   </div>
 
@@ -42,7 +42,17 @@
   <script type="module" src="./app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let swReloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !swReloaded && !document.getElementById('game-stage')) {
+          swReloaded = true;
+          window.location.reload();
+        }
+      });
+      navigator.serviceWorker.register('./sw.js').then((reg) => {
+        reg.update().catch(() => {});
+      }).catch(() => {});
     }
   </script>
 </body>
