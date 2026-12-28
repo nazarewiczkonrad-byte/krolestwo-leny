@@ -1,12 +1,9 @@
 /**
- * Królestwo Leny v5.51 — Pełnoekranowy, bezsłowny interfejs „True Pou”
- * Poprawka: flex: 1 1 0% (ZERO ucinania dołu i góry na smartfonach!)
+ * Królestwo Leny v5.52 — Pełnoekranowy, bezsłowny interfejs „True Pou”
+ * Poprawka: canvas position:absolute; inset:0; + zero overflow pod paskiem Androida!
  */
 
-import {
-  loadPetState,
-  savePetState
-} from './storage.js';
+import { loadPetState, savePetState } from './storage.js';
 import {
   FOOD_CATALOG,
   getFoodEffectivePrice,
@@ -28,72 +25,65 @@ function escapeHtml(str) {
 }
 
 const ROOM_ORDER = Object.freeze(['kitchen', 'bath', 'sleep', 'play']);
-const ROOM_ICONS = Object.freeze({ kitchen: '🍽️', bath: '🛁', sleep: '😴', play: '⚽' });
 const DAY_CYCLE = Object.freeze(['sunset', 'day', 'night']);
 const DAY_ICONS = Object.freeze({ sunset: '🌅', day: '☀️', night: '🌌' });
 
 export const SHOP_CATEGORIES = Object.freeze([
-  { id: 'wallpaper', label: '🎨 Tapety' },
-  { id: 'hat',       label: '👑 Głowa' },
-  { id: 'wings',     label: '🧚 Skrzydła' },
-  { id: 'hand',      label: '🪄 Łapka' },
-  { id: 'aura',      label: '✨ Aura' },
-  { id: 'fur',       label: '🌈 Futerko' },
-  { id: 'species',   label: '🐾 Pupil' },
-  { id: 'companion', label: '🐶 Przyjaciel' },
-  { id: 'house',     label: '🏰 Pałac' },
-  { id: 'garden',    label: '🌸 Ogród' }
+  { id: 'wallpaper', label: '🎨 Tapety' }, { id: 'hat', label: '👑 Głowa' },
+  { id: 'wings', label: '🧚 Skrzydła' }, { id: 'hand', label: '🪄 Łapka' },
+  { id: 'aura', label: '✨ Aura' }, { id: 'fur', label: '🌈 Futerko' },
+  { id: 'species', label: '🐾 Pupil' }, { id: 'companion', label: '🐶 Przyjaciel' },
+  { id: 'house', label: '🏰 Pałac' }, { id: 'garden', label: '🌸 Ogród' }
 ]);
 
 export const SHOP_ITEMS = Object.freeze([
-  { id: 'room_lavender', cat: 'wallpaper', val: 'lavender', name: 'Lawenda',        ico: '💜', price: 0,  reqLvl: 1 },
-  { id: 'room_sakura',   cat: 'wallpaper', val: 'sakura',   name: 'Sakura',         ico: '🌸', price: 30, reqLvl: 2 },
-  { id: 'room_sky',      cat: 'wallpaper', val: 'sky',      name: 'Błękit',         ico: '🩵', price: 35, reqLvl: 3 },
-  { id: 'room_mint',     cat: 'wallpaper', val: 'mint',     name: 'Mięta',          ico: '💚', price: 40, reqLvl: 4 },
-  { id: 'room_royal',    cat: 'wallpaper', val: 'royal',    name: 'Złoty Zamek',    ico: '👑', price: 75, reqLvl: 8 },
-
-  { id: 'species_cat',    cat: 'species',   val: 'cat',      name: 'Kotek',             ico: '🐱', price: 0,   reqLvl: 1 },
-  { id: 'species_bunny',  cat: 'species',   val: 'bunny',    name: 'Króliczek',         ico: '🐰', price: 45,  reqLvl: 2 },
-  { id: 'species_fox',    cat: 'species',   val: 'fox',      name: 'Lisek',             ico: '🦊', price: 90,  reqLvl: 5 },
-  { id: 'species_dragon', cat: 'species',   val: 'dragon',   name: 'Smoczek',           ico: '🐲', price: 180, reqLvl: 12 },
-  { id: 'fur_cream',      cat: 'fur',       val: 'cream',    name: 'Kremowe',           ico: '🤍', price: 0,   reqLvl: 1 },
-  { id: 'fur_ginger',     cat: 'fur',       val: 'ginger',   name: 'Rude',              ico: '🧡', price: 25,  reqLvl: 2 },
-  { id: 'fur_lavender',   cat: 'fur',       val: 'lavender', name: 'Lawendowe',         ico: '💜', price: 35,  reqLvl: 3 },
-  { id: 'fur_sky',        cat: 'fur',       val: 'sky',      name: 'Błękitne',          ico: '🩵', price: 45,  reqLvl: 4 },
-  { id: 'fur_mint',       cat: 'fur',       val: 'mint',     name: 'Miętowe',           ico: '💚', price: 55,  reqLvl: 6 },
-  { id: 'fur_gold',       cat: 'fur',       val: 'gold',     name: 'Złociste',          ico: '💛', price: 160, reqLvl: 25 },
-  { id: 'hat_sakura',     cat: 'hat',       val: 'hat_sakura',     name: 'Wianek',          ico: '🌸', price: 30,  reqLvl: 2 },
-  { id: 'hat_bow',        cat: 'hat',       val: 'hat_bow',        name: 'Kokarda',         ico: '🎀', price: 40,  reqLvl: 4 },
-  { id: 'hat_headphones', cat: 'hat',       val: 'hat_headphones', name: 'Słuchawki',       ico: '🎧', price: 65,  reqLvl: 6 },
-  { id: 'hat_wizard',     cat: 'hat',       val: 'hat_wizard',     name: 'Kapelusz',        ico: '🧙', price: 95,  reqLvl: 10 },
-  { id: 'hat_tiara',      cat: 'hat',       val: 'hat_tiara',      name: 'Diadem',          ico: '👸', price: 140, reqLvl: 18 },
-  { id: 'hat_crown',      cat: 'hat',       val: 'hat_crown',      name: 'Korona',          ico: '👑', price: 220, reqLvl: 30 },
-  { id: 'wings_butterfly', cat: 'wings',    val: 'wings_butterfly', name: 'Motyl',          ico: '🦋', price: 85,  reqLvl: 9 },
-  { id: 'wings_fairy',     cat: 'wings',    val: 'wings_fairy',     name: 'Wróżka',         ico: '🧚', price: 110, reqLvl: 15 },
-  { id: 'wings_crystal',   cat: 'wings',    val: 'wings_crystal',   name: 'Kryształ',       ico: '💎', price: 165, reqLvl: 22 },
-  { id: 'wings_angel',     cat: 'wings',    val: 'wings_angel',     name: 'Anioł',          ico: '🪽', price: 210, reqLvl: 28 },
-  { id: 'hand_balloon',   cat: 'hand',      val: 'hand_balloon',   name: 'Balonik',         ico: '🎈', price: 35,  reqLvl: 3 },
-  { id: 'hand_lantern',   cat: 'hand',      val: 'hand_lantern',   name: 'Latarenka',       ico: '🏮', price: 55,  reqLvl: 7 },
-  { id: 'hand_wand',      cat: 'hand',      val: 'hand_wand',      name: 'Różdżka',         ico: '🪄', price: 90,  reqLvl: 11 },
-  { id: 'hand_sword',     cat: 'hand',      val: 'hand_sword',     name: 'Mieczyk',         ico: '🗡️', price: 130, reqLvl: 16 },
-  { id: 'aura_stars',     cat: 'aura',      val: 'aura_stars',     name: 'Gwiazdki',        ico: '✨', price: 75,  reqLvl: 8 },
-  { id: 'aura_hearts',    cat: 'aura',      val: 'aura_hearts',    name: 'Serduszka',       ico: '💖', price: 105, reqLvl: 14 },
-  { id: 'aura_rainbow',   cat: 'aura',      val: 'aura_rainbow',   name: 'Tęcza',           ico: '🌈', price: 175, reqLvl: 24 },
-  { id: 'aura_legend',    cat: 'aura',      val: 'aura_legend',    name: 'Legenda',         ico: '🌟', price: 260, reqLvl: 40 },
-  { id: 'comp_butterfly', cat: 'companion', val: 'comp_butterfly', name: 'Motylek',         ico: '🦋', price: 60,  reqLvl: 7 },
-  { id: 'comp_puppy',     cat: 'companion', val: 'comp_puppy',     name: 'Piesek',          ico: '🐶', price: 110, reqLvl: 10 },
-  { id: 'comp_owl',       cat: 'companion', val: 'comp_owl',       name: 'Sówka',           ico: '🦉', price: 170, reqLvl: 20 },
-  { id: 'comp_dragon',    cat: 'companion', val: 'comp_dragon',    name: 'Smoczek',         ico: '🐉', price: 240, reqLvl: 30 },
-  { id: 'house_1',        cat: 'house',     val: 1,                name: 'Domek',           ico: '🏡', price: 0,   reqLvl: 1 },
-  { id: 'house_2',        cat: 'house',     val: 2,                name: 'Willa',           ico: '🏘️', price: 95,  reqLvl: 8 },
-  { id: 'house_3',        cat: 'house',     val: 3,                name: 'Zamek',           ico: '🏰', price: 190, reqLvl: 20 },
-  { id: 'house_4',        cat: 'house',     val: 4,                name: 'Pałac',           ico: '👑', price: 320, reqLvl: 30 },
-  { id: 'garden_flowers',   cat: 'garden',  val: 'garden_flowers',   name: 'Kwiaty',        ico: '🌷', price: 30,  reqLvl: 2 },
-  { id: 'garden_lanterns',  cat: 'garden',  val: 'garden_lanterns',  name: 'Lampiony',      ico: '🏮', price: 60,  reqLvl: 6 },
-  { id: 'garden_mushrooms', cat: 'garden',  val: 'garden_mushrooms', name: 'Grzybki',       ico: '🍄', price: 75,  reqLvl: 9 },
-  { id: 'garden_fountain',  cat: 'garden',  val: 'garden_fountain',  name: 'Fontanna',      ico: '⛲', price: 120, reqLvl: 15 },
-  { id: 'garden_gazebo',    cat: 'garden',  val: 'garden_gazebo',    name: 'Altanka',       ico: '⛩️', price: 145, reqLvl: 18 },
-  { id: 'garden_rainbow',   cat: 'garden',  val: 'garden_rainbow',   name: 'Tęcza',         ico: '🌈', price: 185, reqLvl: 22 }
+  { id: 'room_lavender', cat: 'wallpaper', val: 'lavender', name: 'Lawenda',     ico: '💜', price: 0,  reqLvl: 1 },
+  { id: 'room_sakura',   cat: 'wallpaper', val: 'sakura',   name: 'Sakura',      ico: '🌸', price: 30, reqLvl: 2 },
+  { id: 'room_sky',      cat: 'wallpaper', val: 'sky',      name: 'Błękit',      ico: '🩵', price: 35, reqLvl: 3 },
+  { id: 'room_mint',     cat: 'wallpaper', val: 'mint',     name: 'Mięta',       ico: '💚', price: 40, reqLvl: 4 },
+  { id: 'room_royal',    cat: 'wallpaper', val: 'royal',    name: 'Złoty Zamek', ico: '👑', price: 75, reqLvl: 8 },
+  { id: 'species_cat',    cat: 'species',   val: 'cat',      name: 'Kotek',      ico: '🐱', price: 0,   reqLvl: 1 },
+  { id: 'species_bunny',  cat: 'species',   val: 'bunny',    name: 'Króliczek',  ico: '🐰', price: 45,  reqLvl: 2 },
+  { id: 'species_fox',    cat: 'species',   val: 'fox',      name: 'Lisek',      ico: '🦊', price: 90,  reqLvl: 5 },
+  { id: 'species_dragon', cat: 'species',   val: 'dragon',   name: 'Smoczek',    ico: '🐲', price: 180, reqLvl: 12 },
+  { id: 'fur_cream',      cat: 'fur',       val: 'cream',    name: 'Kremowe',    ico: '🤍', price: 0,   reqLvl: 1 },
+  { id: 'fur_ginger',     cat: 'fur',       val: 'ginger',   name: 'Rude',       ico: '🧡', price: 25,  reqLvl: 2 },
+  { id: 'fur_lavender',   cat: 'fur',       val: 'lavender', name: 'Lawendowe',  ico: '💜', price: 35,  reqLvl: 3 },
+  { id: 'fur_sky',        cat: 'fur',       val: 'sky',      name: 'Błękitne',   ico: '🩵', price: 45,  reqLvl: 4 },
+  { id: 'fur_mint',       cat: 'fur',       val: 'mint',     name: 'Miętowe',    ico: '💚', price: 55,  reqLvl: 6 },
+  { id: 'fur_gold',       cat: 'fur',       val: 'gold',     name: 'Złociste',   ico: '💛', price: 160, reqLvl: 25 },
+  { id: 'hat_sakura',     cat: 'hat',       val: 'hat_sakura',     name: 'Wianek',    ico: '🌸', price: 30,  reqLvl: 2 },
+  { id: 'hat_bow',        cat: 'hat',       val: 'hat_bow',        name: 'Kokarda',   ico: '🎀', price: 40,  reqLvl: 4 },
+  { id: 'hat_headphones', cat: 'hat',       val: 'hat_headphones', name: 'Słuchawki', ico: '🎧', price: 65,  reqLvl: 6 },
+  { id: 'hat_wizard',     cat: 'hat',       val: 'hat_wizard',     name: 'Kapelusz',  ico: '🧙', price: 95,  reqLvl: 10 },
+  { id: 'hat_tiara',      cat: 'hat',       val: 'hat_tiara',      name: 'Diadem',    ico: '👸', price: 140, reqLvl: 18 },
+  { id: 'hat_crown',      cat: 'hat',       val: 'hat_crown',      name: 'Korona',    ico: '👑', price: 220, reqLvl: 30 },
+  { id: 'wings_butterfly', cat: 'wings',    val: 'wings_butterfly', name: 'Motyl',    ico: '🦋', price: 85,  reqLvl: 9 },
+  { id: 'wings_fairy',     cat: 'wings',    val: 'wings_fairy',     name: 'Wróżka',   ico: '🧚', price: 110, reqLvl: 15 },
+  { id: 'wings_crystal',   cat: 'wings',    val: 'wings_crystal',   name: 'Kryształ', ico: '💎', price: 165, reqLvl: 22 },
+  { id: 'wings_angel',     cat: 'wings',    val: 'wings_angel',     name: 'Anioł',    ico: '🪽', price: 210, reqLvl: 28 },
+  { id: 'hand_balloon',   cat: 'hand',      val: 'hand_balloon',   name: 'Balonik',   ico: '🎈', price: 35,  reqLvl: 3 },
+  { id: 'hand_lantern',   cat: 'hand',      val: 'hand_lantern',   name: 'Latarenka', ico: '🏮', price: 55,  reqLvl: 7 },
+  { id: 'hand_wand',      cat: 'hand',      val: 'hand_wand',      name: 'Różdżka',   ico: '🪄', price: 90,  reqLvl: 11 },
+  { id: 'hand_sword',     cat: 'hand',      val: 'hand_sword',     name: 'Mieczyk',   ico: '🗡️', price: 130, reqLvl: 16 },
+  { id: 'aura_stars',     cat: 'aura',      val: 'aura_stars',     name: 'Gwiazdki',  ico: '✨', price: 75,  reqLvl: 8 },
+  { id: 'aura_hearts',    cat: 'aura',      val: 'aura_hearts',    name: 'Serduszka', ico: '💖', price: 105, reqLvl: 14 },
+  { id: 'aura_rainbow',   cat: 'aura',      val: 'aura_rainbow',   name: 'Tęcza',     ico: '🌈', price: 175, reqLvl: 24 },
+  { id: 'aura_legend',    cat: 'aura',      val: 'aura_legend',    name: 'Legenda',   ico: '🌟', price: 260, reqLvl: 40 },
+  { id: 'comp_butterfly', cat: 'companion', val: 'comp_butterfly', name: 'Motylek',   ico: '🦋', price: 60,  reqLvl: 7 },
+  { id: 'comp_puppy',     cat: 'companion', val: 'comp_puppy',     name: 'Piesek',    ico: '🐶', price: 110, reqLvl: 10 },
+  { id: 'comp_owl',       cat: 'companion', val: 'comp_owl',       name: 'Sówka',     ico: '🦉', price: 170, reqLvl: 20 },
+  { id: 'comp_dragon',    cat: 'companion', val: 'comp_dragon',    name: 'Smoczek',   ico: '🐉', price: 240, reqLvl: 30 },
+  { id: 'house_1',        cat: 'house',     val: 1,                name: 'Domek',     ico: '🏡', price: 0,   reqLvl: 1 },
+  { id: 'house_2',        cat: 'house',     val: 2,                name: 'Willa',     ico: '🏘️', price: 95,  reqLvl: 8 },
+  { id: 'house_3',        cat: 'house',     val: 3,                name: 'Zamek',     ico: '🏰', price: 190, reqLvl: 20 },
+  { id: 'house_4',        cat: 'house',     val: 4,                name: 'Pałac',     ico: '👑', price: 320, reqLvl: 30 },
+  { id: 'garden_flowers',   cat: 'garden',  val: 'garden_flowers',   name: 'Kwiaty',   ico: '🌷', price: 30,  reqLvl: 2 },
+  { id: 'garden_lanterns',  cat: 'garden',  val: 'garden_lanterns',  name: 'Lampiony', ico: '🏮', price: 60,  reqLvl: 6 },
+  { id: 'garden_mushrooms', cat: 'garden',  val: 'garden_mushrooms', name: 'Grzybki',  ico: '🍄', price: 75,  reqLvl: 9 },
+  { id: 'garden_fountain',  cat: 'garden',  val: 'garden_fountain',  name: 'Fontanna', ico: '⛲', price: 120, reqLvl: 15 },
+  { id: 'garden_gazebo',    cat: 'garden',  val: 'garden_gazebo',    name: 'Altanka',  ico: '⛩️', price: 145, reqLvl: 18 },
+  { id: 'garden_rainbow',   cat: 'garden',  val: 'garden_rainbow',   name: 'Tęcza',    ico: '🌈', price: 185, reqLvl: 22 }
 ]);
 
 export const LEVEL_MILESTONES = Object.freeze([
@@ -121,44 +111,41 @@ export function getMasterTitle(level) {
   return '🌱 Mała Odkrywczyni';
 }
 
-function needColor(val) {
-  if (val >= 65) return '#58e096';
-  if (val >= 40) return '#f6ca5e';
-  return '#ff7e70';
-}
+function needColor(val) { return val >= 65 ? '#58e096' : (val >= 40 ? '#f6ca5e' : '#ff7e70'); }
 
 function ensurePouStyles() {
   let style = document.getElementById('kl-pou-styles');
   if (!style) { style = document.createElement('style'); style.id = 'kl-pou-styles'; document.head.appendChild(style); }
   style.textContent = `
-    .kl-tp-stage { position:relative; flex:1 1 0%; width:100%; max-width:980px; margin:0 auto; height:100%; min-height:0; border-radius:22px; overflow:hidden; border:2px solid rgba(246,206,114,.52); background:#231d44; box-shadow:0 14px 36px rgba(4,7,20,.52); user-select:none; -webkit-user-select:none; box-sizing:border-box; }
-    .kl-tp-cv { display:block; width:100%; height:100%; touch-action:none; cursor:pointer; }
+    .kl-tp-stage { position:relative; flex:1 1 0%; min-height:0; width:100%; max-width:980px; margin:0 auto; border-radius:20px; overflow:hidden; border:2px solid rgba(246,206,114,.52); background:#231d44; box-shadow:0 12px 32px rgba(4,7,20,.52); user-select:none; -webkit-user-select:none; box-sizing:border-box; }
+    /* KLUCZOWA POPRAWKA: absolute inset:0 odrywa bitmapę canvasa od obliczeń wysokości Flexboxa! */
+    .kl-tp-cv { position:absolute; inset:0; display:block; width:100%; height:100%; touch-action:none; cursor:pointer; }
 
     .kl-tp-top { position:absolute; top:8px; left:8px; right:8px; display:flex; align-items:center; justify-content:space-between; gap:5px; pointer-events:none; z-index:4; }
     .kl-tp-gauges { display:flex; align-items:center; gap:5px; pointer-events:auto; }
     .kl-tp-ring-btn { appearance:none; border:none; background:transparent; padding:0; cursor:pointer; touch-action:manipulation; }
-    .kl-tp-ring { width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; padding:3.5px; box-sizing:border-box; box-shadow:0 4px 10px rgba(0,0,0,.35); }
-    .kl-tp-ring-in { width:100%; height:100%; border-radius:50%; background:rgba(16,22,44,.90); display:flex; align-items:center; justify-content:center; font-size:1.15rem; }
+    .kl-tp-ring { width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; padding:3.5px; box-sizing:border-box; box-shadow:0 4px 10px rgba(0,0,0,.35); }
+    .kl-tp-ring-in { width:100%; height:100%; border-radius:50%; background:rgba(16,22,44,.90); display:flex; align-items:center; justify-content:center; font-size:1.1rem; }
     .kl-tp-right { display:flex; align-items:center; gap:5px; pointer-events:auto; }
-    .kl-tp-chip { display:inline-flex; align-items:center; gap:3px; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.55); color:#ffe7a8; font-weight:900; font-size:0.82rem; padding:5px 9px; border-radius:999px; box-shadow:0 4px 10px rgba(0,0,0,.28); }
-    .kl-tp-ico-btn { appearance:none; width:38px; height:38px; border-radius:50%; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.50); color:#fff; font-size:1.12rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 4px 10px rgba(0,0,0,.3); }
+    .kl-tp-chip { display:inline-flex; align-items:center; gap:3px; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.55); color:#ffe7a8; font-weight:900; font-size:0.8rem; padding:4px 8px; border-radius:999px; box-shadow:0 4px 10px rgba(0,0,0,.28); }
+    .kl-tp-ico-btn { appearance:none; width:36px; height:36px; border-radius:50%; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.50); color:#fff; font-size:1.08rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 4px 10px rgba(0,0,0,.3); }
 
-    .kl-tp-arrow { position:absolute; top:48%; transform:translateY(-50%); z-index:4; appearance:none; width:38px; height:52px; border-radius:14px; border:1.5px solid rgba(255,255,255,.32); background:rgba(14,20,42,.48); backdrop-filter:blur(4px); color:#fff; font-size:1.25rem; font-weight:900; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
+    .kl-tp-arrow { position:absolute; top:48%; transform:translateY(-50%); z-index:4; appearance:none; width:36px; height:50px; border-radius:14px; border:1.5px solid rgba(255,255,255,.32); background:rgba(14,20,42,.48); backdrop-filter:blur(4px); color:#fff; font-size:1.2rem; font-weight:900; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
     .kl-tp-arrow:active { transform:translateY(-50%) scale(.93); }
     .kl-tp-arrow.l { left:6px; }
     .kl-tp-arrow.r { right:6px; }
 
-    .kl-tp-tray { position:absolute; bottom:max(8px, env(safe-area-inset-bottom)); left:8px; right:8px; z-index:4; display:flex; align-items:center; justify-content:center; gap:8px; pointer-events:none; }
-    .kl-tp-scroll { display:flex; align-items:center; gap:7px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding:5px 7px; max-width:100%; border-radius:18px; background:rgba(12,18,38,.58); backdrop-filter:blur(6px); border:1.5px solid rgba(255,255,255,.22); pointer-events:auto; touch-action:pan-x; }
-    .kl-tp-food { appearance:none; flex-shrink:0; width:56px; height:60px; border-radius:14px; border:1.5px solid rgba(255,255,255,.22); background:rgba(20,28,54,.86); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:grab; touch-action:pan-x; padding:0; }
+    .kl-tp-tray { position:absolute; bottom:max(12px, env(safe-area-inset-bottom)); left:8px; right:8px; z-index:4; display:flex; align-items:center; justify-content:center; gap:8px; pointer-events:none; }
+    .kl-tp-scroll { display:flex; align-items:center; gap:7px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding:5px 7px; max-width:100%; border-radius:18px; background:rgba(12,18,38,.62); backdrop-filter:blur(6px); border:1.5px solid rgba(255,255,255,.22); pointer-events:auto; touch-action:pan-x; }
+    .kl-tp-food { appearance:none; flex-shrink:0; width:54px; height:56px; border-radius:14px; border:1.5px solid rgba(255,255,255,.22); background:rgba(20,28,54,.86); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:grab; touch-action:pan-x; padding:0; }
     .kl-tp-food.free { border-color:#68e09e; box-shadow:0 0 10px rgba(104,224,158,.4); }
     .kl-tp-food:disabled { opacity:.42; }
-    .kl-tp-food-ico { font-size:1.68rem; line-height:1.05; pointer-events:none; }
-    .kl-tp-food-p { font-size:0.65rem; font-weight:800; color:#ffe39d; pointer-events:none; }
-    .kl-tp-dock-btn { appearance:none; pointer-events:auto; width:58px; height:58px; border-radius:18px; border:2px solid rgba(255,255,255,.32); background:rgba(14,20,42,.74); backdrop-filter:blur(6px); color:#fff; font-size:1.7rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 16px rgba(0,0,0,.35); }
+    .kl-tp-food-ico { font-size:1.62rem; line-height:1.05; pointer-events:none; }
+    .kl-tp-food-p { font-size:0.64rem; font-weight:800; color:#ffe39d; pointer-events:none; }
+    .kl-tp-dock-btn { appearance:none; pointer-events:auto; width:56px; height:56px; border-radius:18px; border:2px solid rgba(255,255,255,.32); background:rgba(14,20,42,.74); backdrop-filter:blur(6px); color:#fff; font-size:1.65rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 16px rgba(0,0,0,.35); }
     .kl-tp-dock-btn.gold { background:linear-gradient(180deg,#f5c965,#cd9228); border-color:#fff0bd; color:#1b1204; }
 
-    .kl-tp-drawer { position:absolute; left:0; right:0; bottom:0; height:48%; min-height:200px; max-height:300px; z-index:8; background:linear-gradient(180deg,rgba(20,28,54,.94),rgba(11,16,34,.98)); backdrop-filter:blur(10px); border-top:2px solid rgba(246,206,114,.55); border-radius:20px 20px 0 0; display:flex; flex-direction:column; padding:9px 11px 11px; box-sizing:border-box; }
+    .kl-tp-drawer { position:absolute; left:0; right:0; bottom:0; height:48%; min-height:190px; max-height:295px; z-index:8; background:linear-gradient(180deg,rgba(20,28,54,.95),rgba(11,16,34,.98)); backdrop-filter:blur(10px); border-top:2px solid rgba(246,206,114,.55); border-radius:20px 20px 0 0; display:flex; flex-direction:column; padding:9px 11px max(11px, env(safe-area-inset-bottom)); box-sizing:border-box; }
     .kl-tp-drawer.hidden { display:none; }
     .kl-tp-dhead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; }
     .kl-tp-cats { display:flex; gap:6px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px; }
@@ -169,15 +156,6 @@ function ensurePouStyles() {
     .kl-tp-item.eq { border-color:#ffd978; background:linear-gradient(160deg,rgba(72,56,22,.78),rgba(18,24,48,.94)); }
     .kl-tp-item:disabled { opacity:.42; cursor:not-allowed; }
     .kl-tp-name-inp { background:rgba(9,14,30,.9); border:1.5px solid rgba(246,206,114,.38); border-radius:10px; color:#fff; padding:4px 8px; font-size:0.84rem; width:112px; }
-
-    @media (max-width:400px) {
-      .kl-tp-ring { width:36px; height:36px; padding:3px; }
-      .kl-tp-ring-in { font-size:1.05rem; }
-      .kl-tp-ico-btn { width:35px; height:35px; font-size:1.02rem; }
-      .kl-tp-chip { font-size:0.76rem; padding:4px 7px; }
-      .kl-tp-food { width:52px; height:56px; }
-      .kl-tp-stage { border-radius:18px; }
-    }
   `;
 }
 
@@ -253,7 +231,6 @@ export function renderKingdomView(container, callbacks = {}) {
 
     const pet = refreshPet();
     const items = SHOP_ITEMS.filter((it) => it.cat === shopCat);
-
     dr.innerHTML = `
       <div class="kl-tp-dhead">
         <div style="display:flex;align-items:center;gap:6px;">
@@ -262,9 +239,7 @@ export function renderKingdomView(container, callbacks = {}) {
         </div>
         <button type="button" class="kl-tp-ico-btn" id="kl-tp-dclose" style="width:32px;height:32px;font-size:0.95rem;">✕</button>
       </div>
-      <div class="kl-tp-cats">
-        ${SHOP_CATEGORIES.map((c) => `<button type="button" class="kl-tp-cat ${shopCat === c.id ? 'active' : ''}" data-cat="${c.id}">${c.label}</button>`).join('')}
-      </div>
+      <div class="kl-tp-cats">${SHOP_CATEGORIES.map((c) => `<button type="button" class="kl-tp-cat ${shopCat === c.id ? 'active' : ''}" data-cat="${c.id}">${c.label}</button>`).join('')}</div>
       <div class="kl-tp-items">
         ${items.map((it) => {
           const owned = it.price === 0 || pet.ownedItems.includes(it.id);
@@ -272,10 +247,7 @@ export function renderKingdomView(container, callbacks = {}) {
           const locked = !owned && pet.level < it.reqLvl;
           const poor = !owned && !locked && pet.emeralds < it.price;
           const badge = owned ? (eq ? '✓' : escapeHtml(it.name)) : (locked ? `🔒${it.reqLvl}` : `💎${it.price}`);
-          return `<button type="button" class="kl-tp-item ${eq ? 'eq' : ''}" data-item="${it.id}" ${(locked || poor) ? 'disabled' : ''}>
-            <span style="font-size:1.55rem;line-height:1.05;">${it.ico}</span>
-            <span style="font-size:0.69rem;font-weight:800;color:${eq ? '#ffe39d' : '#dbe5ff'};">${badge}</span>
-          </button>`;
+          return `<button type="button" class="kl-tp-item ${eq ? 'eq' : ''}" data-item="${it.id}" ${(locked || poor) ? 'disabled' : ''}><span style="font-size:1.55rem;line-height:1.05;">${it.ico}</span><span style="font-size:0.69rem;font-weight:800;color:${eq ? '#ffe39d' : '#dbe5ff'};">${badge}</span></button>`;
         }).join('')}
       </div>`;
 
@@ -289,13 +261,10 @@ export function renderKingdomView(container, callbacks = {}) {
       const it = SHOP_ITEMS.find((x) => x.id === b.dataset.item); if (!it) return;
       const p = loadPetState();
       const owned = it.price === 0 || p.ownedItems.includes(it.id);
-      if (owned) {
-        applyEquip(p, it, true); savePetState(p, true); syncCloudQuiet();
-      } else if (p.level >= it.reqLvl && p.emeralds >= it.price) {
-        p.emeralds -= it.price;
-        if (!p.ownedItems.includes(it.id)) p.ownedItems.push(it.id);
-        applyEquip(p, it, false); savePetState(p, true);
-        worldCtrl?.triggerCelebration('levelup'); syncCloudQuiet(); callbacks.onStateChanged?.();
+      if (owned) { applyEquip(p, it, true); savePetState(p, true); syncCloudQuiet(); }
+      else if (p.level >= it.reqLvl && p.emeralds >= it.price) {
+        p.emeralds -= it.price; if (!p.ownedItems.includes(it.id)) p.ownedItems.push(it.id);
+        applyEquip(p, it, false); savePetState(p, true); worldCtrl?.triggerCelebration('levelup'); syncCloudQuiet(); callbacks.onStateChanged?.();
       }
       updateTopOverlay(); renderDrawer();
     }));
@@ -313,13 +282,9 @@ export function renderKingdomView(container, callbacks = {}) {
           ${FOOD_CATALOG.map((f) => {
             const price = getFoodEffectivePrice(f, pet);
             const isFree = price === 0;
-            return `<button type="button" class="kl-tp-food ${isFree ? 'free' : ''}" data-fid="${f.id}" data-fico="${f.ico}" ${pet.emeralds < price ? 'disabled' : ''}>
-              <span class="kl-tp-food-ico">${f.ico}</span>
-              <span class="kl-tp-food-p">${isFree ? '★' : `💎${price}`}</span>
-            </button>`;
+            return `<button type="button" class="kl-tp-food ${isFree ? 'free' : ''}" data-fid="${f.id}" data-fico="${f.ico}" ${pet.emeralds < price ? 'disabled' : ''}><span class="kl-tp-food-ico">${f.ico}</span><span class="kl-tp-food-p">${isFree ? '★' : `💎${price}`}</span></button>`;
           }).join('')}
         </div>`;
-
       tray.querySelectorAll('[data-fid]').forEach((btn) => {
         let sx = 0; let sy = 0; let dragged = false; let down = false;
         btn.addEventListener('pointerdown', (e) => { down = true; dragged = false; sx = e.clientX; sy = e.clientY; });
@@ -368,13 +333,7 @@ export function renderKingdomView(container, callbacks = {}) {
     tray.querySelector('#kl-tp-play')?.addEventListener('click', () => callbacks.onGoToGames?.());
   }
 
-  function renderOverlays() {
-    updateTopOverlay();
-    renderTray();
-    renderDrawer();
-    const roomChip = container.querySelector('#kl-tp-roomico');
-    if (roomChip) roomChip.textContent = ROOM_ICONS[room] || '🍽️';
-  }
+  function renderOverlays() { updateTopOverlay(); renderTray(); renderDrawer(); }
 
   function shiftRoom(delta) {
     room = ROOM_ORDER[(ROOM_ORDER.indexOf(room) + delta + ROOM_ORDER.length) % ROOM_ORDER.length];
@@ -385,7 +344,6 @@ export function renderKingdomView(container, callbacks = {}) {
   container.innerHTML = `
     <div class="kl-tp-stage">
       <canvas id="kl-world-canvas" class="kl-tp-cv"></canvas>
-
       <div class="kl-tp-top">
         <div class="kl-tp-gauges" id="kl-tp-gauges"></div>
         <div class="kl-tp-right">
@@ -394,10 +352,8 @@ export function renderKingdomView(container, callbacks = {}) {
           <button type="button" class="kl-tp-ico-btn" id="kl-tp-closet-top" aria-label="Szafa i Tapety">👗</button>
         </div>
       </div>
-
       <button type="button" class="kl-tp-arrow l" id="kl-tp-prev" aria-label="Poprzedni pokój">◀</button>
       <button type="button" class="kl-tp-arrow r" id="kl-tp-next" aria-label="Następny pokój">▶</button>
-
       <div class="kl-tp-tray" id="kl-tp-tray"></div>
       <div class="kl-tp-drawer hidden" id="kl-tp-drawer"></div>
     </div>`;
