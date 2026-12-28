@@ -1,4 +1,4 @@
-const CACHE_NAME = 'krolestwo-leny-v610';
+const CACHE_NAME = 'krolestwo-leny-v700';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
