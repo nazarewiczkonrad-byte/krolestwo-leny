@@ -1,12 +1,6 @@
 /**
- * Królestwo Leny — Silnik optyki dichoptycznej R/G i czystych kształtów gier
- * Krok 1.2 | Czysty ES Module
- *
- * Zasady optyczne (Sekcje 1.2 i 2 planu v3.1):
- * - Oko Lewe (V=0,4, +6,0/+4,0 D) = filtr ZIELONY (cele, piłeczka, gracz, obrys łapania).
- * - Oko Prawe (V=1,0, +1,0/+1,0 D) = filtr CZERWONY (przeszkody, strażnicy; kontrast 20..100%).
- * - Plansze gier pozostają PROSTE I CZYSTE: zero białych błysków, zero shadowBlur, zero 3D.
- * - Poziomy 6–10: twardy próg bezpieczeństwa rozmiaru (~36 px / >=7 mm) i jasności (80%).
+ * Królestwo Leny — Silnik optyki R/G + Paleta „Matowa Taśma” + Psychofizyka PL (v4.0 PRO)
+ * Krok 6.1 | Czysty ES Module | Gamma 2.2 + Dithering ±0.5 LSB + Bezpiecznik Nyquista
  */
 
 import { clamp, STORAGE_LIMITS } from './storage.js';
@@ -15,10 +9,7 @@ export const CW = 820;
 export const CH = 520;
 export const CARD_WIDTH_MM = 85.6;
 
-// Bazowe średnice celów na płótnie 820×520 (Poz. 5–10 mają twardy próg 36 px!)
 export const LEVEL_BASE_DIAMETERS = Object.freeze([64, 56, 49, 42, 36, 36, 36, 36, 36, 36]);
-
-// Bazowe skalowanie jasności celów Oka L (Poz. 5–10 mają twardy próg 80%!)
 export const LEVEL_TARGET_CONTRAST = Object.freeze([100, 95, 90, 85, 80, 80, 80, 80, 80, 80]);
 
 export function rgbToCss(rgb) {
@@ -29,14 +20,23 @@ export function rgbToCss(rgb) {
 }
 
 /**
- * Interpolacja kontrastu kanału względem tła (Sekcja 2.3):
- * out = bg + (channel - bg) * (luminance / 100) * (contrastPct / 100)
+ * Konwersja jasności liniowej [0..1] na bajt sRGB [0..255] z korekcją Gamma (domyślnie 2.2).
  */
+export function linearToSrgbByte(lin, gamma = 2.2, dither = 0) {
+  const g = clamp(gamma, STORAGE_LIMITS.MIN_GAMMA, STORAGE_LIMITS.MAX_GAMMA, 2.2);
+  const clean = clamp(lin, 0, 1, 0.3);
+  const encoded = Math.pow(clean, 1 / g) * 255 + dither;
+  return Math.round(clamp(encoded, 0, 255, 148));
+}
+
+export function getLinearGrayByte(linearLum = 0.30, gamma = 2.2) {
+  return linearToSrgbByte(linearLum, gamma, 0);
+}
+
 export function mixChannel(bgRgb, channel, contrastPct = 100) {
   const lum = clamp(channel?.luminance, 10, 100, 100) / 100;
   const con = clamp(contrastPct, 0, 100, 100) / 100;
   const factor = lum * con;
-
   return {
     r: Math.round(clamp(bgRgb.r + (channel.r - bgRgb.r) * factor, 0, 255, bgRgb.r)),
     g: Math.round(clamp(bgRgb.g + (channel.g - bgRgb.g) * factor, 0, 255, bgRgb.g)),
@@ -44,18 +44,12 @@ export function mixChannel(bgRgb, channel, contrastPct = 100) {
   };
 }
 
-/**
- * Zwraca jasność celów Oka L dla poziomu 1..10 (twardy próg 80% dla Poz. 5–10).
- */
 export function getTargetContrastPct(level, scaleTargetContrast = true) {
   if (!scaleTargetContrast) return 100;
   const idx = Math.round(clamp(level, STORAGE_LIMITS.MIN_LEVEL, STORAGE_LIMITS.MAX_LEVEL, 1)) - 1;
   return LEVEL_TARGET_CONTRAST[idx];
 }
 
-/**
- * Zwraca spójny profil trudności dla wszystkich 24 gier (Poziomy 1–5 podstawowe, 6–10 mistrzowskie).
- */
 export function getLevelProfile(level) {
   const lvl = Math.round(clamp(level, STORAGE_LIMITS.MIN_LEVEL, STORAGE_LIMITS.MAX_LEVEL, 1));
   const idx = lvl - 1;
@@ -64,16 +58,11 @@ export function getLevelProfile(level) {
     tier: lvl <= 5 ? 'basic' : 'master',
     baseDiameter: LEVEL_BASE_DIAMETERS[idx],
     targetContrastPct: LEVEL_TARGET_CONTRAST[idx],
-    // Poz. 6–10 podnoszą wyzwanie mechanikami zamiast zmniejszać cele poniżej 36 px / 80%
     speedMult: Number((0.76 + idx * 0.10).toFixed(2)),
     densityMult: Number((0.72 + idx * 0.115).toFixed(2)),
     fusionChance: Number(clamp(0.10 + idx * 0.022, 0.10, 0.30, 0.15).toFixed(3))
   };
 }
-
-// ============================================================================
-// KALIBRACJA FIZYCZNA KARTY 8,5 CM I OCHRONA MAŁYCH EKRANÓW (sizeMult)
-// ============================================================================
 
 export function computePxPerMmFromCard(cardWidthCssPx) {
   const w = Number(cardWidthCssPx);
@@ -81,31 +70,17 @@ export function computePxPerMmFromCard(cardWidthCssPx) {
   return Number(clamp(w / CARD_WIDTH_MM, STORAGE_LIMITS.MIN_PX_PER_MM, STORAGE_LIMITS.MAX_PX_PER_MM, 3.78).toFixed(3));
 }
 
-/**
- * Wylicza mnożnik rozmiaru celów (`sizeMult`, twardy clamp 0.7..2.2),
- * gwarantując na telefonie/tablecie fizyczne minimum celów (~13 mm Poz.1, >=7 mm Poz.5-10).
- */
 export function computeSizeMult(pxPerMm, canvasDisplayWidthPx) {
   const ppm = clamp(pxPerMm, STORAGE_LIMITS.MIN_PX_PER_MM, STORAGE_LIMITS.MAX_PX_PER_MM, 3.78);
   const dispW = Number(canvasDisplayWidthPx);
   if (!Number.isFinite(dispW) || dispW <= 0) return 1;
-
-  const boardWidthMm = dispW / ppm;
-  const mmPerLogicPx = boardWidthMm / CW;
+  const mmPerLogicPx = (dispW / ppm) / CW;
   if (!Number.isFinite(mmPerLogicPx) || mmPerLogicPx <= 0) return 1;
 
-  // Cel 36 logic px (Poz.5-10) musi mieć minimum ~7.5 mm fizycznie
-  const minMasterMm = 7.5;
   const actualMasterMm = 36 * mmPerLogicPx;
-
   let mult = 1;
-  if (actualMasterMm < minMasterMm) {
-    mult = minMasterMm / actualMasterMm;
-  } else if (actualMasterMm > 14) {
-    // Delikatna korekta na bardzo dużych monitorach/TV, bez przesadnego zmniejszania
-    mult = Math.max(0.85, 14 / actualMasterMm);
-  }
-
+  if (actualMasterMm < 7.5) mult = 7.5 / actualMasterMm;
+  else if (actualMasterMm > 14) mult = Math.max(0.85, 14 / actualMasterMm);
   return Number(clamp(mult, STORAGE_LIMITS.MIN_SIZE_MULT, STORAGE_LIMITS.MAX_SIZE_MULT, 1).toFixed(3));
 }
 
@@ -123,14 +98,238 @@ export function getRecommendedDistanceCm(isTouchDevice = false) {
   return isTouchDevice ? '35–40 cm' : '~55 cm';
 }
 
+export function getEstimatedDistanceCm(isTouchDevice = false) {
+  return isTouchDevice ? 38 : 55;
+}
+
+/**
+ * Przelicza częstotliwość przestrzenną CPD (cycles per degree) na długość fali w pikselach ekranu,
+ * z twardym bezpiecznikiem Nyquista (>= 5 px na cykl — zero efektu moiré na smartfonie!).
+ */
+export function cpdToWavelengthPx(cpd, pxPerMm = 3.78, distCm = 55) {
+  const cleanCpd = clamp(cpd, 0.5, 12, 2.0);
+  const ppm = clamp(pxPerMm, STORAGE_LIMITS.MIN_PX_PER_MM, STORAGE_LIMITS.MAX_PX_PER_MM, 3.78);
+  const dCm = clamp(distCm, 25, 100, 55);
+  const mmPerDeg = 10 * dCm * Math.tan(Math.PI / 180);
+  const rawWavelengthPx = (mmPerDeg / cleanCpd) * ppm;
+  const minSafePx = 5.2;
+
+  if (rawWavelengthPx < minSafePx) {
+    return {
+      wavelengthPx: minSafePx,
+      effectiveCpd: Number(((mmPerDeg * ppm) / minSafePx).toFixed(2)),
+      clampedByNyquist: true
+    };
+  }
+  return {
+    wavelengthPx: Number(rawWavelengthPx.toFixed(2)),
+    effectiveCpd: Number(cleanCpd.toFixed(2)),
+    clampedByNyquist: false
+  };
+}
+
+/**
+ * Generuje czystą, skalibrowaną łatkę Gabora na pomocniczym canvasie:
+ * - prawdziwa oscylacja w przestrzeni luminancji liniowej (zero fałszywej jasnej plamki!)
+ * - odwrotna korekcja Gamma (domyślnie 2.2)
+ * - trójkątny dithering ±0.5 LSB (gładkie gradienty przy kontraście 8–15%!)
+ */
+export function createGaborCanvas({
+  sizePx = 180,
+  wavelengthPx = 28,
+  sigmaPx = null,
+  angleRad = 0,
+  contrastPct = 50,
+  bgLinearLum = 0.30,
+  gamma = 2.2,
+  phase = 0
+} = {}) {
+  const size = Math.round(clamp(sizePx, 48, 320, 180));
+  const wl = clamp(wavelengthPx, 5, 120, 28);
+  const sigma = sigmaPx !== null ? clamp(sigmaPx, 6, size * 0.45, wl) : wl * 0.92;
+  const c = clamp(contrastPct, 2, 100, 50) / 100;
+  const bgLin = clamp(bgLinearLum, 0.12, 0.55, 0.30);
+
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext('2d');
+  if (!octx) return off;
+
+  const img = octx.createImageData(size, size);
+  const data = img.data;
+  const half = size / 2;
+  const cosA = Math.cos(angleRad);
+  const sinA = Math.sin(angleRad);
+  const invTwoSigmaSq = 1 / (2 * sigma * sigma);
+  const twoPiOverWl = (Math.PI * 2) / wl;
+  const maxR = half - 1;
+
+  for (let y = 0; y < size; y += 1) {
+    const dy = y - half + 0.5;
+    for (let x = 0; x < size; x += 1) {
+      const dx = x - half + 0.5;
+      const distSq = dx * dx + dy * dy;
+      const idx = (y * size + x) * 4;
+
+      if (distSq > maxR * maxR) {
+        data[idx + 3] = 0;
+        continue;
+      }
+
+      const xr = dx * cosA + dy * sinA;
+      const env = Math.exp(-distSq * invTwoSigmaSq);
+      const wave = Math.cos(twoPiOverWl * xr + phase);
+      const lin = clamp(bgLin * (1 + c * env * wave), 0, 1, bgLin);
+      // Dithering trójkątny ±0.5 LSB eliminuje prążkowanie 8-bitowe!
+      const dither = (Math.random() - Math.random()) * 0.5;
+      const byte = linearToSrgbByte(lin, gamma, dither);
+
+      data[idx] = byte;
+      data[idx + 1] = byte;
+      data[idx + 2] = byte;
+      data[idx + 3] = 255;
+    }
+  }
+
+  octx.putImageData(img, 0, 0);
+  return off;
+}
+
+/**
+ * Memory-Seeded PEST / Levitt Staircase (domyślnie 2-down / 1-up -> zbieżność ~70.7%):
+ * `values` muszą być ułożone od NAJŁATWIEJSZEJ (0) do NAJTRUDNIEJSZEJ (length - 1).
+ */
+export function createPlStaircase({
+  values,
+  seedValue = null,
+  downCount = 2,
+  seedEaseMult = 1.55
+} = {}) {
+  const list = Array.isArray(values) && values.length >= 2 ? [...values] : [80, 60, 45, 34, 26, 20, 15, 11];
+
+  let idx = 0;
+  if (Number.isFinite(Number(seedValue)) && Number(seedValue) > 0) {
+    // Wybierz poziom nieco łatwiejszy niż poprzedni najlepszy próg (szybkie dojście do realnej granicy!)
+    const targetStart = Number(seedValue) * seedEaseMult;
+    let bestI = 0;
+    let bestDiff = Infinity;
+    for (let i = 0; i < list.length; i += 1) {
+      const diff = Math.abs(list[i] - targetStart);
+      if (diff < bestDiff) { bestDiff = diff; bestI = i; }
+    }
+    idx = bestI;
+  }
+
+  let correctStreak = 0;
+  let lastDir = 0; // +1 trudniej, -1 łatwiej
+  const reversals = [];
+
+  function step(isCorrect) {
+    const stepSize = reversals.length === 0 ? 2 : 1; // Szybki skok przed 1. nawrotem (PEST)
+    if (isCorrect) {
+      correctStreak += 1;
+      if (correctStreak >= downCount) {
+        correctStreak = 0;
+        if (lastDir === -1) reversals.push(list[idx]);
+        lastDir = 1;
+        idx = Math.min(list.length - 1, idx + stepSize);
+      }
+    } else {
+      correctStreak = 0;
+      if (lastDir === 1) reversals.push(list[idx]);
+      lastDir = -1;
+      idx = Math.max(0, idx - 1);
+    }
+    return list[idx];
+  }
+
+  function getThreshold() {
+    if (reversals.length >= 2) {
+      const slice = reversals.slice(-4);
+      const logSum = slice.reduce((acc, v) => acc + Math.log(Math.max(0.01, v)), 0);
+      return Number(Math.exp(logSum / slice.length).toFixed(2));
+    }
+    return Number(Number(list[idx]).toFixed(2));
+  }
+
+  return {
+    getCurrent: () => list[idx],
+    getIndex: () => idx,
+    getReversalsCount: () => reversals.length,
+    getThreshold,
+    step
+  };
+}
+
 // ============================================================================
-// PALETA DICHOPTYCZNA I 4 TRYBY PODGLĄDU DIAGNOSTYCZNEGO
+// PALETA: DICHOPTYCZNA (R/G) ORAZ „MATOWA TAŚMA” (WYSOKI KONTRAST BEZ R/G!)
 // ============================================================================
 
 export function computePalette(profile, options = {}) {
+  const therapyMode = (options.therapyMode === 'patch' || options.previewMode === 'patch')
+    ? 'patch'
+    : 'dichoptic';
+
+  if (therapyMode === 'patch') {
+    const gamma = clamp(options.gamma, STORAGE_LIMITS.MIN_GAMMA, STORAGE_LIMITS.MAX_GAMMA, 2.2);
+    const patchBg = options.patchBg || 'dark';
+
+    if (patchBg === 'gray') {
+      const gByte = getLinearGrayByte(0.30, gamma);
+      const bgRgb = { r: gByte, g: gByte, b: gByte };
+      return {
+        therapyMode: 'patch',
+        bg: rgbToCss(bgRgb), bgRgb, bgMode: 'gray',
+        left: '#f5d26b', leftRgb: { r: 245, g: 210, b: 107 },
+        right: '#1e2433', rightRgb: { r: 30, g: 36, b: 51 },
+        target: '#f5d26b', targetRgb: { r: 245, g: 210, b: 107 },
+        targetSoft: '#d1c290',
+        obstacle: '#232938', obstacleRgb: { r: 35, g: 41, b: 56 },
+        obstacleSoft: '#49505e',
+        anchor: '#4d525c', anchorSoft: '#6d727c', anchorStrong: '#2c313b',
+        targetContrastPct: 100, rightEyeContrastPct: 100,
+        rolesSwapped: false, previewMode: 'patch', gamma
+      };
+    }
+
+    if (patchBg === 'paper') {
+      const bgRgb = { r: 207, g: 207, b: 200 };
+      return {
+        therapyMode: 'patch',
+        bg: rgbToCss(bgRgb), bgRgb, bgMode: 'paper',
+        left: '#181b24', leftRgb: { r: 24, g: 27, b: 36 },
+        right: '#4c5261', rightRgb: { r: 76, g: 82, b: 97 },
+        target: '#181b24', targetRgb: { r: 24, g: 27, b: 36 },
+        targetSoft: '#4a505e',
+        obstacle: '#4c5261', obstacleRgb: { r: 76, g: 82, b: 97 },
+        obstacleSoft: '#8a8e94',
+        anchor: '#6e7278', anchorSoft: '#a7a9a3', anchorStrong: '#343842',
+        targetContrastPct: 100, rightEyeContrastPct: 100,
+        rolesSwapped: false, previewMode: 'patch', gamma
+      };
+    }
+
+    // Domyślna paleta gier akcji bez okularów R/G (granat + złoto + koral!)
+    const bgRgb = { r: 20, g: 28, b: 46 };
+    return {
+      therapyMode: 'patch',
+      bg: rgbToCss(bgRgb), bgRgb, bgMode: 'dark',
+      left: '#f6cf65', leftRgb: { r: 246, g: 207, b: 101 },
+      right: '#ef7a5c', rightRgb: { r: 239, g: 122, b: 92 },
+      target: '#f6cf65', targetRgb: { r: 246, g: 207, b: 101 },
+      targetSoft: '#b39954',
+      obstacle: '#ef7a5c', obstacleRgb: { r: 239, g: 122, b: 92 },
+      obstacleSoft: '#a65e4c',
+      anchor: '#9fb1cf', anchorSoft: '#4a5975', anchorStrong: '#cbd7ee',
+      targetContrastPct: 100, rightEyeContrastPct: 100,
+      rolesSwapped: false, previewMode: 'patch', gamma
+    };
+  }
+
+  // --- Klasyczna paleta dichoptyczna (Oko L = Zielony, Oko P = Czerwony) ---
   const bgMode = profile?.bgMode === 'light' ? 'light' : 'dark';
   const lift = Math.round(clamp(profile?.bgAntiCrosstalk, 0, 40, 6));
-
   const bgRgb = bgMode === 'dark'
     ? { r: lift, g: lift, b: lift }
     : (() => {
@@ -139,26 +338,15 @@ export function computePalette(profile, options = {}) {
       })();
 
   const level = Math.round(clamp(options.level, STORAGE_LIMITS.MIN_LEVEL, STORAGE_LIMITS.MAX_LEVEL, 1));
-  const scaleTargetContrast = options.scaleTargetContrast !== false;
-  const targetContrastPct = getTargetContrastPct(level, scaleTargetContrast);
-  const rightEyeContrastPct = Math.round(clamp(
-    options.rightEyeContrast,
-    STORAGE_LIMITS.MIN_CONTRAST,
-    STORAGE_LIMITS.MAX_CONTRAST,
-    60
-  ));
-
-  // Rotacja ról L/P domyślnie ZABLOKOWANA
-  const allowRoleRotation = Boolean(options.allowRoleRotation);
-  const rolesSwapped = allowRoleRotation && Boolean(options.rolesSwapped);
+  const targetContrastPct = getTargetContrastPct(level, options.scaleTargetContrast !== false);
+  const rightEyeContrastPct = Math.round(clamp(options.rightEyeContrast, STORAGE_LIMITS.MIN_CONTRAST, STORAGE_LIMITS.MAX_CONTRAST, 60));
+  const rolesSwapped = Boolean(options.allowRoleRotation) && Boolean(options.rolesSwapped);
 
   const leftCh = profile?.leftGreen || { r: 0, g: 28, b: 10, luminance: 100 };
   const rightCh = profile?.rightRed || { r: 89, g: 0, b: 0, luminance: 95 };
 
   let leftRgb = mixChannel(bgRgb, leftCh, targetContrastPct);
   let rightRgb = mixChannel(bgRgb, rightCh, rightEyeContrastPct);
-
-  // Neutralne kotwice fuzji widoczne dla OBU oczu (bez białych błysków!)
   let anchorRgb = bgMode === 'dark' ? { r: 146, g: 146, b: 146 } : { r: 96, g: 96, b: 96 };
   let anchorSoftRgb = bgMode === 'dark' ? { r: 84, g: 84, b: 84 } : { r: 158, g: 158, b: 158 };
   let anchorStrongRgb = bgMode === 'dark' ? { r: 186, g: 186, b: 186 } : { r: 54, g: 54, b: 54 };
@@ -168,22 +356,14 @@ export function computePalette(profile, options = {}) {
     : 'anaglyph';
 
   let outBgRgb = bgRgb;
-
   if (previewMode === 'sim-left') {
-    // Symulacja filtra Oka Lewego (Zielonego): kanał L wyraźny, kanał P niemal zlany z tłem
     rightRgb = mixChannel(bgRgb, rightCh, 10);
   } else if (previewMode === 'sim-right') {
-    // Symulacja filtra Oka Prawego (Czerwonego): kanał P wyraźny, kanał L niemal zlany z tłem
     leftRgb = mixChannel(bgRgb, leftCh, 10);
   } else if (previewMode === 'contrast-mask') {
-    // Diagnostyczna maska kontrastu luminancji dla Rodzica
     outBgRgb = bgMode === 'dark' ? { r: 22, g: 22, b: 22 } : { r: 235, g: 235, b: 235 };
-    const lvL = bgMode === 'dark'
-      ? Math.round(45 + targetContrastPct * 1.85)
-      : Math.round(215 - targetContrastPct * 1.75);
-    const lvR = bgMode === 'dark'
-      ? Math.round(45 + rightEyeContrastPct * 1.85)
-      : Math.round(215 - rightEyeContrastPct * 1.75);
+    const lvL = bgMode === 'dark' ? Math.round(45 + targetContrastPct * 1.85) : Math.round(215 - targetContrastPct * 1.75);
+    const lvR = bgMode === 'dark' ? Math.round(45 + rightEyeContrastPct * 1.85) : Math.round(215 - rightEyeContrastPct * 1.75);
     leftRgb = { r: lvL, g: lvL, b: lvL };
     rightRgb = { r: lvR, g: lvR, b: lvR };
     anchorRgb = { r: 128, g: 128, b: 128 };
@@ -194,31 +374,17 @@ export function computePalette(profile, options = {}) {
   const targetRgb = rolesSwapped ? rightRgb : leftRgb;
   const obstacleRgb = rolesSwapped ? leftRgb : rightRgb;
 
-  // Monochromatyczne półtony tego samego kanału (czyste RGB interpolowane ku tłu)
-  const targetSoftRgb = mixChannel(outBgRgb, { ...targetRgb, luminance: 100 }, 55);
-  const obstacleSoftRgb = mixChannel(outBgRgb, { ...obstacleRgb, luminance: 100 }, 55);
-
   return {
-    bg: rgbToCss(outBgRgb),
-    bgRgb: outBgRgb,
-    bgMode,
-    left: rgbToCss(leftRgb),
-    leftRgb,
-    right: rgbToCss(rightRgb),
-    rightRgb,
-    target: rgbToCss(targetRgb),
-    targetRgb,
-    targetSoft: rgbToCss(targetSoftRgb),
-    obstacle: rgbToCss(obstacleRgb),
-    obstacleRgb,
-    obstacleSoft: rgbToCss(obstacleSoftRgb),
-    anchor: rgbToCss(anchorRgb),
-    anchorSoft: rgbToCss(anchorSoftRgb),
-    anchorStrong: rgbToCss(anchorStrongRgb),
-    targetContrastPct,
-    rightEyeContrastPct,
-    rolesSwapped,
-    previewMode
+    therapyMode: 'dichoptic',
+    bg: rgbToCss(outBgRgb), bgRgb: outBgRgb, bgMode,
+    left: rgbToCss(leftRgb), leftRgb,
+    right: rgbToCss(rightRgb), rightRgb,
+    target: rgbToCss(targetRgb), targetRgb,
+    targetSoft: rgbToCss(mixChannel(outBgRgb, { ...targetRgb, luminance: 100 }, 55)),
+    obstacle: rgbToCss(obstacleRgb), obstacleRgb,
+    obstacleSoft: rgbToCss(mixChannel(outBgRgb, { ...obstacleRgb, luminance: 100 }, 55)),
+    anchor: rgbToCss(anchorRgb), anchorSoft: rgbToCss(anchorSoftRgb), anchorStrong: rgbToCss(anchorStrongRgb),
+    targetContrastPct, rightEyeContrastPct, rolesSwapped, previewMode
   };
 }
 
@@ -231,145 +397,77 @@ export function clearBoard(ctx, col, w = CW, h = CH) {
   ctx.fillRect(0, 0, w, h);
 }
 
-/**
- * Stałe Kotwice Fuzji (Binocular Fusion Locks) widoczne dla obu oczu.
- */
 export function drawFusionAnchors(ctx, col, opts = {}) {
   const w = opts.w || CW;
   const h = opts.h || CH;
   const pad = 10;
   const corner = 26;
-
   ctx.save();
   try {
-    // Czysta ramka zewnętrzna
     ctx.strokeStyle = col.anchorSoft;
     ctx.lineWidth = 2;
     ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
-
-    // 4 mocniejsze narożniki celownicze (kluczowa kotwica fuzji!)
     ctx.strokeStyle = col.anchorStrong;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    // Lewy górny
-    ctx.moveTo(pad, pad + corner);
-    ctx.lineTo(pad, pad);
-    ctx.lineTo(pad + corner, pad);
-    // Prawy górny
-    ctx.moveTo(w - pad - corner, pad);
-    ctx.lineTo(w - pad, pad);
-    ctx.lineTo(w - pad, pad + corner);
-    // Lewy dolny
-    ctx.moveTo(pad, h - pad - corner);
-    ctx.lineTo(pad, h - pad);
-    ctx.lineTo(pad + corner, h - pad);
-    // Prawy dolny
-    ctx.moveTo(w - pad - corner, h - pad);
-    ctx.lineTo(w - pad, h - pad);
-    ctx.lineTo(w - pad, h - pad - corner);
+    ctx.moveTo(pad, pad + corner); ctx.lineTo(pad, pad); ctx.lineTo(pad + corner, pad);
+    ctx.moveTo(w - pad - corner, pad); ctx.lineTo(w - pad, pad); ctx.lineTo(w - pad, pad + corner);
+    ctx.moveTo(pad, h - pad - corner); ctx.lineTo(pad, h - pad); ctx.lineTo(pad + corner, h - pad);
+    ctx.moveTo(w - pad - corner, h - pad); ctx.lineTo(w - pad, h - pad); ctx.lineTo(w - pad, h - pad - corner);
     ctx.stroke();
 
-    // Opcjonalna linia podłogi / horyzontu
     if (opts.showFloorLine) {
       const fy = Number.isFinite(opts.floorY) ? opts.floorY : h - 42;
-      ctx.strokeStyle = col.anchorSoft;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(pad + 6, fy);
-      ctx.lineTo(w - pad - 6, fy);
-      ctx.stroke();
+      ctx.strokeStyle = col.anchorSoft; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(pad + 6, fy); ctx.lineTo(w - pad - 6, fy); ctx.stroke();
     }
-
-    // Opcjonalny neutralny punkcik fuzji w centrum
     if (opts.showCenterCross) {
-      const cx = w / 2;
-      const cy = h / 2;
-      ctx.strokeStyle = col.anchorSoft;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(cx - 8, cy);
-      ctx.lineTo(cx + 8, cy);
-      ctx.moveTo(cx, cy - 8);
-      ctx.lineTo(cx, cy + 8);
-      ctx.stroke();
+      const cx = w / 2; const cy = h / 2;
+      ctx.strokeStyle = col.anchorSoft; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx - 8, cy); ctx.lineTo(cx + 8, cy); ctx.moveTo(cx, cy - 8); ctx.lineTo(cx, cy + 8); ctx.stroke();
     }
-  } finally {
-    ctx.restore();
-  }
+  } finally { ctx.restore(); }
 }
 
-/**
- * Neutralny, obuoczny pasek pozostałego czasu u góry planszy.
- */
 export function drawTimeBar(ctx, col, fraction, w = CW) {
   const f = clamp(fraction, 0, 1, 0);
   const pad = 18;
   const barW = w - pad * 2;
-  const barH = 5;
-  const y = 16;
-
   ctx.save();
   try {
     ctx.fillStyle = col.anchorSoft;
-    ctx.fillRect(pad, y, barW, barH);
+    ctx.fillRect(pad, 16, barW, 5);
     ctx.fillStyle = col.anchorStrong;
-    ctx.fillRect(pad, y, Math.round(barW * f), barH);
-  } finally {
-    ctx.restore();
-  }
+    ctx.fillRect(pad, 16, Math.round(barW * f), 5);
+  } finally { ctx.restore(); }
 }
 
 export function drawCircle(ctx, x, y, r, fillColor, strokeColor = null, lineWidth = 2) {
   const rad = Math.max(1, Number(r) || 1);
   ctx.save();
   try {
-    ctx.beginPath();
-    ctx.arc(x, y, rad, 0, Math.PI * 2);
-    if (fillColor) {
-      ctx.fillStyle = fillColor;
-      ctx.fill();
-    }
-    if (strokeColor) {
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = lineWidth;
-      ctx.stroke();
-    }
-  } finally {
-    ctx.restore();
-  }
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2);
+    if (fillColor) { ctx.fillStyle = fillColor; ctx.fill(); }
+    if (strokeColor) { ctx.strokeStyle = strokeColor; ctx.lineWidth = lineWidth; ctx.stroke(); }
+  } finally { ctx.restore(); }
 }
 
 export function drawRoundedRect(ctx, x, y, w, h, radius, fillColor, strokeColor = null, lineWidth = 2) {
   const rw = Math.max(1, Number(w) || 1);
   const rh = Math.max(1, Number(h) || 1);
   const rad = clamp(radius, 0, Math.min(rw, rh) / 2, 0);
-
   ctx.save();
   try {
     ctx.beginPath();
     ctx.moveTo(x + rad, y);
-    ctx.lineTo(x + rw - rad, y);
-    ctx.quadraticCurveTo(x + rw, y, x + rw, y + rad);
-    ctx.lineTo(x + rw, y + rh - rad);
-    ctx.quadraticCurveTo(x + rw, y + rh, x + rw - rad, y + rh);
-    ctx.lineTo(x + rad, y + rh);
-    ctx.quadraticCurveTo(x, y + rh, x, y + rh - rad);
-    ctx.lineTo(x, y + rad);
-    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.lineTo(x + rw - rad, y); ctx.quadraticCurveTo(x + rw, y, x + rw, y + rad);
+    ctx.lineTo(x + rw, y + rh - rad); ctx.quadraticCurveTo(x + rw, y + rh, x + rw - rad, y + rh);
+    ctx.lineTo(x + rad, y + rh); ctx.quadraticCurveTo(x, y + rh, x, y + rh - rad);
+    ctx.lineTo(x, y + rad); ctx.quadraticCurveTo(x, y, x + rad, y);
     ctx.closePath();
-
-    if (fillColor) {
-      ctx.fillStyle = fillColor;
-      ctx.fill();
-    }
-    if (strokeColor) {
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = lineWidth;
-      ctx.stroke();
-    }
-  } finally {
-    ctx.restore();
-  }
+    if (fillColor) { ctx.fillStyle = fillColor; ctx.fill(); }
+    if (strokeColor) { ctx.strokeStyle = strokeColor; ctx.lineWidth = lineWidth; ctx.stroke(); }
+  } finally { ctx.restore(); }
 }
 
 export function drawSquare(ctx, x, y, r, fillColor, strokeColor = null, lineWidth = 2) {
@@ -382,29 +480,17 @@ export function drawTriangle(ctx, x, y, r, fillColor, strokeColor = null, lineWi
   ctx.save();
   try {
     ctx.beginPath();
-    ctx.moveTo(x, y - rad);
-    ctx.lineTo(x + rad * 0.94, y + rad * 0.78);
-    ctx.lineTo(x - rad * 0.94, y + rad * 0.78);
+    ctx.moveTo(x, y - rad); ctx.lineTo(x + rad * 0.94, y + rad * 0.78); ctx.lineTo(x - rad * 0.94, y + rad * 0.78);
     ctx.closePath();
-    if (fillColor) {
-      ctx.fillStyle = fillColor;
-      ctx.fill();
-    }
-    if (strokeColor) {
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = lineWidth;
-      ctx.stroke();
-    }
-  } finally {
-    ctx.restore();
-  }
+    if (fillColor) { ctx.fillStyle = fillColor; ctx.fill(); }
+    if (strokeColor) { ctx.strokeStyle = strokeColor; ctx.lineWidth = lineWidth; ctx.stroke(); }
+  } finally { ctx.restore(); }
 }
 
 export function drawStar(ctx, x, y, r, fillColor, strokeColor = null, points = 5, lineWidth = 2) {
   const outerR = Math.max(2, Number(r) || 10);
-  const innerR = outerR * 0.48; // Wyraźna, pełna sylwetka dla oka V=0,4
+  const innerR = outerR * 0.48;
   const step = Math.PI / points;
-
   ctx.save();
   try {
     ctx.beginPath();
@@ -413,23 +499,12 @@ export function drawStar(ctx, x, y, r, fillColor, strokeColor = null, points = 5
       const angle = -Math.PI / 2 + i * step;
       const px = x + Math.cos(angle) * currR;
       const py = y + Math.sin(angle) * currR;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     }
     ctx.closePath();
-
-    if (fillColor) {
-      ctx.fillStyle = fillColor;
-      ctx.fill();
-    }
-    if (strokeColor) {
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = lineWidth;
-      ctx.stroke();
-    }
-  } finally {
-    ctx.restore();
-  }
+    if (fillColor) { ctx.fillStyle = fillColor; ctx.fill(); }
+    if (strokeColor) { ctx.strokeStyle = strokeColor; ctx.lineWidth = lineWidth; ctx.stroke(); }
+  } finally { ctx.restore(); }
 }
 
 export function drawDiamond(ctx, x, y, r, fillColor, strokeColor = null, lineWidth = 2) {
@@ -437,24 +512,11 @@ export function drawDiamond(ctx, x, y, r, fillColor, strokeColor = null, lineWid
   ctx.save();
   try {
     ctx.beginPath();
-    ctx.moveTo(x, y - rad);
-    ctx.lineTo(x + rad * 0.78, y);
-    ctx.lineTo(x, y + rad);
-    ctx.lineTo(x - rad * 0.78, y);
+    ctx.moveTo(x, y - rad); ctx.lineTo(x + rad * 0.78, y); ctx.lineTo(x, y + rad); ctx.lineTo(x - rad * 0.78, y);
     ctx.closePath();
-
-    if (fillColor) {
-      ctx.fillStyle = fillColor;
-      ctx.fill();
-    }
-    if (strokeColor) {
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = lineWidth;
-      ctx.stroke();
-    }
-  } finally {
-    ctx.restore();
-  }
+    if (fillColor) { ctx.fillStyle = fillColor; ctx.fill(); }
+    if (strokeColor) { ctx.strokeStyle = strokeColor; ctx.lineWidth = lineWidth; ctx.stroke(); }
+  } finally { ctx.restore(); }
 }
 
 export function drawHeart(ctx, x, y, r, fillColor, strokeColor = null, lineWidth = 2) {
@@ -466,48 +528,44 @@ export function drawHeart(ctx, x, y, r, fillColor, strokeColor = null, lineWidth
     ctx.bezierCurveTo(x - rad * 1.25, y + rad * 0.10, x - rad * 0.95, y - rad * 0.98, x, y - rad * 0.30);
     ctx.bezierCurveTo(x + rad * 0.95, y - rad * 0.98, x + rad * 1.25, y + rad * 0.10, x, y + rad * 0.92);
     ctx.closePath();
+    if (fillColor) { ctx.fillStyle = fillColor; ctx.fill(); }
+    if (strokeColor) { ctx.strokeStyle = strokeColor; ctx.lineWidth = lineWidth; ctx.stroke(); }
+  } finally { ctx.restore(); }
+}
 
-    if (fillColor) {
-      ctx.fillStyle = fillColor;
-      ctx.fill();
-    }
-    if (strokeColor) {
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = lineWidth;
-      ctx.stroke();
-    }
+export function drawShapeByName(ctx, name, x, y, r, fillColor, strokeColor = null, lineWidth = 2) {
+  switch (name) {
+    case 'star':     drawStar(ctx, x, y, r, fillColor, strokeColor, 5, lineWidth); break;
+    case 'square':   drawSquare(ctx, x, y, r, fillColor, strokeColor, lineWidth); break;
+    case 'triangle': drawTriangle(ctx, x, y, r, fillColor, strokeColor, lineWidth); break;
+    case 'heart':    drawHeart(ctx, x, y, r, fillColor, strokeColor, lineWidth); break;
+    case 'diamond':  drawDiamond(ctx, x, y, r, fillColor, strokeColor, lineWidth); break;
+    default:         drawCircle(ctx, x, y, r, fillColor, strokeColor, lineWidth); break;
+  }
+}
+
+/**
+ * Standardowy optotyp Landolt C (siatka 5×5 — szerokość przerwy = 1/5 średnicy!).
+ */
+export function drawLandoltC(ctx, x, y, outerR, gapAngleRad, color, bgColor) {
+  const rad = Math.max(8, Number(outerR) || 20);
+  const strokeW = rad * 0.4; // grubość pierścienia = 1/5 średnicy (ISO)
+  const midR = rad - strokeW / 2;
+  const gapHalfAngle = Math.asin(clamp(0.2, 0.05, 0.45, 0.2));
+
+  ctx.save();
+  try {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = strokeW;
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.arc(x, y, midR, gapAngleRad + gapHalfAngle, gapAngleRad + Math.PI * 2 - gapHalfAngle);
+    ctx.stroke();
   } finally {
     ctx.restore();
   }
 }
 
-export function drawShapeByName(ctx, name, x, y, r, fillColor, strokeColor = null, lineWidth = 2) {
-  switch (name) {
-    case 'star':
-      drawStar(ctx, x, y, r, fillColor, strokeColor, 5, lineWidth);
-      break;
-    case 'square':
-      drawSquare(ctx, x, y, r, fillColor, strokeColor, lineWidth);
-      break;
-    case 'triangle':
-      drawTriangle(ctx, x, y, r, fillColor, strokeColor, lineWidth);
-      break;
-    case 'heart':
-      drawHeart(ctx, x, y, r, fillColor, strokeColor, lineWidth);
-      break;
-    case 'diamond':
-      drawDiamond(ctx, x, y, r, fillColor, strokeColor, lineWidth);
-      break;
-    default:
-      drawCircle(ctx, x, y, r, fillColor, strokeColor, lineWidth);
-      break;
-  }
-}
-
-/**
- * Dwukolorowy Obiekt Fuzji (+3 pkt / Power-up):
- * zewnętrzny pierścień w kanale Oka P + wyraźny rdzeń w kanale Oka L.
- */
 export function drawFusionTarget(ctx, x, y, r, col, shape = 'star') {
   const rad = Math.max(10, Number(r) || 20);
   const ringWidth = Math.max(4, Math.round(rad * 0.22));
@@ -515,74 +573,43 @@ export function drawFusionTarget(ctx, x, y, r, col, shape = 'star') {
   drawShapeByName(ctx, shape, x, y, rad * 0.62, col.target, null);
 }
 
-/**
- * Monochromatyczny pierścień odliczania czasu (dokładnie w kolorze kanału tego samego oka!).
- */
 export function drawMonoTimerRing(ctx, x, y, r, fraction, color, lineWidth = 4) {
   const f = clamp(fraction, 0, 1, 0);
   if (f <= 0) return;
   const rad = Math.max(4, Number(r) || 12);
-
   ctx.save();
   try {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = lineWidth;
-    ctx.lineCap = 'butt';
-    ctx.beginPath();
-    ctx.arc(x, y, rad, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f);
-    ctx.stroke();
-  } finally {
-    ctx.restore();
-  }
+    ctx.strokeStyle = color; ctx.lineWidth = lineWidth; ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.arc(x, y, rad, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); ctx.stroke();
+  } finally { ctx.restore(); }
 }
 
-/**
- * Paletka gracza: neutralna ramka (kotwica fuzji) + górny obrys łapania w kanale Oka L.
- */
 export function drawPaddle(ctx, x, y, w, h, col) {
   const rw = Math.max(20, Number(w) || 96);
   const rh = Math.max(10, Number(h) || 16);
   const left = x - rw / 2;
   const top = y - rh / 2;
-
   drawRoundedRect(ctx, left, top, rw, rh, 6, col.bg, col.anchorStrong, 2.5);
-  // Wyraźna strefa łapania na górze w kolorze Oka Lewego
   drawRoundedRect(ctx, left + 3, top + 2, rw - 6, Math.max(5, Math.round(rh * 0.45)), 3, col.target, null);
 }
 
-/**
- * Prosty celownik (kotwica fuzji obuoczna + punkcik środka w kanale Oka L).
- */
 export function drawCrosshair(ctx, x, y, r, col) {
   const rad = Math.max(8, Number(r) || 16);
   ctx.save();
   try {
-    ctx.strokeStyle = col.anchorStrong;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = col.anchorStrong; ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(x, y, rad, 0, Math.PI * 2);
-    ctx.moveTo(x - rad - 5, y);
-    ctx.lineTo(x - rad * 0.45, y);
-    ctx.moveTo(x + rad * 0.45, y);
-    ctx.lineTo(x + rad + 5, y);
-    ctx.moveTo(x, y - rad - 5);
-    ctx.lineTo(x, y - rad * 0.45);
-    ctx.moveTo(x, y + rad * 0.45);
-    ctx.lineTo(x, y + rad + 5);
+    ctx.moveTo(x - rad - 5, y); ctx.lineTo(x - rad * 0.45, y);
+    ctx.moveTo(x + rad * 0.45, y); ctx.lineTo(x + rad + 5, y);
+    ctx.moveTo(x, y - rad - 5); ctx.lineTo(x, y - rad * 0.45);
+    ctx.moveTo(x, y + rad * 0.45); ctx.lineTo(x, y + rad + 5);
     ctx.stroke();
-
     ctx.fillStyle = col.target;
-    ctx.beginPath();
-    ctx.arc(x, y, 3, 0, Math.PI * 2);
-    ctx.fill();
-  } finally {
-    ctx.restore();
-  }
+    ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+  } finally { ctx.restore(); }
 }
 
-/**
- * Czysta przeszkoda / blok w kanale Oka Prawego (dominującego).
- */
 export function drawObstacleBlock(ctx, x, y, w, h, col, radius = 6) {
   drawRoundedRect(ctx, x, y, w, h, radius, col.obstacle, null);
 }
