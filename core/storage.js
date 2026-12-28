@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Pamięć lokalna, konfiguracja i stan świata (v7.0: Haptyka + Kalendarz + Paliwo dla Pou)
- * Krok 11.1 | Zero zmian SQL w Supabase (100% wsteczna kompatybilność)
+ * Królestwo Leny — Pamięć lokalna, konfiguracja i stan świata (v7.0: Klaser Naklejek + Gra Niespodzianka + Haptyka)
+ * Krok 11.5 | Zero zmian SQL w Supabase (100% wsteczna kompatybilność)
  */
 
 export const STORAGE_LIMITS = Object.freeze({
@@ -29,6 +29,8 @@ export const PL_KEYS = Object.freeze([
   'mot', 'contour', 'motion', 'reading'
 ]);
 
+export const WEEK_STICKERS = Object.freeze(['⭐', '💎', '🦋', '🌈', '🌸', '🦄', '👑']);
+
 const MAGIC_TREAT_IDS = Object.freeze(['rainbow_cupcake', 'star_cocktail', 'golden_berry']);
 const ROOM_THEMES = Object.freeze(['lavender', 'sakura', 'sky', 'mint', 'royal']);
 const EVENT_KINDS = Object.freeze(['glasses', 'tape', 'visit', 'other']);
@@ -46,6 +48,13 @@ export function getTodayKey(dateObj = new Date()) {
 
 function getYesterdayKey(dateObj = new Date()) {
   return getTodayKey(new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate() - 1, 12, 0, 0));
+}
+
+function shiftDateKey(baseDateKey, addDays) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(baseDateKey || ''));
+  if (!m) return '';
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + Number(addDays || 0), 12, 0, 0);
+  return getTodayKey(dt);
 }
 
 export function getMondayWeekKey(dateObj = new Date()) {
@@ -121,6 +130,33 @@ function sanitizeWeeklyCalendar(raw) {
     ? [...new Set(raw.days.map((n) => Math.round(Number(n))).filter((n) => n >= 0 && n <= 6))].sort((a, b) => a - b)
     : [];
   return { weekKey: curWeek, days, chestClaimed: Boolean(raw.chestClaimed) };
+}
+
+function sanitizeStickerAlbum(raw, weeklyCalendar = null) {
+  const byDate = new Map();
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const date = String(item.date || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      byDate.set(date, {
+        date,
+        ico: String(item.ico || '⭐').slice(0, 6),
+        mode: item.mode === 'patch' ? 'patch' : 'dichoptic'
+      });
+    }
+  }
+  // Uzupełnij naklejki z bieżącego tygodnia (wsteczna kompatybilność z v6.10)
+  if (weeklyCalendar?.weekKey && Array.isArray(weeklyCalendar.days)) {
+    const today = getTodayKey();
+    for (const dIdx of weeklyCalendar.days) {
+      const date = shiftDateKey(weeklyCalendar.weekKey, dIdx);
+      if (date && date <= today && !byDate.has(date)) {
+        byDate.set(date, { date, ico: WEEK_STICKERS[dIdx] || '⭐', mode: 'dichoptic' });
+      }
+    }
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-120);
 }
 
 function sanitizeClinicalEvents(raw) {
@@ -320,7 +356,7 @@ export function markSessionsSynced(ids) {
 }
 
 // ============================================================================
-// 4. STAN ŚWIATA + KALENDARZ TYGODNIA + PALIWO DLA POU (MYSTERY BOX!)
+// 4. STAN ŚWIATA + KLASER NAKLEJEK + PALIWO DLA POU
 // ============================================================================
 
 export function xpNeededForLevel(lvl) { return 75 + (Math.round(clamp(lvl, 1, STORAGE_LIMITS.MAX_PET_LEVEL, 1)) - 1) * 25; }
@@ -348,7 +384,7 @@ function createEmptyDaily(dateKey = getTodayKey()) {
     plRoundsToday: 0, patchActionRoundsToday: 0, gamesPlayedToday: [], fusionCaughtToday: 0,
     highAccRoundsToday: 0, starsEarnedToday: 0, petInteractionsToday: 0, fedToday: 0, washedToday: 0,
     sleptToday: 0, ballBouncesToday: 0, lowAttentionCountToday: 0, patchCheckPassedAt: 0,
-    mysteryBoxReady: false, mysteryBoxOpened: false,
+    surpriseDoneToday: 0, mysteryBoxReady: false, mysteryBoxOpened: false,
     adventures: createEmptyAdventures(), missionsClaimed: [], chestsClaimed: []
   };
 }
@@ -362,6 +398,7 @@ export function createDefaultPetState() {
     isSleeping: false, lastNeedsTickAt: Date.now(), freeAppleDate: null,
     magicTreats: { rainbow_cupcake: 0, star_cocktail: 0, golden_berry: 0 },
     weeklyCalendar: sanitizeWeeklyCalendar(null),
+    stickerAlbum: [],
     streakDays: 0, lastPlayedDate: null, totalPlaySec: 0, totalRounds: 0,
     daily: createEmptyDaily(), stars: {}, bestScores: {},
     plBestThresholds: createEmptyPlThresholds(),
@@ -419,6 +456,7 @@ function sanitizePetState(raw) {
         ballBouncesToday: Math.max(0, Math.floor(Number(rawDaily.ballBouncesToday) || 0)),
         lowAttentionCountToday: Math.max(0, Math.floor(Number(rawDaily.lowAttentionCountToday) || 0)),
         patchCheckPassedAt: Math.max(0, Number(rawDaily.patchCheckPassedAt) || 0),
+        surpriseDoneToday: Math.max(0, Math.floor(Number(rawDaily.surpriseDoneToday) || 0)),
         mysteryBoxReady: Boolean(rawDaily.mysteryBoxReady),
         mysteryBoxOpened: Boolean(rawDaily.mysteryBoxOpened),
         adventures: sanitizeAdventures(rawDaily.adventures),
@@ -431,6 +469,9 @@ function sanitizePetState(raw) {
   const rawPlDev = src.plBestByDevice && typeof src.plBestByDevice === 'object' ? src.plBestByDevice : {};
   const owned = Array.isArray(src.ownedItems) && src.ownedItems.length > 0 ? [...new Set(src.ownedItems)] : [...def.ownedItems];
   if (!owned.includes('room_lavender')) owned.push('room_lavender');
+
+  const weeklyCalendar = sanitizeWeeklyCalendar(src.weeklyCalendar);
+  const stickerAlbum = sanitizeStickerAlbum(src.stickerAlbum, weeklyCalendar);
 
   return {
     ...def, id: 'corka_8',
@@ -454,7 +495,8 @@ function sanitizePetState(raw) {
     lastNeedsTickAt: Number.isFinite(Number(src.lastNeedsTickAt)) && Number(src.lastNeedsTickAt) > 0 ? Number(src.lastNeedsTickAt) : Date.now(),
     freeAppleDate: typeof src.freeAppleDate === 'string' ? src.freeAppleDate : null,
     magicTreats: sanitizeMagicTreats(src.magicTreats),
-    weeklyCalendar: sanitizeWeeklyCalendar(src.weeklyCalendar),
+    weeklyCalendar,
+    stickerAlbum,
     streakDays: Math.max(0, Math.floor(Number(src.streakDays) || 0)),
     lastPlayedDate: typeof src.lastPlayedDate === 'string' ? src.lastPlayedDate : null,
     totalPlaySec: Math.max(0, Math.floor(Number(src.totalPlaySec) || 0)),
@@ -513,6 +555,8 @@ export function mergePetStates(localRaw, remoteRaw) {
     ? { weekKey: curWeek, days: [...new Set([...local.weeklyCalendar.days, ...remote.weeklyCalendar.days])].sort((a, b) => a - b), chestClaimed: Boolean(local.weeklyCalendar.chestClaimed || remote.weeklyCalendar.chestClaimed) }
     : newer.weeklyCalendar;
 
+  const stickerAlbum = sanitizeStickerAlbum([...local.stickerAlbum, ...remote.stickerAlbum], weeklyCalendar);
+
   const maxXp = Math.max(local.xp, remote.xp);
   const today = getTodayKey();
   const daily = (local.daily.date === today && remote.daily.date === today)
@@ -540,6 +584,7 @@ export function mergePetStates(localRaw, remoteRaw) {
         ballBouncesToday: Math.max(local.daily.ballBouncesToday, remote.daily.ballBouncesToday),
         lowAttentionCountToday: Math.max(local.daily.lowAttentionCountToday, remote.daily.lowAttentionCountToday),
         patchCheckPassedAt: Math.max(local.daily.patchCheckPassedAt, remote.daily.patchCheckPassedAt),
+        surpriseDoneToday: Math.max(local.daily.surpriseDoneToday, remote.daily.surpriseDoneToday),
         mysteryBoxReady: Boolean(local.daily.mysteryBoxReady || remote.daily.mysteryBoxReady),
         mysteryBoxOpened: Boolean(local.daily.mysteryBoxOpened || remote.daily.mysteryBoxOpened),
         adventures: mergeAdv(local.daily.adventures, remote.daily.adventures),
@@ -563,7 +608,7 @@ export function mergePetStates(localRaw, remoteRaw) {
     totalPlaySec: Math.max(local.totalPlaySec, remote.totalPlaySec),
     totalRounds: Math.max(local.totalRounds, remote.totalRounds),
     magicTreats: newer.magicTreats,
-    weeklyCalendar, daily, stars: mergedStars, bestScores: mergedBest,
+    weeklyCalendar, stickerAlbum, daily, stars: mergedStars, bestScores: mergedBest,
     plBestThresholds: mergePl(local.plBestThresholds, remote.plBestThresholds),
     plBestByDevice: { PC: mergePl(local.plBestByDevice?.PC, remote.plBestByDevice?.PC), Dotyk: mergePl(local.plBestByDevice?.Dotyk, remote.plBestByDevice?.Dotyk) },
     clinicalEvents: sanitizeClinicalEvents([...local.clinicalEvents, ...remote.clinicalEvents]),
@@ -576,7 +621,7 @@ export function mergePetStates(localRaw, remoteRaw) {
   });
 }
 
-// --- Pomocniki gwiazdek, progów PL, Skrzyni Dnia, Kalendarza Tygodnia i Zdarzeń ---
+// --- Pomocniki gwiazdek, progów PL, Skrzyni Dnia, Klasera i Gry Niespodzianki ---
 
 export function getGameStars(petState, gameId) {
   const map = (petState?.stars && petState.stars[gameId]) || {};
@@ -644,14 +689,18 @@ export function claimAdventureBonus(therapyMode) {
   return savePetState(state, true);
 }
 
-/**
- * Otwiera codzienną „Tajemniczą Skrzynię” w świecie Pou po ukończeniu min. 1 rundy!
- */
+export function grantSurpriseBonus() {
+  const state = loadPetState();
+  state.emeralds += 5;
+  state.daily.surpriseDoneToday = (state.daily.surpriseDoneToday || 0) + 1;
+  return savePetState(state, true);
+}
+
 export function openDailyMysteryBox() {
   const state = loadPetState();
   if (!state.daily.mysteryBoxReady || state.daily.mysteryBoxOpened) return null;
   const pickId = MAGIC_TREAT_IDS[Math.floor(Math.random() * MAGIC_TREAT_IDS.length)];
-  const emeraldsGain = 18 + Math.floor(Math.random() * 13); // 18..30 💎
+  const emeraldsGain = 18 + Math.floor(Math.random() * 13);
   const xpGain = 20;
   state.daily.mysteryBoxOpened = true;
   state.magicTreats[pickId] = (state.magicTreats[pickId] || 0) + 1;
@@ -662,9 +711,6 @@ export function openDailyMysteryBox() {
   return { pet: saved, treatId: pickId, emeraldsGain, xpGain };
 }
 
-/**
- * Odbiera Królewską Nagrodę Tygodnia po uzbieraniu >= 5 naklejek (Pon–Nd)!
- */
 export function claimWeeklyStickerChest() {
   const state = loadPetState();
   const cal = state.weeklyCalendar;
@@ -746,12 +792,17 @@ export function recordCompletedRoundProgress(summary) {
     state.lastPlayedDate = today;
   }
 
-  // Przyklej dzisiejszą naklejkę w Kalendarzu Tygodnia + uruchom Tajemniczą Skrzynię dla Pou!
+  // Przyklej naklejkę w Kalendarzu Tygodnia ORAZ zapisz ją na stałe do Klasera Naklejek!
   const dayIdx = getWeekdayIndexMon0();
   if (!state.weeklyCalendar.days.includes(dayIdx)) {
     state.weeklyCalendar.days.push(dayIdx);
     state.weeklyCalendar.days.sort((a, b) => a - b);
   }
+  if (!state.stickerAlbum.some((st) => st.date === today)) {
+    state.stickerAlbum.push({ date: today, ico: WEEK_STICKERS[dayIdx] || '⭐', mode: therapyMode });
+    state.stickerAlbum = state.stickerAlbum.slice(-120);
+  }
+
   const boxJustUnlocked = !state.daily.mysteryBoxReady;
   state.daily.mysteryBoxReady = true;
 
