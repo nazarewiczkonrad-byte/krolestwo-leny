@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v5.0 Pou-Style & Prosty Interfejs!)
- * Krok 7.5b | 4 czyste zakładki dla Leny: Pupil | Graj | Nagrody | Rodzic (PIN: 1234)
+ * Królestwo Leny — Główny router aplikacji (v5.50 True Pou & Pełny Ekran!)
+ * Krok 8.4 | 4 czyste zakładki dla Leny: Pupil | Graj | Nagrody | Rodzic (PIN: 1234)
  */
 
 import {
@@ -44,7 +44,7 @@ import {
   loadGameModule
 } from './games/registry.js';
 
-export const APP_VERSION = 'v5.00';
+export const APP_VERSION = 'v5.50';
 const $ = (id) => document.getElementById(id);
 
 function escapeHtml(str) {
@@ -71,6 +71,7 @@ function ensureHubStyles() {
   const style = document.createElement('style');
   style.id = 'kl-hub-styles';
   style.textContent = `
+    .main-wrap.kl-full-room-main { padding-top:6px !important; padding-bottom:6px !important; padding-left:6px !important; padding-right:6px !important; max-width:1020px !important; }
     .kl-hub-wrap { display:flex; flex-direction:column; gap:14px; max-width:1020px; width:100%; min-width:0; margin:0 auto; padding:4px 0 28px; box-sizing:border-box; touch-action:manipulation; }
     .kl-hub-banner { background:linear-gradient(150deg,rgba(25,36,68,.88),rgba(13,19,39,.92)); border:1.5px solid rgba(246,206,114,.38); border-radius:20px; padding:14px 16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
     .kl-hub-sec-title { margin:6px 2px 0; font-size:1.03rem; font-weight:900; color:#ffe5a3; }
@@ -105,7 +106,7 @@ function ensureHubStyles() {
 }
 
 let activeTab = 'kingdom';
-let parentSubTab = 'progress'; // 'progress' | 'compare' | 'settings' | 'calibration'
+let parentSubTab = 'progress';
 let activeCleanup = null;
 let parentSubCleanup = null;
 let hubErrorMsg = '';
@@ -255,24 +256,16 @@ function renderGamesHub(main) {
   }));
 }
 
-/**
- * Strefa Rodzica: Progres | Porównywarka | Ustawienia | Kalibracja
- */
 function renderParentHub(main) {
   ensureHubStyles();
   const ui = loadUiState();
   const unlocked = isParentUnlocked();
   const canViewAnalytics = unlocked || ui.analyticsNoPin;
 
-  // Gdy panel jest zablokowany i nie włączono lokalnego podglądu wykresów bez PIN-u -> pokaż klawiaturę PIN!
   if (!canViewAnalytics) {
-    parentSubCleanup = renderSettingsView(main, {
-      onChange: () => {
-        updateHeaderStatus();
-        if (isParentUnlocked()) renderTab();
-      }
+    return renderSettingsView(main, {
+      onChange: () => { updateHeaderStatus(); if (isParentUnlocked()) renderTab(); }
     });
-    return;
   }
 
   main.innerHTML = `
@@ -289,7 +282,7 @@ function renderParentHub(main) {
             <input type="checkbox" id="kl-par-nopin" ${ui.analyticsNoPin ? 'checked' : ''} />
             <span>📱 Nie pytaj o PIN dla wykresów na <strong>tym urządzeniu</strong> (wygodne na telefonie Rodzica)</span>
           </label>
-          ${unlocked ? '<button type="button" id="kl-par-lockall" class="kl-pou-btn" style="padding:5px 10px;font-size:0.78rem;">🔒 Zablokuj</button>' : ''}
+          ${unlocked ? '<button type="button" id="kl-par-lockall" class="kl-par-tab" style="padding:5px 11px;">🔒 Zablokuj</button>' : ''}
         </div>
       </div>
       <div id="kl-parent-subhost" style="width:100%;min-width:0;"></div>
@@ -297,15 +290,13 @@ function renderParentHub(main) {
 
   main.querySelectorAll('[data-psub]').forEach((b) => b.addEventListener('click', () => {
     parentSubTab = b.dataset.psub;
-    renderParentHub(main);
+    renderTab();
   }));
   main.querySelector('#kl-par-nopin')?.addEventListener('change', (e) => {
     saveUiState({ analyticsNoPin: e.target.checked });
   });
   main.querySelector('#kl-par-lockall')?.addEventListener('click', () => {
-    lockParentPanel();
-    parentSubTab = 'progress';
-    renderParentHub(main);
+    lockParentPanel(); parentSubTab = 'progress'; renderTab();
   });
 
   const subHost = main.querySelector('#kl-parent-subhost');
@@ -316,13 +307,11 @@ function renderParentHub(main) {
   } else if (parentSubTab === 'compare') {
     parentSubCleanup = renderCompareView(subHost, { onConfigChanged: updateHeaderStatus });
   } else if (parentSubTab === 'calibration') {
-    if (!unlocked) {
-      parentSubCleanup = renderSettingsView(subHost, { onChange: () => { updateHeaderStatus(); if (isParentUnlocked()) renderParentHub(main); } });
-    } else {
-      parentSubCleanup = renderCalibrationView(subHost, { onChange: updateHeaderStatus });
-    }
+    parentSubCleanup = unlocked
+      ? renderCalibrationView(subHost, { onChange: updateHeaderStatus })
+      : renderSettingsView(subHost, { onChange: () => { updateHeaderStatus(); if (isParentUnlocked()) renderTab(); } });
   } else {
-    parentSubCleanup = renderSettingsView(subHost, { onChange: () => { updateHeaderStatus(); if (isParentUnlocked() !== unlocked) renderParentHub(main); } });
+    parentSubCleanup = renderSettingsView(subHost, { onChange: () => { updateHeaderStatus(); if (isParentUnlocked() !== unlocked) renderTab(); } });
   }
 
   return () => {
@@ -331,9 +320,11 @@ function renderParentHub(main) {
 }
 
 function renderTab() {
+  ensureHubStyles();
   const main = $('main');
   if (!main) return;
   if (typeof activeCleanup === 'function') { try { activeCleanup(); } catch { /* ok */ } activeCleanup = null; }
+  main.classList.toggle('kl-full-room-main', activeTab === 'kingdom');
   document.querySelectorAll('.ntab').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
   updateHeaderStatus();
 
