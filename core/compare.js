@@ -1,6 +1,6 @@
 /**
  * Królestwo Leny — Progres, Telemetria, Porównywarka (Lokalne/Chmura/CSV), Auto-Balans i PDF A4
- * Krok 2.2b | Czysty ES Module | Zero NaN w SVG
+ * Poprawka responsywności mobilnej (zero rozciągania kart na smartfonie!)
  */
 
 import {
@@ -59,44 +59,53 @@ function paceLabel(p) { return p === 'saccade' ? 'Sakkady' : (p === 'tactical' ?
 function timeOfDayLabel(t) { return t === 'rano' ? 'Rano (05–11)' : (t === 'popoludnie' ? 'Popołudnie (12–17)' : 'Wieczór (18–04)'); }
 
 function ensureCompareStyles() {
-  if (document.getElementById('kl-cmp-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'kl-cmp-styles';
+  let style = document.getElementById('kl-cmp-styles');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'kl-cmp-styles';
+    document.head.appendChild(style);
+  }
   style.textContent = `
-    .kl-cmp-wrap { display:flex; flex-direction:column; gap:16px; max-width:1020px; margin:0 auto; padding:4px 2px 28px; color:#f8f5ec; touch-action:manipulation; }
-    .kl-cmp-card { background:linear-gradient(155deg,rgba(22,31,58,.88),rgba(13,19,38,.92)); border:1.5px solid rgba(246,206,114,.36); border-radius:20px; padding:18px; box-shadow:0 14px 34px rgba(5,8,22,.42); backdrop-filter:blur(10px); }
-    .kl-cmp-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
-    .kl-cmp-title { margin:0; font-size:1.16rem; font-weight:800; color:#ffe39d; }
-    .kl-cmp-sub { margin:3px 0 0; font-size:0.87rem; color:#c5d1ec; line-height:1.42; }
-    .kl-cmp-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
-    .kl-cmp-kpi { background:rgba(10,16,34,.78); border:1px solid rgba(246,206,114,.24); border-radius:14px; padding:12px; }
-    .kl-cmp-kpi-k { font-size:0.77rem; color:#aebce0; }
-    .kl-cmp-kpi-v { font-size:1.2rem; font-weight:900; color:#ffe5a3; margin-top:3px; }
-    .kl-cmp-kpi-s { font-size:0.76rem; color:#b7c8eb; margin-top:2px; }
-    .kl-cmp-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-    .kl-cmp-pill { appearance:none; padding:7px 12px; border-radius:999px; border:1.5px solid rgba(255,255,255,.18); background:rgba(12,18,36,.78); color:#d5def5; font-size:0.82rem; font-weight:700; cursor:pointer; touch-action:manipulation; }
+    .kl-cmp-wrap { display:flex; flex-direction:column; gap:14px; width:100%; max-width:1020px; min-width:0; margin:0 auto; padding:4px 0 28px; color:#f8f5ec; box-sizing:border-box; overflow-x:clip; touch-action:manipulation; }
+    .kl-cmp-card { width:100%; max-width:100%; min-width:0; box-sizing:border-box; overflow:hidden; background:linear-gradient(155deg,rgba(22,31,58,.88),rgba(13,19,38,.92)); border:1.5px solid rgba(246,206,114,.36); border-radius:20px; padding:16px; box-shadow:0 14px 34px rgba(5,8,22,.42); backdrop-filter:blur(10px); }
+    .kl-cmp-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; min-width:0; }
+    .kl-cmp-title { margin:0; font-size:1.12rem; font-weight:800; color:#ffe39d; }
+    .kl-cmp-sub { margin:3px 0 0; font-size:0.86rem; color:#c5d1ec; line-height:1.42; }
+    .kl-cmp-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr)); gap:9px; min-width:0; }
+    .kl-cmp-kpi { min-width:0; background:rgba(10,16,34,.78); border:1px solid rgba(246,206,114,.24); border-radius:14px; padding:11px 10px; box-sizing:border-box; }
+    .kl-cmp-kpi-k { font-size:0.75rem; color:#aebce0; }
+    .kl-cmp-kpi-v { font-size:1.14rem; font-weight:900; color:#ffe5a3; margin-top:3px; }
+    .kl-cmp-kpi-s { font-size:0.74rem; color:#b7c8eb; margin-top:2px; word-break:break-word; }
+    .kl-cmp-row { display:flex; flex-wrap:wrap; gap:7px; align-items:center; max-width:100%; min-width:0; }
+    .kl-cmp-pill { appearance:none; padding:6px 11px; border-radius:999px; border:1.5px solid rgba(255,255,255,.18); background:rgba(12,18,36,.78); color:#d5def5; font-size:0.8rem; font-weight:700; cursor:pointer; touch-action:manipulation; }
     .kl-cmp-pill.active { background:linear-gradient(180deg,#f6cc6d,#d3992e); color:#1b1204; border-color:#fff0bd; }
-    .kl-cmp-select, .kl-cmp-textarea { background:rgba(9,14,30,.86); color:#fff; border:1.5px solid rgba(246,206,114,.35); border-radius:12px; padding:8px 11px; font-size:0.88rem; }
-    .kl-cmp-textarea { width:100%; min-height:82px; resize:vertical; font-family:ui-monospace,Menlo,monospace; font-size:0.8rem; box-sizing:border-box; }
-    .kl-cmp-btn { appearance:none; border:1.5px solid rgba(246,206,114,.45); background:linear-gradient(180deg,rgba(54,74,128,.9),rgba(30,44,82,.94)); color:#fff9ea; font-weight:700; font-size:0.86rem; padding:9px 14px; border-radius:12px; cursor:pointer; touch-action:manipulation; }
+    .kl-cmp-select, .kl-cmp-textarea { max-width:100%; min-width:0; box-sizing:border-box; background:rgba(9,14,30,.86); color:#fff; border:1.5px solid rgba(246,206,114,.35); border-radius:12px; padding:8px 10px; font-size:0.86rem; }
+    .kl-cmp-select { flex:1 1 140px; }
+    .kl-cmp-textarea { width:100%; min-height:82px; resize:vertical; font-family:ui-monospace,Menlo,monospace; font-size:0.8rem; }
+    .kl-cmp-btn { appearance:none; border:1.5px solid rgba(246,206,114,.45); background:linear-gradient(180deg,rgba(54,74,128,.9),rgba(30,44,82,.94)); color:#fff9ea; font-weight:700; font-size:0.84rem; padding:8px 12px; border-radius:12px; cursor:pointer; touch-action:manipulation; }
     .kl-cmp-btn:disabled { opacity:.5; cursor:not-allowed; }
     .kl-cmp-btn-gold { background:linear-gradient(180deg,#f3c45f,#cc9129); color:#1c1304; border-color:#ffeaad; }
-    .kl-cmp-charts { display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:14px; }
-    .kl-cmp-chart-box { background:rgba(9,14,30,.74); border:1px solid rgba(255,255,255,.12); border-radius:16px; padding:12px; }
-    .kl-cmp-chart-box h4 { margin:0 0 8px; font-size:0.92rem; color:#ffe39d; }
-    .kl-cmp-svg { display:block; width:100%; height:auto; }
-    .kl-cmp-zones { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:8px; }
-    .kl-cmp-zone { background:rgba(10,16,34,.76); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:10px; text-align:center; }
+    .kl-cmp-charts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px; min-width:0; }
+    .kl-cmp-chart-box { min-width:0; max-width:100%; box-sizing:border-box; overflow:hidden; background:rgba(9,14,30,.74); border:1px solid rgba(255,255,255,.12); border-radius:16px; padding:11px; }
+    .kl-cmp-chart-box h4 { margin:0 0 8px; font-size:0.9rem; color:#ffe39d; }
+    .kl-cmp-svg { display:block; width:100%; max-width:100%; height:auto; }
+    .kl-cmp-zones { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:8px; }
+    .kl-cmp-zone { min-width:0; background:rgba(10,16,34,.76); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:9px 6px; text-align:center; }
     .kl-cmp-bar { width:100%; height:8px; border-radius:999px; background:rgba(255,255,255,.1); overflow:hidden; margin-top:6px; }
     .kl-cmp-bar-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#62d49a,#f5c65b); }
-    .kl-cmp-table-wrap { width:100%; overflow-x:auto; border-radius:12px; border:1px solid rgba(255,255,255,.12); }
-    .kl-cmp-table { width:100%; border-collapse:collapse; font-size:0.82rem; min-width:720px; }
-    .kl-cmp-table th, .kl-cmp-table td { padding:8px 9px; text-align:left; border-bottom:1px solid rgba(255,255,255,.08); white-space:nowrap; }
+    .kl-cmp-table-wrap { display:block; width:100%; max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; border-radius:12px; border:1px solid rgba(255,255,255,.12); box-sizing:border-box; }
+    .kl-cmp-table { width:100%; border-collapse:collapse; font-size:0.8rem; min-width:640px; }
+    .kl-cmp-table th, .kl-cmp-table td { padding:7px 8px; text-align:left; border-bottom:1px solid rgba(255,255,255,.08); white-space:nowrap; }
     .kl-cmp-table th { background:rgba(10,15,32,.9); color:#ffe39d; font-weight:800; }
-    .kl-cmp-advisor { border-radius:16px; padding:14px 16px; background:rgba(14,22,46,.82); border:1.5px solid rgba(246,206,114,.44); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+    .kl-cmp-advisor { border-radius:16px; padding:13px 14px; background:rgba(14,22,46,.82); border:1.5px solid rgba(246,206,114,.44); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; min-width:0; }
     .kl-delta-pos { color:#8cf2ad; font-weight:800; }
     .kl-delta-neg { color:#ff9ea8; font-weight:800; }
     .kl-delta-neu { color:#c7d4f0; font-weight:800; }
+    @media (max-width: 600px) {
+      .kl-cmp-card { padding:13px; border-radius:16px; }
+      .kl-cmp-title { font-size:1.02rem; }
+      .kl-cmp-kpi-v { font-size:1.05rem; }
+    }
     #kl-print-report { display:none; }
     @media print {
       body > *:not(#kl-print-report) { display:none !important; }
@@ -111,10 +120,7 @@ function ensureCompareStyles() {
       #kl-print-report .pr-med { margin-top:14pt; font-size:8.5pt; color:#444; border-top:1px solid #ccc; padding-top:6pt; }
     }
   `;
-  document.head.appendChild(style);
 }
-
-// --- 1. Auto-Balans (Staircase) ---
 
 export function evaluateAutoBalance(sessionsList, currentContrast = 60) {
   const curr = Math.round(clamp(currentContrast, 20, 100, 60));
@@ -155,7 +161,7 @@ export function evaluateAutoBalance(sessionsList, currentContrast = 60) {
         delta,
         recommendedContrast: nextVal,
         reason: delta > 0
-          ? `3 kolejne rundy ≥85% i ≤1 kolizja! Oko Lewe pracuje pewnie — można podnieść kontrast Oka Prawego o +4% (do ${nextVal}%).`
+          ? `3 kolejne rundy ≥85% i ≤1 kolizja! Można podnieść kontrast Oka Prawego o +4% (do ${nextVal}%).`
           : '3 świetne rundy na maksymalnym kontraście 100%!'
       };
     }
@@ -164,18 +170,16 @@ export function evaluateAutoBalance(sessionsList, currentContrast = 60) {
   return { action: 'hold', delta: 0, recommendedContrast: curr, reason: `Stabilna strefa treningu (${latestAcc}% w ostatniej rundzie). Utrzymaj kontrast ${curr}%.` };
 }
 
-// --- 2. Wykresy SVG bez NaN ---
-
 function buildLineChartSvg({ items, series, minY = null, maxY = null, unit = '%', height = 184 }) {
   const W = 440; const H = height; const padL = 42; const padR = 16; const padT = 16; const padB = 26;
   const plotW = W - padL - padR; const plotH = H - padT - padB;
   if (!Array.isArray(items) || !items.length) {
-    return '<div style="padding:34px 12px;text-align:center;color:#9eb0d8;font-size:0.86rem;">Brak sesji do narysowania wykresu.</div>';
+    return '<div style="padding:30px 10px;text-align:center;color:#9eb0d8;font-size:0.84rem;">Brak sesji do narysowania wykresu.</div>';
   }
   const allVals = [];
   for (const s of series) for (const it of items) { const v = Number(it[s.key]); if (Number.isFinite(v)) allVals.push(v); }
   if (!allVals.length) {
-    return '<div style="padding:34px 12px;text-align:center;color:#9eb0d8;font-size:0.86rem;">Brak pomiarów dla tej metryki.</div>';
+    return '<div style="padding:30px 10px;text-align:center;color:#9eb0d8;font-size:0.84rem;">Brak pomiarów dla tej metryki.</div>';
   }
 
   const rawMin = minY !== null ? minY : Math.floor(Math.min(...allVals) * 0.85);
@@ -204,11 +208,9 @@ function buildLineChartSvg({ items, series, minY = null, maxY = null, unit = '%'
     return poly + dots;
   }).join('');
 
-  const legend = series.map((s) => `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px;font-size:0.77rem;color:#ccd8f2;"><span style="width:10px;height:10px;border-radius:50%;background:${s.color};display:inline-block;"></span>${escapeHtml(s.label)}</span>`).join('');
+  const legend = series.map((s) => `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:10px;font-size:0.75rem;color:#ccd8f2;"><span style="width:9px;height:9px;border-radius:50%;background:${s.color};display:inline-block;"></span>${escapeHtml(s.label)}</span>`).join('');
   return `<svg class="kl-cmp-svg" viewBox="0 0 ${W} ${H}">${gridSvg}${seriesSvg}<text x="${padL}" y="${H - 6}" fill="#8f9fc4" font-size="9.5">Starsze (${items.length})</text><text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="#8f9fc4" font-size="9.5">Najnowsze</text></svg><div style="margin-top:4px;">${legend}</div>`;
 }
-
-// --- 3. Eksport CSV/JSON, parser wklejanych danych i Raport PDF A4 ---
 
 const CSV_COLS = Object.freeze([
   'id', 'patientTag', 'timestamp', 'dateTimeLocal', 'hourLocal', 'deviceType', 'timeOfDay', 'isWeekend',
@@ -327,8 +329,6 @@ export function printOptometristReport(sessions) {
   setTimeout(cleanupPrint, 2500);
 }
 
-// --- 4. Zakładka „📈 Progres” ---
-
 export function renderProgressView(container, callbacks = {}) {
   if (!container) return () => {};
   ensureCompareStyles();
@@ -372,7 +372,7 @@ export function renderProgressView(container, callbacks = {}) {
         <section class="kl-cmp-card">
           <div class="kl-cmp-head">
             <div>
-              <h3 class="kl-cmp-title">📈 Progres i Ukryta Telemetria Wzrokowa</h3>
+              <h3 class="kl-cmp-title">📈 Progres i Ukryta Telemetria</h3>
               <p class="kl-cmp-sub">Wyłącznie ukończone, aktywne rundy.${syncMsg ? `<br/><strong style="color:#9bf3b4;">${escapeHtml(syncMsg)}</strong>` : ''}</p>
             </div>
             <div class="kl-cmp-row">
@@ -400,7 +400,7 @@ export function renderProgressView(container, callbacks = {}) {
           <p class="kl-cmp-sub">Spadek pod koniec rundy (Late Drop): <strong>${avgLateDrop !== null ? `${avgLateDrop > 0 ? '+' : ''}${avgLateDrop}%` : '—'}</strong>.</p>
           <div class="kl-cmp-zones">
             ${[{ lbl: '⬅️ Lewa', val: leftAcc }, { lbl: '🎯 Środek', val: centerAcc }, { lbl: '➡️ Prawa', val: rightAcc }].map((z) => `
-              <div class="kl-cmp-zone"><div style="font-size:0.82rem;color:#c2d0ee;">${z.lbl}</div><div style="font-size:1.15rem;font-weight:900;color:#ffe4a0;margin-top:3px;">${z.val !== null ? `${z.val}%` : '—'}</div><div class="kl-cmp-bar"><div class="kl-cmp-bar-fill" style="width:${z.val ?? 0}%;"></div></div></div>`).join('')}
+              <div class="kl-cmp-zone"><div style="font-size:0.78rem;color:#c2d0ee;">${z.lbl}</div><div style="font-size:1.08rem;font-weight:900;color:#ffe4a0;margin-top:3px;">${z.val !== null ? `${z.val}%` : '—'}</div><div class="kl-cmp-bar"><div class="kl-cmp-bar-fill" style="width:${z.val ?? 0}%;"></div></div></div>`).join('')}
           </div>
         </section>
 
@@ -410,13 +410,13 @@ export function renderProgressView(container, callbacks = {}) {
             <div class="kl-cmp-row">
               <button type="button" class="kl-cmp-btn" id="kl-exp-csv">📊 CSV</button>
               <button type="button" class="kl-cmp-btn" id="kl-exp-json">💾 JSON</button>
-              <button type="button" class="kl-cmp-btn kl-cmp-btn-gold" id="kl-exp-pdf">🖨️ Raport PDF (A4)</button>
+              <button type="button" class="kl-cmp-btn kl-cmp-btn-gold" id="kl-exp-pdf">🖨️ PDF (A4)</button>
             </div>
           </div>
           <div class="kl-cmp-table-wrap">
             <table class="kl-cmp-table">
               <thead><tr><th>Data</th><th>Gra</th><th>Poz.</th><th>⭐</th><th>Kontr. P</th><th>Traf/Pud</th><th>Skut.</th><th>Kol.</th><th>Combo</th><th>RT med.</th><th>Oczy</th><th>Urz.</th></tr></thead>
-              <tbody>${rowsHtml || '<tr><td colspan="12" style="text-align:center;color:#9eb0d8;padding:18px;">Brak zapisanych sesji.</td></tr>'}</tbody>
+              <tbody>${rowsHtml || '<tr><td colspan="12" style="text-align:center;color:#9eb0d8;padding:16px;">Brak zapisanych sesji.</td></tr>'}</tbody>
             </table>
           </div>
         </section>
@@ -440,13 +440,11 @@ export function renderProgressView(container, callbacks = {}) {
   return () => {};
 }
 
-// --- 5. Zakładka „🔎 Porównywarka i Doradca” ---
-
 export function renderCompareView(container, callbacks = {}) {
   if (!container) return () => {};
   ensureCompareStyles();
 
-  let sourceMode = 'local'; // 'local' | 'cloud' | 'pasted'
+  let sourceMode = 'local';
   let cloudSessions = [];
   let cloudMsg = '';
   let cloudLoading = false;
@@ -521,7 +519,7 @@ export function renderCompareView(container, callbacks = {}) {
       <div class="kl-cmp-wrap">
         <section class="kl-cmp-card">
           <div class="kl-cmp-head">
-            <div><h3 class="kl-cmp-title">🔎 Porównywarka Postępów i Doradca</h3><p class="kl-cmp-sub">Porównuj PC vs Dotyk, pory dnia i grupy tempa.</p></div>
+            <div><h3 class="kl-cmp-title">🔎 Porównywarka i Doradca</h3><p class="kl-cmp-sub">PC vs Dotyk, pory dnia i grupy tempa.</p></div>
             <div class="kl-cmp-row">
               <button type="button" class="kl-cmp-pill ${sourceMode === 'local' ? 'active' : ''}" data-src="local">💻 Lokalne (${loadSessions().length})</button>
               <button type="button" class="kl-cmp-pill ${sourceMode === 'cloud' ? 'active' : ''}" data-src="cloud">☁️ Chmura (${cloudSessions.length})</button>
@@ -545,10 +543,10 @@ export function renderCompareView(container, callbacks = {}) {
         <section class="kl-cmp-card">
           <h3 class="kl-cmp-title" style="margin-bottom:10px;">🧭 Doradca Kontrastu Oka P (Auto-Balans)</h3>
           <div class="kl-cmp-advisor">
-            <div style="flex:1 1 260px;">
+            <div style="flex:1 1 220px;min-width:0;">
               <div style="font-weight:800;color:#ffe5a3;margin-bottom:4px;">Obecny: ${cfg.rightEyeContrast}% → Zalecany: ${advisor.recommendedContrast}% ${cfg.autoBalance ? '<span style="color:#8cf2ad;">(Auto WŁ)</span>' : '(Auto WYŁ)'}</div>
-              <div style="font-size:0.86rem;color:#d2dcf4;">${escapeHtml(advisor.reason)}</div>
-              ${advisorMsg ? `<div style="margin-top:6px;font-size:0.84rem;color:#8cf2ad;font-weight:700;">${escapeHtml(advisorMsg)}</div>` : ''}
+              <div style="font-size:0.85rem;color:#d2dcf4;">${escapeHtml(advisor.reason)}</div>
+              ${advisorMsg ? `<div style="margin-top:6px;font-size:0.83rem;color:#8cf2ad;font-weight:700;">${escapeHtml(advisorMsg)}</div>` : ''}
             </div>
             ${advisor.action !== 'hold' ? `<button type="button" class="kl-cmp-btn kl-cmp-btn-gold" id="kl-apply-adv">✅ Zastosuj ${advisor.recommendedContrast}%</button>` : ''}
           </div>
@@ -568,19 +566,19 @@ export function renderCompareView(container, callbacks = {}) {
           <div class="kl-cmp-charts">
             <div class="kl-cmp-chart-box">
               <h4>💻 PC vs 📱 Dotyk</h4>
-              <div class="kl-cmp-kpis" style="grid-template-columns:repeat(2,1fr);">
+              <div class="kl-cmp-kpis" style="grid-template-columns:repeat(auto-fit,minmax(105px,1fr));">
                 <div class="kl-cmp-kpi"><div class="kl-cmp-kpi-k">PC (${pcStat.count})</div><div class="kl-cmp-kpi-v">${pcStat.acc ?? '—'}%</div><div class="kl-cmp-kpi-s">RT: ${pcStat.rt ?? '—'} ms</div></div>
                 <div class="kl-cmp-kpi"><div class="kl-cmp-kpi-k">Dotyk (${touchStat.count})</div><div class="kl-cmp-kpi-v">${touchStat.acc ?? '—'}%</div><div class="kl-cmp-kpi-s">RT: ${touchStat.rt ?? '—'} ms</div></div>
               </div>
             </div>
             <div class="kl-cmp-chart-box">
               <h4>⚡ Grupy Tempa</h4>
-              <div class="kl-cmp-kpis" style="grid-template-columns:repeat(3,1fr);">
+              <div class="kl-cmp-kpis" style="grid-template-columns:repeat(auto-fit,minmax(92px,1fr));">
                 ${paceStats.map((ps) => `<div class="kl-cmp-kpi"><div class="kl-cmp-kpi-k">${ps.label} (${ps.count})</div><div class="kl-cmp-kpi-v">${ps.acc ?? '—'}%</div><div class="kl-cmp-kpi-s">RT: ${ps.rt ?? '—'} ms</div></div>`).join('')}
               </div>
             </div>
           </div>
-          <div class="kl-cmp-chart-box" style="margin-top:14px;">
+          <div class="kl-cmp-chart-box" style="margin-top:12px;">
             <h4>☀️ Pory Dnia</h4>
             <div class="kl-cmp-kpis">
               ${todStats.map((ts) => `<div class="kl-cmp-kpi"><div class="kl-cmp-kpi-k">${ts.label} (${ts.count})</div><div class="kl-cmp-kpi-v">${ts.acc ?? '—'}%</div><div class="kl-cmp-kpi-s">RT: ${ts.rt ?? '—'} ms • Kol: ${ts.col ?? '—'}</div></div>`).join('')}
