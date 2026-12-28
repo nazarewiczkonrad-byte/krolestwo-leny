@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji + Chmura Supabase Offline-First
- * Krok 2.2b | Cichy sync przy starcie, po powrocie z tła (visibilitychange) i po każdej rundzie
+ * Królestwo Leny — Główny router aplikacji + Królestwo Leny MAX (Świat 3D, Studio 45, XP 1–50)
+ * Krok 4.2b | Czysty ES Module | Offline-First Supabase
  */
 
 import {
@@ -12,13 +12,12 @@ import {
   getUnsyncedSessions,
   loadPetState,
   getDailyLimitStatus,
-  getXpProgress,
-  getTotalStars,
   getGameStars,
   getMaxUnlockedLevel,
   loadUiState,
   saveUiState
 } from './core/storage.js';
+import { renderKingdomView } from './core/pou.js';
 import { renderCalibrationView } from './core/calibration.js';
 import { renderSettingsView } from './core/settings.js';
 import { launchGameSession } from './core/engine.js';
@@ -32,9 +31,9 @@ import {
   pullRemoteParentConfig,
   pushRemoteParentConfig
 } from './core/cloud.js';
-import { ISLANDS, GAMES_CATALOG, getGamesByIsland, loadGameModule } from './games/registry.js';
+import { ISLANDS, getGamesByIsland, loadGameModule } from './games/registry.js';
 
-export const APP_VERSION = 'v1.22';
+export const APP_VERSION = 'v1.42';
 const $ = (id) => document.getElementById(id);
 
 function escapeHtml(str) {
@@ -53,14 +52,14 @@ function ensureHubStyles() {
   const style = document.createElement('style');
   style.id = 'kl-hub-styles';
   style.textContent = `
-    .kl-hub-wrap { display:flex; flex-direction:column; gap:16px; max-width:1020px; margin:0 auto; padding:4px 2px 28px; touch-action:manipulation; }
+    .kl-hub-wrap { display:flex; flex-direction:column; gap:16px; max-width:1020px; width:100%; min-width:0; margin:0 auto; padding:4px 0 28px; box-sizing:border-box; touch-action:manipulation; }
     .kl-hub-banner { background:linear-gradient(150deg,rgba(25,36,68,.88),rgba(13,19,39,.92)); border:1.5px solid rgba(246,206,114,.38); border-radius:20px; padding:16px 18px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
-    .kl-hub-islands { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; }
+    .kl-hub-islands { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr)); gap:10px; }
     .kl-isl-btn { appearance:none; text-align:left; background:rgba(15,22,44,.84); border:1.5px solid rgba(255,255,255,.16); border-radius:16px; padding:12px 14px; color:#dfe7fb; cursor:pointer; touch-action:manipulation; }
     .kl-isl-btn.active { background:linear-gradient(155deg,rgba(64,52,22,.82),rgba(28,35,66,.92)); border-color:#ffd978; }
     .kl-isl-name { font-weight:800; font-size:0.96rem; color:#ffe6a6; }
     .kl-isl-meta { font-size:0.8rem; color:#b9c7e8; margin-top:4px; }
-    .kl-games-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; }
+    .kl-games-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:14px; }
     .kl-gcard { background:linear-gradient(155deg,rgba(22,31,58,.88),rgba(13,19,38,.93)); border:1.5px solid rgba(246,206,114,.36); border-radius:20px; padding:16px; display:flex; flex-direction:column; gap:10px; box-shadow:0 12px 28px rgba(4,7,18,.4); }
     .kl-gcard.soon { opacity:.66; border-color:rgba(255,255,255,.14); }
     .kl-gcard-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
@@ -127,50 +126,7 @@ function runQuietBackgroundSync(fullPull = false) {
   const task = fullPull
     ? syncAll({ pullSessions: true, forceConfig: !isParentCloudSignedIn() })
     : Promise.allSettled([pullRemoteParentConfig(!isParentCloudSignedIn()), pushUnsyncedSessions(), syncPetState()]);
-  Promise.resolve(task).then(() => {
-    updateHeaderStatus();
-    if (!document.getElementById('game-stage') && activeTab === 'kingdom') renderTab();
-  }).catch(() => {});
-}
-
-function renderKingdomOverview(main) {
-  const prof = getActiveProfile();
-  const cfg = loadParentConfig();
-  const pet = loadPetState();
-  const xpInfo = getXpProgress(pet.xp);
-  const totalStars = getTotalStars(pet);
-  const daily = getDailyLimitStatus(pet, cfg);
-  const readyCount = GAMES_CATALOG.filter((g) => g.available).length;
-  const cloudOn = isCloudConfigured();
-
-  main.innerHTML = `
-    <section class="card">
-      <div class="row" style="margin-bottom:10px">
-        <h2 style="margin:0">🏰 Królestwo Leny MAX — Stan Platformy</h2>
-        <span class="pill pill-g">${cloudOn ? '☁️ Chmura aktywna' : '💻 Tryb lokalny'} (${APP_VERSION})</span>
-      </div>
-      <p style="margin:0 0 12px;line-height:1.5">
-        Faza 1 i Faza 2 (Chmura Supabase + Zdalna Kontrola Rodzica) są gotowe!
-        ${cloudOn ? 'Wyniki, gwiazdki i ustawienia terapii synchronizują się automatycznie.' : 'Połącz bazę Supabase w zakładce 🔒 Rodzic (PIN: 1234), aby zsynchronizować wszystkie urządzenia.'}
-      </p>
-      <div class="info-box" style="margin-bottom:14px">
-        <strong>Pupil:</strong> ${escapeHtml(pet.petName)} (Poz. ${xpInfo.level}/50 • ${pet.xp} XP) | <strong>💎</strong> ${pet.emeralds} | <strong>⭐</strong> ${totalStars}/720 | <strong>📊 Sesje:</strong> ${loadSessions().length}<br/>
-        <strong>⏱️ Dziś:</strong> ${formatMinSec(daily.playedSec)} / ${daily.totalLimitMin} min | <strong>🎯 Ekran:</strong> ${escapeHtml(prof.name)} (Kontrast P: ${cfg.rightEyeContrast}%)
-        ${cfg.testMode ? '<br/><strong style="color:#ffd27d">🧪 Aktywny Tryb Testowy Rodzica (sesje nie zapisują się).</strong>' : ''}
-      </div>
-      <div style="margin-bottom:16px">
-        <button type="button" id="kl-quick-play" class="kl-play-btn" style="max-width:300px">🎮 Przejdź do Gier (${readyCount}/24 gotowe)</button>
-      </div>
-      <div class="step-grid">
-        <div class="step-item done"><b>✓ Faza 1 (Kroki 1.1–1.8)</b><span class="sub">Silnik 60fps, 4 gry, Kalibracja, Progres, Porównywarka, PDF</span></div>
-        <div class="step-item done"><b>✓ Faza 2 (Kroki 2.1–2.2)</b><span class="sub">Chmura Supabase RPC, Offline-First, Auth Rodzica</span></div>
-        <div class="step-item"><b>⏳ Faza 3 (Kroki 3.1–3.2)</b><span class="sub">Plik .apk na Androida (PWABuilder + assetlinks)</span></div>
-        <div class="step-item"><b>⏳ Faza 4–5</b><span class="sub">Żywy świat Królestwa MAX (40+ sprzętów, 10 Misji) + 20 gier</span></div>
-      </div>
-    </section>`;
-
-  ensureHubStyles();
-  main.querySelector('#kl-quick-play')?.addEventListener('click', () => { activeTab = 'games'; renderTab(); });
+  Promise.resolve(task).then(() => updateHeaderStatus()).catch(() => {});
 }
 
 function renderGamesHub(main) {
@@ -257,12 +213,22 @@ function renderTab() {
   updateHeaderStatus();
 
   try {
-    if (activeTab === 'kingdom') renderKingdomOverview(main);
-    else if (activeTab === 'games') renderGamesHub(main);
-    else if (activeTab === 'calibration') activeCleanup = renderCalibrationView(main, { onChange: updateHeaderStatus });
-    else if (activeTab === 'progress') activeCleanup = renderProgressView(main, { onConfigChanged: updateHeaderStatus });
-    else if (activeTab === 'compare') activeCleanup = renderCompareView(main, { onConfigChanged: updateHeaderStatus });
-    else if (activeTab === 'settings') activeCleanup = renderSettingsView(main, { onChange: updateHeaderStatus });
+    if (activeTab === 'kingdom') {
+      activeCleanup = renderKingdomView(main, {
+        onGoToGames: () => { activeTab = 'games'; renderTab(); },
+        onStateChanged: () => updateHeaderStatus()
+      });
+    } else if (activeTab === 'games') {
+      renderGamesHub(main);
+    } else if (activeTab === 'calibration') {
+      activeCleanup = renderCalibrationView(main, { onChange: updateHeaderStatus });
+    } else if (activeTab === 'progress') {
+      activeCleanup = renderProgressView(main, { onConfigChanged: updateHeaderStatus });
+    } else if (activeTab === 'compare') {
+      activeCleanup = renderCompareView(main, { onConfigChanged: updateHeaderStatus });
+    } else if (activeTab === 'settings') {
+      activeCleanup = renderSettingsView(main, { onChange: updateHeaderStatus });
+    }
   } catch (err) {
     main.innerHTML = `<section class="card"><h2 style="margin:0 0 8px">⚠️ Problem z wczytaniem zakładki</h2><p class="sub">${escapeHtml(err?.message || 'Nieznany błąd.')}</p></section>`;
   }
