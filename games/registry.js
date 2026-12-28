@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Rejestr 5 Wysp i 29 Minigier (24 R/G + 5 Perceptual Learning + 8 Akcji bez R/G!)
- * Krok 6.7 (v4.0 PRO) | Wszystkie nazwy plików wyłącznie małymi literami
+ * Królestwo Leny — Rejestr 5 Wysp i 33 Minigier (v6.0: 24 R/G + 9 PL + 8 Akcji bez R/G!)
+ * Krok 9.4 | Wszystkie nazwy plików wyłącznie małymi literami
  */
 
 export const ISLANDS = Object.freeze([
@@ -8,7 +8,7 @@ export const ISLANDS = Object.freeze([
   { id: 2, mode: 'dichoptic', name: 'Wyspa 2: Sakkady i Wyszukiwanie',   shortName: 'Sakkady',     icon: '💎', paceGroup: 'saccade',  desc: 'Szybkie skoki wzroku, wyszukiwanie kształtów i trening odporności na crowding.' },
   { id: 3, mode: 'dichoptic', name: 'Wyspa 3: Precyzja Oko–Ręka',        shortName: 'Precyzja',    icon: '🎯', paceGroup: 'reflex',   desc: 'Odbijanie piłeczki, celowanie i płynna koordynacja wzrokowo-ruchowa.' },
   { id: 4, mode: 'dichoptic', name: 'Wyspa 4: Fuzja Obuoczna i Logika',  shortName: 'Fuzja',       icon: '🧩', paceGroup: 'tactical', desc: 'Zadania wymagające jednoczesnej współpracy obojga oczu w spokojniejszym tempie.' },
-  { id: 5, mode: 'patch',     name: 'Wyspa 5: Tryb w Taśmie Matowej',    shortName: 'Taśma PL',    icon: '🩹', paceGroup: 'tactical', desc: 'Ćwiczenia ostrości, kontrastu i fiksacji BEZ okularów R/G (gdy prawe oko jest zaklejone!).' }
+  { id: 5, mode: 'patch',     name: 'Wyspa 5: Tryb w Taśmie Matowej',    shortName: 'Taśma PL',    icon: '🩹', paceGroup: 'tactical', desc: '9 ćwiczeń ostrości, uwagi, ruchu i czytania BEZ okularów R/G!' }
 ]);
 
 export const GAMES_CATALOG = Object.freeze([
@@ -44,12 +44,16 @@ export const GAMES_CATALOG = Object.freeze([
   { id: 'constellations', island: 4, mode: 'dichoptic', patchReady: false, paceGroup: 'tactical', name: 'Połącz Konstelacje',    tag: 'Fuzja • Kolejność',     icon: '✨', controls: 'tap', controlsLabel: 'Klik / Dotyk',         desc: 'Łącz kolejno duże gwiazdy naprzemiennie dla Oka Lewego i Prawego!', available: true, modulePath: './g23_konstelacje.js' },
   { id: 'tictactoe',      island: 4, mode: 'dichoptic', patchReady: false, paceGroup: 'tactical', name: 'Kółko i Krzyżyk 4×4',   tag: 'Fuzja • Logika',        icon: '⭕', controls: 'tap', controlsLabel: 'Klik / Dotyk',         desc: 'Ułóż 3 lub 4 zielone kółka w linii, śledząc czerwone krzyżyki!', available: true, modulePath: './g24_kolko.js' },
 
-  // --- WYSPA 5: Tryb w Taśmie Matowej — 5 ćwiczeń Perceptual Learning (BEZ R/G!) ---
+  // --- WYSPA 5: Tryb w Taśmie Matowej — 9 ćwiczeń badawczych PL (BEZ R/G!) ---
   { id: 'gabor',          island: 5, mode: 'patch',     isPlGame: true,    paceGroup: 'tactical', name: 'Łatki Gabora',          tag: 'Taśma • Kontrast PL',   icon: '🌊', controls: 'tap', controlsLabel: '4 przyciski / Strzałki', desc: 'Wskaż kierunek prążków (pion, poziom, skos). Adaptacyjny kontrast Gamma 2.2!', available: true, modulePath: './g25_gabor.js' },
   { id: 'flankers',       island: 5, mode: 'patch',     isPlGame: true,    paceGroup: 'tactical', name: 'Ukryty Prążek (Flank.)',tag: 'Taśma • Polat PL',      icon: '🔍', controls: 'tap', controlsLabel: 'Lewo / Prawo / ← →',    desc: 'Wskaż stronę z ukrytym środkowym prążkiem między dwoma mocnymi flankerami!', available: true, modulePath: './g26_flankery.js' },
   { id: 'crowding',       island: 5, mode: 'patch',     isPlGame: true,    paceGroup: 'tactical', name: 'E w Ścisku (Crowding)', tag: 'Taśma • Anty-Crowding', icon: '🧱', controls: 'tap', controlsLabel: '4 strzałki',            desc: 'Wskaż kierunek środkowego „E”, gdy sąsiedzi podchodzą coraz bliżej!', available: true, modulePath: './g27_crowding.js' },
   { id: 'vernier',        island: 5, mode: 'patch',     isPlGame: true,    paceGroup: 'tactical', name: 'Równe Linie (Vernier)', tag: 'Taśma • Fiksacja mm',   icon: '📏', controls: 'tap', controlsLabel: '2 przyciski / Strzałki', desc: 'Oceń przesunięcie dwóch kresek w prawdziwych milimetrach z Karty 8,5 cm!', available: true, modulePath: './g28_vernier.js' },
-  { id: 'hunt',           island: 5, mode: 'patch',     isPlGame: true,    paceGroup: 'tactical', name: 'Tropienie Kontrastu',   tag: 'Taśma • Landolt C',     icon: '🔎', controls: 'tap', controlsLabel: 'Klik / Dotyk',          desc: 'Znajdź jedyne kółko z przerwą (literkę C) wśród zamkniętych pierścieni!', available: true, modulePath: './g29_kontrast_pary.js' }
+  { id: 'hunt',           island: 5, mode: 'patch',     isPlGame: true,    paceGroup: 'tactical', name: 'Tropienie Kontrastu',   tag: 'Taśma • Landolt C',     icon: '🔎', controls: 'tap', controlsLabel: 'Klik / Dotyk',          desc: 'Znajdź jedyne kółko z przerwą (literkę C) wśród zamkniętych pierścieni!', available: true, modulePath: './g29_kontrast_pary.js' },
+  { id: 'mot',            island: 5, mode: 'patch',     isPlGame: true,    paceGroup: 'tactical', name: 'Zaczarowane Świetliki', tag: 'Taśma • Uwaga MOT',     icon: '✨', controls: 'tap', controlsLabel: 'Klik / Dotyk',          desc: 'Zapamiętaj złote świetliki, śledź je w locie i wskaż po zatrzymaniu!', available: true, modulePath: './g30_swietliki.js' },
+  { id: 'contour',        island: 5, mode: 'patch',     isPlGame: true,    paceGroup: 'tactical', name: 'Ukryty Pierścień',      tag: 'Taśma • Kontur V1/V2',  icon: '🌀', controls: 'tap', controlsLabel: 'Klik / ← →',            desc: 'Wskaż część ekranu, gdzie paski łączą się w ukryty magiczny pierścień!', available: true, modulePath: './g31_kontur.js' },
+  { id: 'motion',         island: 5, mode: 'patch',     isPlGame: true,    paceGroup: 'tactical', name: 'Którędy Wieje Wiatr',   tag: 'Taśma • Ruch RDK',      icon: '🌬️', controls: 'tap', controlsLabel: '4 strzałki',            desc: 'Wypatrz główny kierunek płynących kropek wśród wirującego śniegu!', available: true, modulePath: './g32_wiatr.js' },
+  { id: 'reading',        island: 5, mode: 'patch',     isPlGame: true,    paceGroup: 'tactical', name: 'Wykreślanka Liter',     tag: 'Taśma • Czytanie PL',   icon: '📖', controls: 'tap', controlsLabel: 'Klik / Dotyk',          desc: 'Znajdź szukaną literę (b/d/p) lub polskie słowo w ciasnym tłumie!', available: true, modulePath: './g33_wykreslanka.js' }
 ]);
 
 const loadedCache = new Map();
