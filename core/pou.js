@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny MAX — Studio Postaci (45), Ścieżka XP (1–50) + Misje & Odznaki
- * Krok 4.3b | Czysty ES Module | Styl „Królestwo Leny MAX” + Żywa Scena z core/world.js
+ * Królestwo Leny MAX — Studio (45), Ścieżka XP (1–50), Misje & Odznaki + Mini-Test 20s
+ * Krok 4.4b | Faza 4 Ukończona! | Czysty ES Module
  */
 
 import {
@@ -19,6 +19,10 @@ import {
   countAvailableMissionRewards,
   evaluateBadges
 } from './missions.js';
+import {
+  openWeeklyEyeTestModal,
+  getLatestEyeTestSummary
+} from './eyetest.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -45,13 +49,11 @@ export const SHOP_CATEGORIES = Object.freeze([
 ]);
 
 export const SHOP_ITEMS = Object.freeze([
-  // Gatunki (4)
   { id: 'species_cat',    cat: 'species',   val: 'cat',      name: 'Kotek',             ico: '🐱', price: 0,   reqLvl: 1 },
   { id: 'species_bunny',  cat: 'species',   val: 'bunny',    name: 'Króliczek',         ico: '🐰', price: 45,  reqLvl: 2 },
   { id: 'species_fox',    cat: 'species',   val: 'fox',      name: 'Lisek',             ico: '🦊', price: 90,  reqLvl: 5 },
   { id: 'species_dragon', cat: 'species',   val: 'dragon',   name: 'Smoczek',           ico: '🐲', price: 180, reqLvl: 12 },
 
-  // Futerka (6)
   { id: 'fur_cream',      cat: 'fur',       val: 'cream',    name: 'Kremowe',           ico: '🤍', price: 0,   reqLvl: 1 },
   { id: 'fur_ginger',     cat: 'fur',       val: 'ginger',   name: 'Rude Słoneczne',    ico: '🧡', price: 25,  reqLvl: 2 },
   { id: 'fur_lavender',   cat: 'fur',       val: 'lavender', name: 'Lawendowe',         ico: '💜', price: 35,  reqLvl: 3 },
@@ -59,7 +61,6 @@ export const SHOP_ITEMS = Object.freeze([
   { id: 'fur_mint',       cat: 'fur',       val: 'mint',     name: 'Miętowe',           ico: '💚', price: 55,  reqLvl: 6 },
   { id: 'fur_gold',       cat: 'fur',       val: 'gold',     name: 'Złociste Mistrza',  ico: '💛', price: 160, reqLvl: 25 },
 
-  // Nakrycia głowy (6)
   { id: 'hat_sakura',     cat: 'hat',       val: 'hat_sakura',     name: 'Wianek Sakury',      ico: '🌸', price: 30,  reqLvl: 2 },
   { id: 'hat_bow',        cat: 'hat',       val: 'hat_bow',        name: 'Królewska Kokarda',  ico: '🎀', price: 40,  reqLvl: 4 },
   { id: 'hat_headphones', cat: 'hat',       val: 'hat_headphones', name: 'Słuchawki LED',      ico: '🎧', price: 65,  reqLvl: 6 },
@@ -67,37 +68,31 @@ export const SHOP_ITEMS = Object.freeze([
   { id: 'hat_tiara',      cat: 'hat',       val: 'hat_tiara',      name: 'Diadem Gwiazd',      ico: '👸', price: 140, reqLvl: 18 },
   { id: 'hat_crown',      cat: 'hat',       val: 'hat_crown',      name: 'Korona Mistrza',     ico: '👑', price: 220, reqLvl: 30 },
 
-  // Skrzydła (4)
   { id: 'wings_butterfly', cat: 'wings',    val: 'wings_butterfly', name: 'Skrzydła Motyla',   ico: '🦋', price: 85,  reqLvl: 9 },
   { id: 'wings_fairy',     cat: 'wings',    val: 'wings_fairy',     name: 'Skrzydła Wróżki',   ico: '🧚', price: 110, reqLvl: 15 },
   { id: 'wings_crystal',   cat: 'wings',    val: 'wings_crystal',   name: 'Skrzydła Kryształu',ico: '💎', price: 165, reqLvl: 22 },
   { id: 'wings_angel',     cat: 'wings',    val: 'wings_angel',     name: 'Skrzydła Anioła',   ico: '🪽', price: 210, reqLvl: 28 },
 
-  // W łapce (4)
   { id: 'hand_balloon',   cat: 'hand',      val: 'hand_balloon',   name: 'Różowy Balonik',     ico: '🎈', price: 35,  reqLvl: 3 },
   { id: 'hand_lantern',   cat: 'hand',      val: 'hand_lantern',   name: 'Magiczna Latarenka', ico: '🏮', price: 55,  reqLvl: 7 },
   { id: 'hand_wand',      cat: 'hand',      val: 'hand_wand',      name: 'Magiczna Różdżka',   ico: '🪄', price: 90,  reqLvl: 11 },
   { id: 'hand_sword',     cat: 'hand',      val: 'hand_sword',     name: 'Kryształowy Mieczyk',ico: '🗡️', price: 130, reqLvl: 16 },
 
-  // Aury (4)
   { id: 'aura_stars',     cat: 'aura',      val: 'aura_stars',     name: 'Gwiezdny Pył',       ico: '✨', price: 75,  reqLvl: 8 },
   { id: 'aura_hearts',    cat: 'aura',      val: 'aura_hearts',    name: 'Aura Serduszek',     ico: '💖', price: 105, reqLvl: 14 },
   { id: 'aura_rainbow',   cat: 'aura',      val: 'aura_rainbow',   name: 'Tęczowa Poświata',   ico: '🌈', price: 175, reqLvl: 24 },
   { id: 'aura_legend',    cat: 'aura',      val: 'aura_legend',    name: 'Aura Królowej',      ico: '🌟', price: 260, reqLvl: 40 },
 
-  // Towarzysze (4)
   { id: 'comp_butterfly', cat: 'companion', val: 'comp_butterfly', name: 'Błękitny Motyl',     ico: '🦋', price: 60,  reqLvl: 7 },
   { id: 'comp_puppy',     cat: 'companion', val: 'comp_puppy',     name: 'Złoty Piesek',       ico: '🐶', price: 110, reqLvl: 10 },
   { id: 'comp_owl',       cat: 'companion', val: 'comp_owl',       name: 'Śnieżna Sówka',      ico: '🦉', price: 170, reqLvl: 20 },
   { id: 'comp_dragon',    cat: 'companion', val: 'comp_dragon',    name: 'Baby Smoczek',       ico: '🐉', price: 240, reqLvl: 30 },
 
-  // Rezydencja Poz. 1–4 (4)
   { id: 'house_1',        cat: 'house',     val: 1,                name: 'Przytulny Domek',    ico: '🏡', price: 0,   reqLvl: 1 },
   { id: 'house_2',        cat: 'house',     val: 2,                name: 'Królewska Willa',    ico: '🏘️', price: 95,  reqLvl: 8 },
   { id: 'house_3',        cat: 'house',     val: 3,                name: 'Bajkowy Zamek',      ico: '🏰', price: 190, reqLvl: 20 },
   { id: 'house_4',        cat: 'house',     val: 4,                name: 'Kryształowy Pałac',  ico: '👑', price: 320, reqLvl: 30 },
 
-  // Ogród & Dekoracje wyspy (6)
   { id: 'garden_flowers',   cat: 'garden',  val: 'garden_flowers',   name: 'Kwiatowa Łąka',     ico: '🌷', price: 30,  reqLvl: 2 },
   { id: 'garden_lanterns',  cat: 'garden',  val: 'garden_lanterns',  name: 'Sznur Lampionów',   ico: '🏮', price: 60,  reqLvl: 6 },
   { id: 'garden_mushrooms', cat: 'garden',  val: 'garden_mushrooms', name: 'Świecące Grzybki',  ico: '🍄', price: 75,  reqLvl: 9 },
@@ -105,7 +100,6 @@ export const SHOP_ITEMS = Object.freeze([
   { id: 'garden_gazebo',    cat: 'garden',  val: 'garden_gazebo',    name: 'Złota Altanka',     ico: '⛩️', price: 145, reqLvl: 18 },
   { id: 'garden_rainbow',   cat: 'garden',  val: 'garden_rainbow',   name: 'Tęczowy Łuk',       ico: '🌈', price: 185, reqLvl: 22 },
 
-  // Smakołyki jednorazowe (3)
   { id: 'treat_berry',    cat: 'treat',     val: 'berry',    name: 'Leśna Truskawka',    ico: '🍓', price: 5,   reqLvl: 1, mood: 12 },
   { id: 'treat_cupcake',  cat: 'treat',     val: 'cupcake',  name: 'Złota Babeczka',     ico: '🧁', price: 8,   reqLvl: 1, mood: 20 },
   { id: 'treat_elixir',   cat: 'treat',     val: 'elixir',   name: 'Gwiazdkowy Koktajl', ico: '🍹', price: 12,  reqLvl: 1, mood: 32 }
@@ -193,7 +187,7 @@ export function renderKingdomView(container, callbacks = {}) {
   if (!container) return () => {};
   ensurePouStyles();
 
-  let subTab = 'studio'; // 'studio' | 'road' | 'missions'
+  let subTab = 'studio'; // 'studio' | 'road' | 'missions' | 'eyetest'
   let shopCat = 'hat';
   let toastMsg = '';
   let worldCtrl = null;
@@ -215,6 +209,7 @@ export function renderKingdomView(container, callbacks = {}) {
     const daily = getDailyLimitStatus(pet, cfg);
     const unclaimedLevels = LEVEL_MILESTONES.filter((m) => pet.level >= m.level && !pet.claimedLevelRewards.includes(m.level)).length;
     const readyMissions = countAvailableMissionRewards(pet);
+    const eyeSummary = getLatestEyeTestSummary(pet);
 
     container.querySelectorAll('[data-theme]').forEach((b) => {
       b.classList.toggle('active', b.dataset.theme === (pet.dayTimeTheme || 'sunset'));
@@ -275,6 +270,30 @@ export function renderKingdomView(container, callbacks = {}) {
               </div>`;
           }).join('')}
         </div>`;
+    } else if (subTab === 'eyetest') {
+      const histRows = eyeSummary.history.map((h) => `
+        <div class="kl-pou-stat" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span style="font-size:0.82rem;color:#c9d6f2;">📅 ${escapeHtml(h.date)}</span>
+          <strong style="color:#ffe5a3;">${h.minMm} mm</strong>
+          <span style="font-size:0.8rem;color:#9bf3b4;">${h.correct}/${h.total} • ${h.score}/100</span>
+        </div>`).join('');
+
+      bodyHtml = `
+        <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px;">
+          <p style="margin:0;font-size:0.88rem;color:#d2dcf4;line-height:1.48;">
+            Krótka, 20-sekundowa zabawa w okularach anaglifowych (L-Zielony / P-Czerwony): wskazujesz, w którą stronę patrzą ząbki zielonej literki <strong>E</strong>.
+            ${eyeSummary.due
+              ? '<br/><strong style="color:#ffe39d;">🎁 Cotygodniowy bonus jest gotowy: +40 XP i +30 💎!</strong>'
+              : '<br/><span style="color:#9bf3b4;">✓ Test z tego tygodnia zaliczony! Możesz poćwiczyć ponownie dla zabawy (+10 XP).</span>'}
+          </p>
+          <div>
+            <button type="button" id="kl-run-eyetest" class="kl-pou-btn kl-pou-btn-gold">👁️ Rozpocznij 20s Mini-Test Ostrych Oczu</button>
+          </div>
+          ${eyeSummary.count > 0 ? `
+            <div style="font-size:0.84rem;font-weight:800;color:#ffe39d;margin-top:4px;">Ostatnie pomiary (mniejsze mm = ostrzejszy wzrok):</div>
+            <div style="display:flex;flex-direction:column;gap:6px;">${histRows}</div>
+          ` : '<div style="font-size:0.82rem;color:#9eb0d8;">Brak zapisanych testów — wykonaj swój pierwszy 20-sekundowy pomiar!</div>'}
+        </div>`;
     } else {
       bodyHtml = '<div id="kl-missions-host"></div>';
     }
@@ -309,6 +328,7 @@ export function renderKingdomView(container, callbacks = {}) {
           <button type="button" class="kl-pou-pill ${subTab === 'studio' ? 'active' : ''}" data-sub="studio">👗 Studio (${SHOP_ITEMS.length})</button>
           <button type="button" class="kl-pou-pill ${subTab === 'road' ? 'active' : ''}" data-sub="road">🏆 Ścieżka XP ${unclaimedLevels > 0 ? `(${unclaimedLevels} 🎁)` : ''}</button>
           <button type="button" class="kl-pou-pill ${subTab === 'missions' ? 'active' : ''}" data-sub="missions">🎯 Misje & Odznaki ${readyMissions > 0 ? `(${readyMissions} 🎁)` : ''}</button>
+          <button type="button" class="kl-pou-pill ${subTab === 'eyetest' ? 'active' : ''}" data-sub="eyetest">👁️ Mini-Test 20s ${eyeSummary.due ? '✨' : ''}</button>
         </div>
         <div class="kl-pou-msg">${escapeHtml(toastMsg)}</div>
         ${bodyHtml}
@@ -351,6 +371,16 @@ export function renderKingdomView(container, callbacks = {}) {
     host.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => {
       shopCat = b.dataset.cat; toastMsg = ''; renderPanelOnly();
     }));
+    host.querySelector('#kl-run-eyetest')?.addEventListener('click', () => {
+      openWeeklyEyeTestModal({
+        onComplete: (res) => {
+          toastMsg = `👁️ Zapisano wynik Mini-Testu: ${res.minMm} mm (${res.score}/100)!`;
+          worldCtrl?.triggerCelebration('levelup');
+          callbacks.onStateChanged?.();
+          renderPanelOnly();
+        }
+      });
+    });
     host.querySelector('#kl-pou-savename')?.addEventListener('click', () => {
       const val = String(host.querySelector('#kl-pou-name')?.value || '').trim();
       if (!val) return;
