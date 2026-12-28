@@ -1,7 +1,6 @@
 /**
- * Królestwo Leny v5.5 — Pełnoekranowy, bezsłowny silnik „True Pou”
- * Krok 8.2 | ResizeObserver + DPR | Wielki pupil (~42% ekranu na smartfonie!) | 4 prawdziwe pokoje
- * Zero dźwięku, zero białych błysków, zero NaN, pełna mimika niewerbalna!
+ * Królestwo Leny MAX — Pełnoekranowy, bezsłowny silnik „True Pou”
+ * Krok 10.1b | Podniesiona podłoga H*0.73 + jasna Kuchnia/Łazienka + budzenie przy myciu!
  */
 
 import { clamp } from './storage.js';
@@ -33,9 +32,9 @@ const SKY_THEMES = Object.freeze({
 const DIRT_OFFSETS = Object.freeze([[-14, 10, 7.5], [16, 4, 6.5], [-17, -20, 6], [14, -18, 5.5]]);
 
 function computeLayout(W, H) {
-  const S = clamp(Math.min(W * 0.0053, H * 0.00385), 1.02, 2.55, 1.65);
+  const S = clamp(Math.min(W * 0.0053, H * 0.00375), 1.0, 2.5, 1.6);
   const cx = W * 0.5;
-  const floorY = H * 0.77;
+  const floorY = H * 0.725; // Wyżej nad półką jedzenia & paskiem Androida!
   const bodyY = floorY - 31 * S;
   const mouthY = bodyY - 19 * S;
   return { W, H, S, cx, floorY, bodyY, mouthY };
@@ -76,8 +75,6 @@ function drawRoomBase(ctx, L, roomTheme, tileH = 0) {
   const g = ctx.createLinearGradient(0, 0, 0, L.floorY);
   g.addColorStop(0, rw.w1); g.addColorStop(1, rw.w2);
   ctx.fillStyle = g; ctx.fillRect(0, 0, L.W, L.H);
-
-  // Delikatny wzór tapety / kafelków
   ctx.save();
   try {
     ctx.strokeStyle = rw.tile; ctx.lineWidth = 1.5;
@@ -85,11 +82,8 @@ function drawRoomBase(ctx, L, roomTheme, tileH = 0) {
       for (let y = 0; y < L.floorY; y += tileH) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(L.W, y); ctx.stroke(); }
       for (let x = 0; x < L.W; x += tileH * 1.35) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, L.floorY); ctx.stroke(); }
     } else {
-      for (let x = 22; x < L.W; x += 46) {
-        ctx.fillStyle = rw.tile; ctx.fillRect(x, 0, 12, L.floorY);
-      }
+      for (let x = 22; x < L.W; x += 46) { ctx.fillStyle = rw.tile; ctx.fillRect(x, 0, 12, L.floorY); }
     }
-    // Podłoga + listwa
     ctx.fillStyle = rw.floor; ctx.fillRect(0, L.floorY - 8, L.W, L.H - L.floorY + 8);
     ctx.fillStyle = rw.trim; ctx.fillRect(0, L.floorY - 12, L.W, 7);
   } finally { ctx.restore(); }
@@ -97,53 +91,16 @@ function drawRoomBase(ctx, L, roomTheme, tileH = 0) {
 
 function drawKitchenBg(ctx, L, pet, t) {
   drawRoomBase(ctx, L, pet.roomTheme, 42);
-  const winW = clamp(L.W * 0.28, 92, 190, 135);
-  const winH = clamp(L.H * 0.22, 86, 150, 118);
+  const winW = clamp(L.W * 0.28, 92, 190, 135); const winH = clamp(L.H * 0.22, 84, 145, 114);
   drawWindowSky(ctx, clamp(L.W * 0.08, 16, 80, 28), L.H * 0.19, winW, winH, pet.dayTimeTheme || 'sunset', t);
-
-  // Przytulny drewniany blat z talerzykiem pod pupilem
   const counterY = L.floorY - 12;
   const cg = ctx.createLinearGradient(0, counterY, 0, L.H);
   cg.addColorStop(0, '#c8915c'); cg.addColorStop(0.18, '#a66f42'); cg.addColorStop(1, '#5e3b24');
   ctx.fillStyle = cg; ctx.fillRect(0, counterY, L.W, L.H - counterY);
   ctx.fillStyle = 'rgba(255,235,205,0.28)'; ctx.fillRect(0, counterY, L.W, 6);
-
-  // Talerzyk tuż przed pupilem
   ctx.fillStyle = 'rgba(255,252,245,0.92)';
   ctx.beginPath(); ctx.ellipse(L.cx, L.floorY + 4, 52 * L.S * 0.65, 11 * L.S * 0.55, 0, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#d7ccb8'; ctx.lineWidth = 2; ctx.stroke();
-}
-
-function drawBathBg(ctx, L, pet, t, spongePos, showerRect) {
-  drawRoomBase(ctx, L, pet.roomTheme, 34);
-  const winW = clamp(L.W * 0.22, 74, 150, 100);
-  drawWindowSky(ctx, clamp(L.W * 0.07, 14, 64, 24), L.H * 0.20, winW, winW * 0.85, pet.dayTimeTheme || 'sunset', t);
-
-  // Rura i słuchawka prysznica u góry (klik/ciągnięcie włącza wodę!)
-  ctx.save();
-  try {
-    const sx = showerRect.x; const sy = showerRect.y;
-    ctx.strokeStyle = '#cfd8e8'; ctx.lineWidth = 10; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, sy - 14); ctx.stroke();
-    ctx.fillStyle = '#dce6f5';
-    ctx.beginPath(); ctx.moveTo(sx - 34, sy + 8); ctx.quadraticCurveTo(sx, sy - 22, sx + 34, sy + 8); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#7bb9eb'; ctx.fillRect(sx - 28, sy + 8, 56, 6);
-
-    // Miękki dywanik + biała wanna pod pupilem
-    ctx.fillStyle = '#ff9ebe'; ctx.beginPath(); ctx.ellipse(L.cx, L.floorY + 28, clamp(L.W * 0.34, 110, 220, 150), 22, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#f5f9ff';
-    ctx.beginPath(); ctx.roundRect(L.cx - 88 * L.S * 0.62, L.floorY - 22, 176 * L.S * 0.62, 46, [12, 12, 34, 34]); ctx.fill();
-    ctx.strokeStyle = '#c9d7ec'; ctx.lineWidth = 4; ctx.stroke();
-
-    // Gumowa kaczuszka na brzegu wanny
-    const dkX = L.cx + 76 * L.S * 0.56; const dkY = L.floorY - 28 + Math.sin(t * 2.5) * 2;
-    ctx.fillStyle = '#ffd954'; ctx.beginPath(); ctx.ellipse(dkX, dkY, 13, 9, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(dkX - 7, dkY - 9, 7, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ff8c42'; ctx.beginPath(); ctx.moveTo(dkX - 13, dkY - 9); ctx.lineTo(dkX - 19, dkY - 7); ctx.lineTo(dkX - 13, dkY - 5); ctx.closePath(); ctx.fill();
-
-    // Gąbka na półeczce (lub pod palcem!)
-    drawSponge(ctx, spongePos.x, spongePos.y, spongePos.dragging ? 1.15 : 1);
-  } finally { ctx.restore(); }
 }
 
 function drawSponge(ctx, x, y, sc = 1) {
@@ -154,19 +111,38 @@ function drawSponge(ctx, x, y, sc = 1) {
     ctx.fillStyle = '#ffe052'; ctx.strokeStyle = '#e0aa22'; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.roundRect(-26, -16, 52, 30, 10); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#e8b92e';
-    [[-14, -4, 3.2], [2, -8, 2.6], [14, 2, 3.5], [-2, 6, 3], [-16, 7, 2.2]].forEach(([px, py, pr]) => {
-      ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
-    });
+    [[-14, -4, 3.2], [2, -8, 2.6], [14, 2, 3.5], [-2, 6, 3], [-16, 7, 2.2]].forEach(([px, py, pr]) => { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); });
+  } finally { ctx.restore(); }
+}
+
+function drawBathBg(ctx, L, pet, t, spongePos, showerRect) {
+  drawRoomBase(ctx, L, pet.roomTheme, 34);
+  const winW = clamp(L.W * 0.22, 74, 150, 100);
+  drawWindowSky(ctx, clamp(L.W * 0.07, 14, 64, 24), L.H * 0.20, winW, winW * 0.85, pet.dayTimeTheme || 'sunset', t);
+  ctx.save();
+  try {
+    const sx = showerRect.x; const sy = showerRect.y;
+    ctx.strokeStyle = '#cfd8e8'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, sy - 14); ctx.stroke();
+    ctx.fillStyle = '#dce6f5'; ctx.beginPath(); ctx.moveTo(sx - 34, sy + 8); ctx.quadraticCurveTo(sx, sy - 22, sx + 34, sy + 8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#7bb9eb'; ctx.fillRect(sx - 28, sy + 8, 56, 6);
+
+    ctx.fillStyle = '#ff9ebe'; ctx.beginPath(); ctx.ellipse(L.cx, L.floorY + 26, clamp(L.W * 0.34, 110, 220, 150), 20, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f5f9ff'; ctx.beginPath(); ctx.roundRect(L.cx - 88 * L.S * 0.62, L.floorY - 22, 176 * L.S * 0.62, 44, [12, 12, 34, 34]); ctx.fill();
+    ctx.strokeStyle = '#c9d7ec'; ctx.lineWidth = 4; ctx.stroke();
+
+    const dkX = L.cx + 76 * L.S * 0.56; const dkY = L.floorY - 28 + Math.sin(t * 2.5) * 2;
+    ctx.fillStyle = '#ffd954'; ctx.beginPath(); ctx.ellipse(dkX, dkY, 13, 9, 0, 0, Math.PI * 2); ctx.arc(dkX - 7, dkY - 9, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff8c42'; ctx.beginPath(); ctx.moveTo(dkX - 13, dkY - 9); ctx.lineTo(dkX - 19, dkY - 7); ctx.lineTo(dkX - 13, dkY - 5); ctx.closePath(); ctx.fill();
+
+    drawSponge(ctx, spongePos.x, spongePos.y, spongePos.dragging ? 1.15 : 1);
   } finally { ctx.restore(); }
 }
 
 function drawSleepBg(ctx, L, pet, t, lampPos) {
   drawRoomBase(ctx, L, pet.roomTheme, 0);
-  const winW = clamp(L.W * 0.28, 92, 185, 130);
-  const winH = clamp(L.H * 0.22, 86, 145, 115);
+  const winW = clamp(L.W * 0.28, 92, 185, 130); const winH = clamp(L.H * 0.22, 86, 145, 115);
   drawWindowSky(ctx, clamp(L.W * 0.08, 16, 80, 28), L.H * 0.20, winW, winH, pet.isSleeping ? 'night' : (pet.dayTimeTheme || 'sunset'), t);
-
-  // Przytulne łóżeczko z poduszką pod pupilem
   const bw = Math.min(L.W * 0.84, 155 * L.S * 0.92);
   ctx.save();
   try {
@@ -174,37 +150,27 @@ function drawSleepBg(ctx, L, pet, t, lampPos) {
     ctx.fillStyle = '#fff5ea'; ctx.beginPath(); ctx.ellipse(L.cx, L.floorY - 22, bw * 0.44, 22, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#6c79c7'; ctx.beginPath(); ctx.roundRect(L.cx - bw / 2 + 6, L.floorY - 8, bw - 12, 36, 14); ctx.fill();
 
-    // Wisząca lampka ze sznureczkiem (klik/pociągnięcie gasi światło!)
     const lx = lampPos.x; const ly = lampPos.y;
-    ctx.strokeStyle = '#d4c39c'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(lx, ly - 16); ctx.stroke();
-    // Sznurek do pociągania
-    ctx.strokeStyle = '#f5d27a'; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.moveTo(lx + 16, ly + 4); ctx.lineTo(lx + 16, ly + 36); ctx.stroke();
+    ctx.strokeStyle = '#d4c39c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(lx, ly - 16); ctx.stroke();
+    ctx.strokeStyle = '#f5d27a'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(lx + 16, ly + 4); ctx.lineTo(lx + 16, ly + 36); ctx.stroke();
     ctx.fillStyle = '#ffd96b'; ctx.beginPath(); ctx.arc(lx + 16, ly + 39, 6.5, 0, Math.PI * 2); ctx.fill();
-
     if (!pet.isSleeping) {
       const glow = ctx.createRadialGradient(lx, ly + 6, 8, lx, ly + 6, 120);
       glow.addColorStop(0, 'rgba(255,232,148,0.62)'); glow.addColorStop(1, 'rgba(255,232,148,0)');
       ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(lx, ly + 6, 120, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.fillStyle = pet.isSleeping ? '#545d80' : '#ffea9f';
-    ctx.beginPath(); ctx.arc(lx, ly + 4, 15, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#d49d4b';
-    ctx.beginPath(); ctx.moveTo(lx - 28, ly + 8); ctx.quadraticCurveTo(lx, ly - 32, lx + 28, ly + 8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = pet.isSleeping ? '#545d80' : '#ffea9f'; ctx.beginPath(); ctx.arc(lx, ly + 4, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#d49d4b'; ctx.beginPath(); ctx.moveTo(lx - 28, ly + 8); ctx.quadraticCurveTo(lx, ly - 32, lx + 28, ly + 8); ctx.closePath(); ctx.fill();
   } finally { ctx.restore(); }
 }
 
 function drawOutdoorIslandBg(ctx, L, pet, t) {
   const themeKey = pet.dayTimeTheme || 'sunset';
   const th = SKY_THEMES[themeKey] || SKY_THEMES.sunset;
-  const seaY = L.H * 0.56;
-
-  // Niebo
+  const seaY = L.H * 0.54;
   const g = ctx.createLinearGradient(0, 0, 0, seaY + 20);
   g.addColorStop(0, th.top); g.addColorStop(0.5, th.mid); g.addColorStop(1, th.hor);
   ctx.fillStyle = g; ctx.fillRect(0, 0, L.W, seaY + 20);
-
   ctx.save();
   try {
     if (themeKey === 'night') {
@@ -222,31 +188,24 @@ function drawOutdoorIslandBg(ctx, L, pet, t) {
       ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(sunX, sunY, 140, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#fff5cf'; ctx.beginPath(); ctx.arc(sunX, sunY, 26, 0, Math.PI * 2); ctx.fill();
     }
-    // Góry + Ocean
     ctx.fillStyle = th.m1;
     ctx.beginPath(); ctx.moveTo(0, seaY); ctx.quadraticCurveTo(L.W * 0.22, seaY - 95, L.W * 0.48, seaY - 22); ctx.quadraticCurveTo(L.W * 0.76, seaY - 105, L.W, seaY - 12); ctx.lineTo(L.W, seaY + 8); ctx.lineTo(0, seaY + 8); ctx.closePath(); ctx.fill();
     const sea = ctx.createLinearGradient(0, seaY, 0, L.H); sea.addColorStop(0, th.sea1); sea.addColorStop(1, th.sea2);
     ctx.fillStyle = sea; ctx.fillRect(0, seaY, L.W, L.H - seaY);
 
-    // Zielona wyspa wypełniająca dół ekranu
     const meadow = ctx.createRadialGradient(L.cx, L.floorY - 60, 40, L.cx, L.floorY + 30, Math.max(L.W, 420) * 0.65);
     meadow.addColorStop(0, themeKey === 'night' ? '#3d8a68' : '#7ad66c');
     meadow.addColorStop(0.65, themeKey === 'night' ? '#25604d' : '#43a355');
     meadow.addColorStop(1, themeKey === 'night' ? '#173e38' : '#2a6f45');
-    ctx.fillStyle = meadow;
-    ctx.beginPath(); ctx.ellipse(L.cx, L.floorY + L.H * 0.14, L.W * 0.68, L.H * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = meadow; ctx.beginPath(); ctx.ellipse(L.cx, L.floorY + L.H * 0.14, L.W * 0.68, L.H * 0.28, 0, 0, Math.PI * 2); ctx.fill();
 
-    // Tęczowy łuk z ogrodu
     const garden = Array.isArray(pet.equipped?.garden) ? pet.equipped.garden : [];
     if (garden.includes('garden_rainbow')) {
       ['rgba(255,105,120,0.34)','rgba(255,205,95,0.34)','rgba(110,235,160,0.34)','rgba(115,190,255,0.34)'].forEach((c, idx) => {
         ctx.strokeStyle = c; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(L.cx, L.floorY - 12, Math.min(L.W * 0.44, 240) - idx * 7, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
       });
     }
-
-    // Mini Pałac / Domek Poz. 1–4 z tyłu po lewej!
-    const px = Math.max(58, L.cx - 125 * L.S * 0.85);
-    const py = L.floorY - 40;
+    const px = Math.max(58, L.cx - 125 * L.S * 0.85); const py = L.floorY - 40;
     const hLvl = Math.round(clamp(pet.houseLevel, 1, 4, 1));
     ctx.fillStyle = hLvl >= 4 ? '#eaf3ff' : (hLvl === 3 ? '#eee6f8' : '#fff0db');
     ctx.beginPath(); ctx.roundRect(px - 32, py - 38 - hLvl * 10, 64, 38 + hLvl * 10, 9); ctx.fill();
@@ -254,18 +213,12 @@ function drawOutdoorIslandBg(ctx, L, pet, t) {
     ctx.beginPath(); ctx.moveTo(px - 38, py - 36 - hLvl * 10); ctx.lineTo(px, py - 74 - hLvl * 14); ctx.lineTo(px + 38, py - 36 - hLvl * 10); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#ffe27c'; ctx.beginPath(); ctx.arc(px, py - 24 - hLvl * 4, 7, 0, Math.PI * 2); ctx.fill();
 
-    // Drzewko & Dekoracje ogrodu
-    const sway = Math.sin(t * 1.5) * 3;
-    const tx = Math.min(L.W - 50, L.cx + 128 * L.S * 0.82);
+    const sway = Math.sin(t * 1.5) * 3; const tx = Math.min(L.W - 50, L.cx + 128 * L.S * 0.82);
     ctx.fillStyle = '#6c4936'; ctx.fillRect(tx - 6, L.floorY - 92, 12, 54);
     ctx.fillStyle = themeKey === 'night' ? '#4998a8' : '#ff9ebc';
     ctx.beginPath(); ctx.arc(tx + sway, L.floorY - 102, 30, 0, Math.PI * 2); ctx.arc(tx - 20 + sway, L.floorY - 88, 22, 0, Math.PI * 2); ctx.arc(tx + 22 + sway, L.floorY - 88, 22, 0, Math.PI * 2); ctx.fill();
 
-    if (garden.includes('garden_flowers')) {
-      [[-90, 26, '#ff8cb8'], [-62, 36, '#ffd96b'], [72, 32, '#ffd96b'], [102, 24, '#c7a2ff']].forEach(([ox, oy, fc]) => {
-        ctx.fillStyle = fc; ctx.beginPath(); ctx.arc(L.cx + ox, L.floorY + oy, 6, 0, Math.PI * 2); ctx.fill();
-      });
-    }
+    if (garden.includes('garden_flowers')) [[-90, 26, '#ff8cb8'], [-62, 36, '#ffd96b'], [72, 32, '#ffd96b'], [102, 24, '#c7a2ff']].forEach(([ox, oy, fc]) => { ctx.fillStyle = fc; ctx.beginPath(); ctx.arc(L.cx + ox, L.floorY + oy, 6, 0, Math.PI * 2); ctx.fill(); });
     if (garden.includes('garden_fountain')) {
       const fx = Math.min(L.W - 60, L.cx + 115); const fy = L.floorY - 14;
       ctx.fillStyle = '#dce8ff'; ctx.beginPath(); ctx.ellipse(fx, fy, 26, 9, 0, 0, Math.PI * 2); ctx.fill();
@@ -273,15 +226,9 @@ function drawOutdoorIslandBg(ctx, L, pet, t) {
       ctx.beginPath(); ctx.moveTo(fx, fy - 2); ctx.quadraticCurveTo(fx - 10, fy - 22, fx - 14, fy - 2); ctx.moveTo(fx, fy - 2); ctx.quadraticCurveTo(fx + 10, fy - 22, fx + 14, fy - 2); ctx.stroke();
     }
     if (garden.includes('garden_lanterns')) {
-      ctx.strokeStyle = 'rgba(255,218,118,0.6)'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(0, L.H * 0.25); ctx.quadraticCurveTo(L.W * 0.5, L.H * 0.34, L.W, L.H * 0.25); ctx.stroke();
-      for (let i = 1; i <= 5; i += 1) {
-        const lx = (L.W / 6) * i; const ly = L.H * (0.25 + 0.045 * Math.sin((i / 6) * Math.PI));
-        ctx.fillStyle = '#ffe588'; ctx.beginPath(); ctx.arc(lx, ly + 4, 5, 0, Math.PI * 2); ctx.fill();
-      }
+      ctx.strokeStyle = 'rgba(255,218,118,0.6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, L.H * 0.25); ctx.quadraticCurveTo(L.W * 0.5, L.H * 0.34, L.W, L.H * 0.25); ctx.stroke();
+      for (let i = 1; i <= 5; i += 1) { ctx.fillStyle = '#ffe588'; ctx.beginPath(); ctx.arc((L.W / 6) * i, L.H * (0.25 + 0.045 * Math.sin((i / 6) * Math.PI)) + 4, 5, 0, Math.PI * 2); ctx.fill(); }
     }
-
-    // Towarzysz
     const comp = pet.equipped?.companion;
     if (comp === 'comp_puppy') {
       const cx2 = L.cx + 92 * L.S * 0.72; const cy2 = L.floorY - 6 + Math.abs(Math.sin(t * 3.5)) * -5;
@@ -301,12 +248,10 @@ function drawOutdoorIslandBg(ctx, L, pet, t) {
   } finally { ctx.restore(); }
 }
 
-function drawPetBig(ctx, L, pet, t, state) {
+function drawPetBig(ctx, L, pet, t, state, room) {
   const chubRatio = clamp(pet.chubbiness ?? 28, 0, 100, 28) / 100;
-  const bodyRx = 27 + chubRatio * 18;
-  const bodyRy = 25 + chubRatio * 8;
-  const headRx = 29 + chubRatio * 8;
-  const headRy = 25 + chubRatio * 3;
+  const bodyRx = 27 + chubRatio * 18; const bodyRy = 25 + chubRatio * 8;
+  const headRx = 29 + chubRatio * 8; const headRy = 25 + chubRatio * 3;
   const sleeping = Boolean(pet.isSleeping);
   const breathe = Math.sin(t * (sleeping ? 1.5 : 2.6)) * (sleeping ? 2.4 : 1.6);
   const headShake = state.shakeNoTimer > 0 ? Math.sin(t * 34) * 10 : 0;
@@ -314,63 +259,47 @@ function drawPetBig(ctx, L, pet, t, state) {
   const pal = FUR_PALETTES[pet.furColor] || FUR_PALETTES.cream;
   const eq = pet.equipped || {};
 
-  // Squash & Stretch przy głaskaniu / podskoku
-  const sx = state.squashX;
-  const sy = state.squashY;
-
   ctx.save();
   try {
-    // Cień pod pupilem
     ctx.fillStyle = 'rgba(10,16,28,0.28)';
     ctx.beginPath(); ctx.ellipse(L.cx, L.floorY + 2, (bodyRx + 14) * L.S * 0.72, 11 * L.S * 0.65, 0, 0, Math.PI * 2); ctx.fill();
 
-    // Skala i sprężyste odbicie względem stóp pupila!
     ctx.translate(L.cx, L.floorY - state.bounceY);
-    ctx.scale(L.S * sx, L.S * sy);
+    ctx.scale(L.S * state.squashX, L.S * state.squashY);
     ctx.rotate(wobble);
 
     const cy = -30 + breathe * 0.5;
     const headY = cy - 26 - chubRatio * 2;
 
-    // 1) Aura
     if (eq.aura) {
       const ag = ctx.createRadialGradient(0, cy - 10, 14, 0, cy - 10, 72 + chubRatio * 10);
       ag.addColorStop(0, eq.aura === 'aura_hearts' ? 'rgba(255,132,188,0.34)' : (eq.aura === 'aura_rainbow' ? 'rgba(130,225,255,0.34)' : 'rgba(255,222,122,0.36)'));
       ag.addColorStop(1, 'rgba(255,222,122,0)');
       ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(0, cy - 10, 72 + chubRatio * 10, 0, Math.PI * 2); ctx.fill();
     }
-
-    // 2) Skrzydła
     if (eq.wings) {
       const wf = sleeping ? 0 : Math.sin(t * 4.5) * 6;
       ctx.fillStyle = eq.wings === 'wings_angel' ? 'rgba(255,252,245,0.88)' : (eq.wings === 'wings_crystal' ? 'rgba(148,236,255,0.78)' : 'rgba(255,190,235,0.78)');
       ctx.beginPath(); ctx.ellipse(-bodyRx - 10, cy - 14 + wf, 24, 14, -0.42, 0, Math.PI * 2); ctx.ellipse(bodyRx + 10, cy - 14 + wf, 24, 14, 0.42, 0, Math.PI * 2); ctx.fill();
     }
-
-    // 3) Ogonek
     ctx.strokeStyle = pal.dark; ctx.lineWidth = 9; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(bodyRx - 4, cy + 10); ctx.quadraticCurveTo(bodyRx + 20, cy + Math.sin(t * (sleeping ? 1.2 : 3.8)) * 7, bodyRx + 16, cy - 16); ctx.stroke();
 
-    // 4) Brzuszek 3D
     const bg = ctx.createRadialGradient(-9, cy - 4, 5, 0, cy + 6, bodyRx + 6);
     bg.addColorStop(0, pal.light); bg.addColorStop(0.65, pal.main); bg.addColorStop(1, pal.dark);
     ctx.fillStyle = bg; ctx.beginPath(); ctx.ellipse(0, cy + 5, bodyRx, bodyRy, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = pal.light; ctx.beginPath(); ctx.ellipse(0, cy + 9, bodyRx * 0.62, bodyRy * 0.62, 0, 0, Math.PI * 2); ctx.fill();
 
-    // Głowa z ew. kręceniem „nie” (shakeNo!)
     ctx.save();
     ctx.translate(headShake, 0);
 
-    // 5) Uszka
     if (pet.species === 'bunny') {
       [-15, 15].forEach((dx) => {
         ctx.fillStyle = pal.main; ctx.beginPath(); ctx.ellipse(dx, headY - 33, 9, 23, dx < 0 ? -0.15 : 0.15, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = pal.ear; ctx.beginPath(); ctx.ellipse(dx, headY - 32, 4.5, 14, dx < 0 ? -0.15 : 0.15, 0, Math.PI * 2); ctx.fill();
       });
     } else if (pet.species === 'dragon') {
-      [-15, 15].forEach((dx) => {
-        ctx.fillStyle = '#f5cb69'; ctx.beginPath(); ctx.moveTo(dx - 5, headY - 17); ctx.lineTo(dx + (dx < 0 ? -6 : 6), headY - 35); ctx.lineTo(dx + 5, headY - 17); ctx.closePath(); ctx.fill();
-      });
+      [-15, 15].forEach((dx) => { ctx.fillStyle = '#f5cb69'; ctx.beginPath(); ctx.moveTo(dx - 5, headY - 17); ctx.lineTo(dx + (dx < 0 ? -6 : 6), headY - 35); ctx.lineTo(dx + 5, headY - 17); ctx.closePath(); ctx.fill(); });
     } else {
       const eh = pet.species === 'fox' ? 37 : 31;
       [-1, 1].forEach((s) => {
@@ -379,28 +308,24 @@ function drawPetBig(ctx, L, pet, t, state) {
       });
     }
 
-    // 6) Głowa 3D
     const hg = ctx.createRadialGradient(-9, headY - 10, 5, 0, headY, headRx + 4);
     hg.addColorStop(0, pal.light); hg.addColorStop(0.68, pal.main); hg.addColorStop(1, pal.dark);
     ctx.fillStyle = hg; ctx.beginPath(); ctx.ellipse(0, headY, headRx, headRy, 0, 0, Math.PI * 2); ctx.fill();
 
-    // Plamki błotka
     const dirtCount = Math.round(clamp(pet.dirtSpots || 0, 0, 4, 0));
     for (let i = 0; i < dirtCount; i += 1) {
       const [dx, dy, dr] = DIRT_OFFSETS[i];
       ctx.fillStyle = 'rgba(112,78,52,0.72)'; ctx.beginPath(); ctx.ellipse(dx, cy + dy, dr, dr * 0.72, i * 0.5, 0, Math.PI * 2); ctx.fill();
     }
 
-    // 7) Śledzenie wzrokiem (Eye-tracking!)
-    const blink = sleeping || state.showerTimer > 0.2 || (t % 4.6) > 4.44;
+    const blink = (sleeping && !state.mouthOpen) || state.showerTimer > 0.2 || (t % 4.6) > 4.44;
     const tired = !sleeping && (pet.energy ?? 90) < 42;
     const lookX = sleeping ? 0 : clamp(state.lookDx, -3.2, 3.2, 0);
     const lookY = sleeping ? 0 : clamp(state.lookDy, -2.6, 2.6, 0);
 
     [-11, 11].forEach((dx) => {
       if (blink) {
-        ctx.strokeStyle = '#241c2e'; ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.arc(dx, headY - 1, 5.2, 0.15, Math.PI - 0.15); ctx.stroke();
+        ctx.strokeStyle = '#241c2e'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(dx, headY - 1, 5.2, 0.15, Math.PI - 0.15); ctx.stroke();
       } else {
         ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(dx, headY - 2, 6.2, tired ? 4.4 : 7.0, 0, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#1d1729'; ctx.beginPath(); ctx.ellipse(dx + lookX * 0.75, headY - 2 + lookY * 0.65, 4.1, tired ? 3.2 : 4.8, 0, 0, Math.PI * 2); ctx.fill();
@@ -408,13 +333,11 @@ function drawPetBig(ctx, L, pet, t, state) {
       }
     });
 
-    // Rumieńce & nosek
     ctx.fillStyle = 'rgba(255,140,168,0.44)';
     ctx.beginPath(); ctx.ellipse(-18 - chubRatio * 4, headY + 5, 5.5 + chubRatio * 2, 3.4, 0, 0, Math.PI * 2); ctx.ellipse(18 + chubRatio * 4, headY + 5, 5.5 + chubRatio * 2, 3.4, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#e07a94'; ctx.beginPath(); ctx.arc(0, headY + 3, 2.8, 0, Math.PI * 2); ctx.fill();
 
-    // 8) Buzia: otwiera szeroko (anticipation!), chrupie (chew!), ziewa, smutna lub uśmiech!
-    if (state.mouthOpen && !sleeping) {
+    if (state.mouthOpen) {
       ctx.fillStyle = '#7f2c46'; ctx.beginPath(); ctx.ellipse(0, headY + 11, 8.5, 9.5, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#f2829b'; ctx.beginPath(); ctx.ellipse(0, headY + 16, 5.5, 3.2, 0, 0, Math.PI * 2); ctx.fill();
     } else if (state.chewTimer > 0) {
@@ -429,8 +352,8 @@ function drawPetBig(ctx, L, pet, t, state) {
       ctx.beginPath(); ctx.arc(-3.5, headY + 6.5, 3.5, 0.1, Math.PI - 0.1); ctx.arc(3.5, headY + 6.5, 3.5, 0.1, Math.PI - 0.1); ctx.stroke();
     }
 
-    // 9) Szlafmyca albo czapeczka
-    if (sleeping) {
+    // Szlafmyca TYLKO w Sypialni lub gdy drzemie — poza Sypialnią widzimy ukochane ubranko!
+    if (sleeping && room === 'sleep') {
       ctx.fillStyle = '#5c6bc0'; ctx.beginPath(); ctx.moveTo(-24, headY - 18); ctx.quadraticCurveTo(2, headY - 56, 34, headY - 22); ctx.lineTo(22, headY - 16); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#eef2ff'; ctx.beginPath(); ctx.ellipse(0, headY - 20, 26, 5.5, 0, 0, Math.PI * 2); ctx.arc(34, headY - 20, 5.5, 0, Math.PI * 2); ctx.fill();
     } else if (eq.hat === 'hat_crown' || eq.hat === 'hat_tiara') {
@@ -447,9 +370,8 @@ function drawPetBig(ctx, L, pet, t, state) {
       ctx.fillStyle = '#ff6d9c'; ctx.beginPath(); ctx.ellipse(-8, headY - 26, 9, 6, -0.25, 0, Math.PI * 2); ctx.ellipse(8, headY - 26, 9, 6, 0.25, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#ffd562'; ctx.beginPath(); ctx.arc(0, headY - 26, 3.5, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.restore(); // koniec głowy
+    ctx.restore();
 
-    // 10) Przedmiot w łapce
     if (eq.hand === 'hand_wand') {
       ctx.strokeStyle = '#e5b869'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(-bodyRx + 2, cy + 6); ctx.lineTo(-bodyRx - 18, cy - 16); ctx.stroke();
       ctx.fillStyle = '#ffe57a'; ctx.beginPath(); ctx.arc(-bodyRx - 19, cy - 18, 7, 0, Math.PI * 2); ctx.fill();
@@ -464,7 +386,6 @@ function drawPetBig(ctx, L, pet, t, state) {
       ctx.fillStyle = '#ffe588'; ctx.beginPath(); ctx.roundRect(-bodyRx - 15, cy - 3, 10, 13, 3); ctx.fill();
     }
 
-    // 11) Chmurka myśli z TYLKO 1 ikonką (ZERO tekstu!)
     const thought = getNeedThoughtIcon(pet);
     if (thought && !state.chewTimer && !state.mouthOpen && !sleeping) {
       const bx = headRx + 18; const by = headY - 26 + Math.sin(t * 2.5) * 3;
@@ -490,7 +411,7 @@ function drawBall(ctx, ball, floorY) {
 }
 
 export function mountWorldScene(canvas, opts = {}) {
-  const { getPetState, getRoom, onPetTap, onBallBounce, onSoapAdd, onBathClean, onLampToggle, onFoodDropped } = opts;
+  const { getPetState, getRoom, onPetTap, onWakeByAction, onBallBounce, onSoapAdd, onBathClean, onLampToggle, onFoodDropped } = opts;
   if (!canvas) return { startFoodDrag: () => {}, feedAnimated: () => {}, triggerCelebration: () => {}, triggerShakeNo: () => {}, startShower: () => {}, getFoamCount: () => 0, destroy: () => {} };
 
   const ctx = canvas.getContext('2d');
@@ -500,10 +421,9 @@ export function mountWorldScene(canvas, opts = {}) {
   function resize() {
     const rect = canvas.getBoundingClientRect();
     cssW = Math.max(240, Math.round(rect.width || canvas.parentElement?.clientWidth || 390));
-    cssH = Math.max(300, Math.round(rect.height || canvas.parentElement?.clientHeight || 480));
+    cssH = Math.max(280, Math.round(rect.height || canvas.parentElement?.clientHeight || 480));
     dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
+    canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     L = computeLayout(cssW, cssH);
     if (!sponge.dragging) { sponge.x = Math.max(54, L.cx - 102); sponge.y = L.floorY - 8; }
@@ -518,9 +438,7 @@ export function mountWorldScene(canvas, opts = {}) {
   const sparks = []; const foam = []; const drops = []; const crumbs = [];
   const sponge = { x: 120, y: 340, dragging: false };
   const ball = { x: 260, y: 0, vx: 0, vy: 0, r: 26, rot: 0 };
-
-  // Aktywne przeciągane lub lecące jedzenie (3 kęsy!)
-  let activeFood = null; // { id, ico, x, y, mode: 'drag'|'fly'|'bite'|'reject', timer, bites, vx, vy }
+  let activeFood = null;
 
   function toLocal(clientX, clientY) {
     const r = canvas.getBoundingClientRect();
@@ -543,16 +461,12 @@ export function mountWorldScene(canvas, opts = {}) {
   }
 
   function spawnCrumbs(x, y, color = '#ffe08a') {
-    for (let i = 0; i < 6; i += 1) {
-      crumbs.push({ x, y, vx: (Math.random() - 0.5) * 180, vy: -60 - Math.random() * 110, life: 0.65, r: 3 + Math.random() * 3, color });
-    }
+    for (let i = 0; i < 6; i += 1) crumbs.push({ x, y, vx: (Math.random() - 0.5) * 180, vy: -60 - Math.random() * 110, life: 0.65, r: 3 + Math.random() * 3, color });
   }
 
   function beginBiting(food) {
     activeFood = { ...food, x: L.cx, y: L.mouthY, mode: 'bite', timer: 0.96, bites: 3 };
-    chewTimer = 0.96;
-    spawnCrumbs(L.cx, L.mouthY);
-    squashX = 1.12; squashY = 0.9;
+    chewTimer = 0.96; spawnCrumbs(L.cx, L.mouthY); squashX = 1.12; squashY = 0.9;
   }
 
   function startFoodDrag(foodId, ico, clientX, clientY) {
@@ -563,26 +477,23 @@ export function mountWorldScene(canvas, opts = {}) {
   function feedAnimated(foodId, ico, isFull = false) {
     if (isFull) {
       activeFood = { id: foodId, ico, x: L.cx, y: L.floorY - 12, mode: 'reject', timer: 0.65, bites: 3, vx: 70, vy: -230 };
-      triggerShakeNo();
-      return;
+      triggerShakeNo(); return;
     }
-    activeFood = { id: foodId, ico, x: L.cx, y: L.H - 18, mode: 'fly', timer: 0, bites: 3, vx: 0, vy: 0 };
+    activeFood = { id: foodId, ico, x: L.cx, y: L.H - 26, mode: 'fly', timer: 0, bites: 3, vx: 0, vy: 0 };
   }
 
   function startShower() {
-    showerTimer = 1.75;
-    drops.length = 0;
-    for (let i = 0; i < 20; i += 1) {
-      drops.push({ x: L.cx - 56 + Math.random() * 112, y: 74 + Math.random() * 140, vy: 340 + Math.random() * 150 });
-    }
+    onWakeByAction?.();
+    showerTimer = 1.75; drops.length = 0;
+    for (let i = 0; i < 20; i += 1) drops.push({ x: L.cx - 56 + Math.random() * 112, y: 74 + Math.random() * 140, vy: 340 + Math.random() * 150 });
   }
 
   function addSoapAt(x, y) {
     if (Math.hypot(x - L.cx, y - L.bodyY) > 62 * L.S) return;
     if (foam.length >= 28) return;
+    onWakeByAction?.();
     foam.push({ x: x + (Math.random() - 0.5) * 26, y: y + (Math.random() - 0.5) * 22, r: (10 + Math.random() * 9) * clamp(L.S * 0.65, 0.9, 1.5, 1) });
-    onSoapAdd?.(foam.length);
-    squashX = 1.06; squashY = 0.95;
+    onSoapAdd?.(foam.length); squashX = 1.06; squashY = 0.95;
   }
 
   function getLampPos() { return { x: Math.min(L.W - 58, L.cx + Math.min(115, L.W * 0.28)), y: clamp(L.H * 0.22, 86, 130, 108) }; }
@@ -591,76 +502,49 @@ export function mountWorldScene(canvas, opts = {}) {
   function onPointerDown(e) {
     const p = toLocal(e.clientX, e.clientY);
     const room = getRoom?.() || 'play';
-
     if (room === 'sleep') {
       const lp = getLampPos();
-      if (Math.hypot(p.x - lp.x, p.y - (lp.y + 12)) <= 56) {
-        onLampToggle?.();
-        return;
-      }
+      if (Math.hypot(p.x - lp.x, p.y - (lp.y + 12)) <= 56) { onLampToggle?.(); return; }
     }
-
     if (room === 'bath') {
       const sh = getShowerPos();
       if (Math.hypot(p.x - sh.x, p.y - sh.y) <= 58) { startShower(); return; }
       if (Math.hypot(p.x - sponge.x, p.y - sponge.y) <= 44) { sponge.dragging = true; sponge.x = p.x; sponge.y = p.y; return; }
       if (Math.hypot(p.x - L.cx, p.y - L.bodyY) <= 68 * L.S) { sponge.dragging = true; sponge.x = p.x; sponge.y = p.y; addSoapAt(p.x, p.y); return; }
     }
-
     if (room === 'play' && Math.hypot(p.x - ball.x, p.y - ball.y) <= ball.r + 28) {
       ball.vy = -380; ball.vx = p.x < ball.x ? 150 : -150;
       bounceVel = 140; squashX = 1.14; squashY = 0.88;
       sparks.push({ x: ball.x, y: ball.y - 24, vy: -40, life: 0.8, maxLife: 0.8, icon: '⚽' });
-      onBallBounce?.();
-      return;
+      onBallBounce?.(); return;
     }
-
-    if (Math.hypot(p.x - L.cx, p.y - L.bodyY) <= 72 * L.S) {
-      triggerCelebration('pet');
-      onPetTap?.();
-    }
+    if (Math.hypot(p.x - L.cx, p.y - L.bodyY) <= 72 * L.S) { triggerCelebration('pet'); onPetTap?.(); }
   }
 
   function onPointerMove(e) {
     const p = toLocal(e.clientX, e.clientY);
-    lookDx = (p.x - L.cx) / 48;
-    lookDy = (p.y - L.mouthY) / 48;
-
-    if (activeFood && activeFood.mode === 'drag') {
-      activeFood.x = p.x; activeFood.y = p.y;
-      return;
-    }
-    if (sponge.dragging && (getRoom?.() || 'play') === 'bath') {
-      sponge.x = p.x; sponge.y = p.y;
-      addSoapAt(p.x, p.y);
-    }
+    lookDx = (p.x - L.cx) / 48; lookDy = (p.y - L.mouthY) / 48;
+    if (activeFood && activeFood.mode === 'drag') { activeFood.x = p.x; activeFood.y = p.y; return; }
+    if (sponge.dragging && (getRoom?.() || 'play') === 'bath') { sponge.x = p.x; sponge.y = p.y; addSoapAt(p.x, p.y); }
   }
 
   function onPointerUp() {
     if (activeFood && activeFood.mode === 'drag') {
       const f = activeFood;
-      const dist = Math.hypot(f.x - L.cx, f.y - L.mouthY);
-      if (dist <= 72 * L.S) {
+      if (Math.hypot(f.x - L.cx, f.y - L.mouthY) <= 72 * L.S) {
         const res = onFoodDropped?.(f.id);
         if (res?.ok) beginBiting(f);
         else if (res?.full) { activeFood = { ...f, mode: 'reject', timer: 0.6, vx: 80, vy: -220 }; triggerShakeNo(); }
         else activeFood = null;
-      } else {
-        activeFood = null;
-      }
+      } else activeFood = null;
     }
-    if (sponge.dragging) {
-      sponge.dragging = false;
-      sponge.x = Math.max(54, L.cx - 102);
-      sponge.y = L.floorY - 8;
-    }
+    if (sponge.dragging) { sponge.dragging = false; sponge.x = Math.max(54, L.cx - 102); sponge.y = L.floorY - 8; }
   }
 
   canvas.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
-
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
   if (ro) ro.observe(canvas);
   resize();
@@ -675,41 +559,27 @@ export function mountWorldScene(canvas, opts = {}) {
     t += dt;
     if (chewTimer > 0) chewTimer = Math.max(0, chewTimer - dt);
     if (shakeNoTimer > 0) shakeNoTimer = Math.max(0, shakeNoTimer - dt);
-    squashX += (1 - squashX) * Math.min(1, dt * 10);
-    squashY += (1 - squashY) * Math.min(1, dt * 10);
-    if (bounceY > 0 || bounceVel > 0) {
-      bounceY += bounceVel * dt; bounceVel -= 620 * dt;
-      if (bounceY < 0) { bounceY = 0; bounceVel = 0; }
-    }
+    squashX += (1 - squashX) * Math.min(1, dt * 10); squashY += (1 - squashY) * Math.min(1, dt * 10);
+    if (bounceY > 0 || bounceVel > 0) { bounceY += bounceVel * dt; bounceVel -= 620 * dt; if (bounceY < 0) { bounceY = 0; bounceVel = 0; } }
 
     const pet = getPetState?.() || { species: 'cat', furColor: 'cream', dayTimeTheme: 'sunset', roomTheme: 'lavender', houseLevel: 1, chubbiness: 28, dirtSpots: 0, isSleeping: false, equipped: { garden: [] } };
     const room = getRoom?.() || 'play';
 
-    // Aktualizacja lecącego / chrupanego jedzenia!
     let mouthOpen = false;
     if (activeFood) {
-      lookDx = (activeFood.x - L.cx) / 36;
-      lookDy = (activeFood.y - L.mouthY) / 36;
-      if (activeFood.mode === 'drag' && Math.hypot(activeFood.x - L.cx, activeFood.y - L.mouthY) <= 82 * L.S) {
-        mouthOpen = true;
-      } else if (activeFood.mode === 'fly') {
-        activeFood.y += (L.mouthY - activeFood.y) * Math.min(1, dt * 11);
-        mouthOpen = true;
-        if (Math.abs(activeFood.y - L.mouthY) < 12) beginBiting(activeFood);
-      } else if (activeFood.mode === 'bite') {
-        activeFood.timer -= dt;
-        const prevBite = activeFood.bites;
-        activeFood.bites = Math.max(0, Math.ceil(activeFood.timer / 0.32));
-        if (activeFood.bites < prevBite) spawnCrumbs(L.cx, L.mouthY);
+      lookDx = (activeFood.x - L.cx) / 36; lookDy = (activeFood.y - L.mouthY) / 36;
+      if (activeFood.mode === 'drag' && Math.hypot(activeFood.x - L.cx, activeFood.y - L.mouthY) <= 82 * L.S) mouthOpen = true;
+      else if (activeFood.mode === 'fly') { activeFood.y += (L.mouthY - activeFood.y) * Math.min(1, dt * 11); mouthOpen = true; if (Math.abs(activeFood.y - L.mouthY) < 12) beginBiting(activeFood); }
+      else if (activeFood.mode === 'bite') {
+        activeFood.timer -= dt; const prevB = activeFood.bites; activeFood.bites = Math.max(0, Math.ceil(activeFood.timer / 0.32));
+        if (activeFood.bites < prevB) spawnCrumbs(L.cx, L.mouthY);
         if (activeFood.timer <= 0) activeFood = null;
       } else if (activeFood.mode === 'reject') {
-        activeFood.timer -= dt;
-        activeFood.x += activeFood.vx * dt; activeFood.y += activeFood.vy * dt; activeFood.vy += 680 * dt;
+        activeFood.timer -= dt; activeFood.x += activeFood.vx * dt; activeFood.y += activeFood.vy * dt; activeFood.vy += 680 * dt;
         if (activeFood.timer <= 0) activeFood = null;
       }
     }
 
-    // Piłeczka na łące
     if (room === 'play') {
       ball.vy += 900 * dt; ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.rot += ball.vx * dt * 0.04;
       if (ball.y > L.floorY - 12) { ball.y = L.floorY - 12; ball.vy = Math.abs(ball.vy) > 65 ? -Math.abs(ball.vy) * 0.56 : 0; ball.vx *= 0.86; }
@@ -717,7 +587,6 @@ export function mountWorldScene(canvas, opts = {}) {
       if (ball.x > L.W - 40) { ball.x = L.W - 40; ball.vx = -Math.abs(ball.vx); }
     }
 
-    // Prysznic spłukujący pianę
     if (showerTimer > 0) {
       showerTimer -= dt;
       for (let i = 0; i < drops.length; i += 1) {
@@ -728,23 +597,19 @@ export function mountWorldScene(canvas, opts = {}) {
       if (showerTimer <= 0) { drops.length = 0; foam.length = 0; triggerCelebration('clean'); onBathClean?.(); }
     }
 
-    if (pet.isSleeping) {
+    if (pet.isSleeping && room === 'sleep') {
       zzzTimer -= dt;
       if (zzzTimer <= 0) { zzzTimer = 1.05; sparks.push({ x: L.cx + 28 * L.S * 0.7, y: L.mouthY - 26 * L.S * 0.7, vy: -28, life: 1.7, maxLife: 1.7, icon: '💤' }); }
     }
 
-    // Rysuj tło aktywnego pokoju!
     if (room === 'kitchen') drawKitchenBg(ctx, L, pet, t);
     else if (room === 'bath') drawBathBg(ctx, L, pet, t, sponge, getShowerPos());
     else if (room === 'sleep') drawSleepBg(ctx, L, pet, t, getLampPos());
     else drawOutdoorIslandBg(ctx, L, pet, t);
 
-    // Wielki, żywy pupil (~42% ekranu na smartfonie!)
-    drawPetBig(ctx, L, pet, t, { bounceY, squashX, squashY, chewTimer, shakeNoTimer, showerTimer, mouthOpen, lookDx, lookDy });
-
+    drawPetBig(ctx, L, pet, t, { bounceY, squashX, squashY, chewTimer, shakeNoTimer, showerTimer, mouthOpen, lookDx, lookDy }, room);
     if (room === 'play') drawBall(ctx, ball, L.floorY);
 
-    // Piana z gąbki
     if (foam.length > 0) {
       ctx.save();
       try {
@@ -756,7 +621,6 @@ export function mountWorldScene(canvas, opts = {}) {
       } finally { ctx.restore(); }
     }
 
-    // Strumienie wody z prysznica
     if (showerTimer > 0) {
       ctx.save();
       try {
@@ -765,33 +629,28 @@ export function mountWorldScene(canvas, opts = {}) {
       } finally { ctx.restore(); }
     }
 
-    // Jedzenie przeciągane / lecące / ugryzione (maleje w 3 kęsach!)
     if (activeFood) {
       const fScale = activeFood.mode === 'bite' ? clamp(activeFood.bites / 3, 0.35, 1, 0.5) : 1;
       ctx.save();
       try {
-        ctx.translate(activeFood.x, activeFood.y);
-        ctx.scale(fScale, fScale);
+        ctx.translate(activeFood.x, activeFood.y); ctx.scale(fScale, fScale);
         ctx.font = `${Math.round(clamp(54 * L.S * 0.58, 42, 76, 56))}px system-ui, sans-serif`;
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(activeFood.ico, 0, 0);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(activeFood.ico, 0, 0);
       } finally { ctx.restore(); }
     }
 
-    // Okruszki z jedzenia
     for (let i = crumbs.length - 1; i >= 0; i -= 1) {
       const c = crumbs[i]; c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 420 * dt; c.life -= dt;
       if (c.life <= 0) { crumbs.splice(i, 1); continue; }
       ctx.fillStyle = c.color; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Półmrok nocny w sypialni podczas snu
-    if (pet.isSleeping) {
+    // Półmrok nocny WYŁĄCZNIE w Sypialni (Kuchnia i Łazienka zostają wyraźne!)
+    if (pet.isSleeping && room === 'sleep') {
       ctx.fillStyle = 'rgba(8,12,34,0.42)';
       ctx.fillRect(0, 0, L.W, L.H);
     }
 
-    // Pływające iskierki / serduszka / Zzz
     ctx.save();
     try {
       ctx.font = '24px system-ui, sans-serif'; ctx.textAlign = 'center';
@@ -807,11 +666,7 @@ export function mountWorldScene(canvas, opts = {}) {
   rafId = window.requestAnimationFrame(tick);
 
   return {
-    startFoodDrag,
-    feedAnimated,
-    triggerCelebration,
-    triggerShakeNo,
-    startShower,
+    startFoodDrag, feedAnimated, triggerCelebration, triggerShakeNo, startShower,
     getFoamCount: () => foam.length,
     destroy() {
       destroyed = true;
