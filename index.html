@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#17153b" />
+  <title>Królestwo Leny — Terapia Dichoptyczna</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-row">
+          <img src="./icon.svg" alt="" class="brand-ico" />
+          <div>
+            <h1>Królestwo Leny</h1>
+            <div class="sub" id="hsub">Protokół L-Zielony / P-Czerwony • v1.00</div>
+          </div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" id="nav-tabs">
+        <button class="ntab active" data-tab="kingdom">🏰 Królestwo</button>
+        <button class="ntab" data-tab="games">🎮 Gry (24)</button>
+        <button class="ntab" data-tab="calibration">🎯 Kalibracja</button>
+        <button class="ntab" data-tab="progress">📈 Progres</button>
+        <button class="ntab" data-tab="compare">🔎 Porównywarka</button>
+        <button class="ntab" data-tab="settings">🔒 Rodzic</button>
+      </nav>
+    </header>
+
+    <main class="main-wrap" id="main"></main>
+
+    <footer class="footer">
+      <span>Królestwo Leny <b id="app-ver">v1.00</b> • Aplikacja edukacyjno-treningowa — nie zastępuje konsultacji z optometrystą ani okulistą.</span>
+    </footer>
+  </div>
+
+  <div id="modal-root" class="modal-bg hidden"></div>
+
+  <script type="module" src="./app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
