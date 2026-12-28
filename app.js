@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v4.0 PRO: Okulary R/G + Matowa Biała Taśma!)
- * Krok 6.8 | 24 gry dichoptyczne + 5 ćwiczeń PL + 8 gier akcji bez R/G = 29 gier!
+ * Królestwo Leny — Główny router aplikacji (v5.0 Pou-Style & Prosty Interfejs!)
+ * Krok 7.5b | 4 czyste zakładki dla Leny: Pupil | Graj | Nagrody | Rodzic (PIN: 1234)
  */
 
 import {
@@ -21,15 +21,12 @@ import {
   isModePromptNeeded
 } from './core/storage.js';
 import { renderKingdomView } from './core/pou.js';
+import { renderRewardsView } from './core/rewards.js';
 import { renderCalibrationView } from './core/calibration.js';
-import { renderSettingsView } from './core/settings.js';
+import { renderSettingsView, isParentUnlocked, lockParentPanel } from './core/settings.js';
 import { launchGameSession } from './core/engine.js';
 import { renderProgressView, renderCompareView, evaluateAutoBalance } from './core/compare.js';
-import {
-  buildModeSwitchBarHtml,
-  bindModeSwitchBar,
-  openModeChoiceModal
-} from './core/modegate.js';
+import { buildModeSwitchBarHtml, bindModeSwitchBar, openModeChoiceModal } from './core/modegate.js';
 import {
   isCloudConfigured,
   isParentCloudSignedIn,
@@ -47,7 +44,7 @@ import {
   loadGameModule
 } from './games/registry.js';
 
-export const APP_VERSION = 'v4.00';
+export const APP_VERSION = 'v5.00';
 const $ = (id) => document.getElementById(id);
 
 function escapeHtml(str) {
@@ -76,7 +73,7 @@ function ensureHubStyles() {
   style.textContent = `
     .kl-hub-wrap { display:flex; flex-direction:column; gap:14px; max-width:1020px; width:100%; min-width:0; margin:0 auto; padding:4px 0 28px; box-sizing:border-box; touch-action:manipulation; }
     .kl-hub-banner { background:linear-gradient(150deg,rgba(25,36,68,.88),rgba(13,19,39,.92)); border:1.5px solid rgba(246,206,114,.38); border-radius:20px; padding:14px 16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
-    .kl-hub-sec-title { margin:6px 2px 0; font-size:1.05rem; font-weight:900; color:#ffe5a3; }
+    .kl-hub-sec-title { margin:6px 2px 0; font-size:1.03rem; font-weight:900; color:#ffe5a3; }
     .kl-hub-islands { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:10px; }
     .kl-isl-btn { appearance:none; text-align:left; background:rgba(15,22,44,.84); border:1.5px solid rgba(255,255,255,.16); border-radius:16px; padding:11px 13px; color:#dfe7fb; cursor:pointer; touch-action:manipulation; }
     .kl-isl-btn.active { background:linear-gradient(155deg,rgba(64,52,22,.82),rgba(28,35,66,.92)); border-color:#ffd978; }
@@ -98,12 +95,19 @@ function ensureHubStyles() {
     .kl-play-btn.patch-btn { background:linear-gradient(180deg,#8ec8ff,#4f91e0); border-color:#dceeff; color:#0b182c; }
     .kl-play-btn:disabled { opacity:.55; cursor:not-allowed; }
     .kl-hub-err { background:rgba(164,44,58,.24); border:1px solid rgba(255,148,158,.5); color:#ffd5da; padding:10px 14px; border-radius:12px; font-size:0.88rem; font-weight:700; }
+    .kl-par-bar { background:linear-gradient(150deg,rgba(22,31,58,.90),rgba(13,19,38,.94)); border:1.5px solid rgba(246,206,114,.38); border-radius:18px; padding:12px; display:flex; flex-direction:column; gap:10px; }
+    .kl-par-tabs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr)); gap:7px; }
+    .kl-par-tab { appearance:none; border:1.5px solid rgba(255,255,255,.16); background:rgba(11,17,36,.84); color:#d8e3fb; border-radius:12px; padding:9px 8px; font-size:0.83rem; font-weight:800; cursor:pointer; touch-action:manipulation; }
+    .kl-par-tab.active { background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; border-color:#ffeaad; }
+    .kl-par-opt { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; font-size:0.8rem; color:#c4d3f2; padding-top:4px; border-top:1px solid rgba(255,255,255,.08); }
   `;
   document.head.appendChild(style);
 }
 
 let activeTab = 'kingdom';
+let parentSubTab = 'progress'; // 'progress' | 'compare' | 'settings' | 'calibration'
 let activeCleanup = null;
+let parentSubCleanup = null;
 let hubErrorMsg = '';
 let lastBgSyncTs = 0;
 
@@ -114,11 +118,8 @@ function updateHeaderStatus() {
   if ($('app-ver')) $('app-ver').textContent = APP_VERSION;
   const hsub = $('hsub');
   if (!hsub) return;
-
   const isPatch = ui.lastTherapyMode === 'patch';
-  const modeStr = isPatch
-    ? '🩹 Tryb Taśmy Matowej (bez R/G)'
-    : `${cfg.rolesSwapped ? '⚠️ Role zamienione (L↔P)' : '👓 Okulary L-Zielony / P-Czerwony'} • Kontr. P: ${cfg.rightEyeContrast}%`;
+  const modeStr = isPatch ? '🩹 Taśma (bez R/G)' : `👓 R/G • Kontr. P: ${cfg.rightEyeContrast}%`;
   const testLabel = cfg.testMode ? ' • 🧪 TEST' : '';
   const pending = getUnsyncedSessions().length;
   const cloudBadge = isCloudConfigured() ? (pending > 0 ? ` • ☁️⏳(${pending})` : ' • ☁️') : '';
@@ -132,7 +133,6 @@ function getIslandStars(petState, islandId) {
 function handleAfterSessionSaved() {
   const cfg = loadParentConfig();
   if (cfg.autoBalance) {
-    // Auto-Balans wyłącznie dla sesji dichoptycznych R/G (nigdy nie miesza Taśmy Matowej!)
     const rgSessions = loadSessions().filter((s) => (s?.therapyMode || 'dichoptic') === 'dichoptic');
     const rec = evaluateAutoBalance(rgSessions, cfg.rightEyeContrast);
     if (rec.action === 'up' || rec.action === 'down') {
@@ -161,10 +161,7 @@ function runQuietBackgroundSync(fullPull = false) {
 
 function goToGamesWithPrompt() {
   if (isModePromptNeeded()) {
-    openModeChoiceModal({
-      showCancel: true,
-      onSelect: () => { activeTab = 'games'; renderTab(); }
-    });
+    openModeChoiceModal({ showCancel: true, onSelect: () => { activeTab = 'games'; renderTab(); } });
     return;
   }
   activeTab = 'games';
@@ -192,19 +189,13 @@ function buildGameCardHtml(g, { pet, cfg, ui, launchMode }) {
   return `
     <article class="kl-gcard ${isPatchLaunch ? 'patch-card' : ''}">
       <div class="kl-gcard-head">
-        <div>
-          <h3 class="kl-gcard-title">${g.icon} ${escapeHtml(g.name)}</h3>
-          <div class="kl-gcard-tag">${escapeHtml(g.tag)} • ${escapeHtml(g.controlsLabel)}</div>
-        </div>
+        <div><h3 class="kl-gcard-title">${g.icon} ${escapeHtml(g.name)}</h3><div class="kl-gcard-tag">${escapeHtml(g.tag)} • ${escapeHtml(g.controlsLabel)}</div></div>
         <span class="pill pill-g">⭐ ${gStars.total}/30</span>
       </div>
       <p class="kl-gcard-desc">${escapeHtml(g.desc)}</p>
       ${isPl ? `<div style="font-size:0.79rem;color:#b8dbff;">🎯 Najlepszy próg: <strong>${escapeHtml(formatPlBest(g.id, plBest))}</strong> (niżej = ostrzej!)</div>`
-        : (best ? `<div style="font-size:0.78rem;color:#b8c8ec;">🏆 Rekord: <strong>${best.score || 0} pkt</strong> • Celność: <strong>${best.accuracyPct || 0}%</strong>${best.bestRtMs ? ` • RT: <strong>${best.bestRtMs} ms</strong>` : ''}</div>` : '')}
-      <div>
-        <div style="font-size:0.76rem;color:#c7d4f2;margin-bottom:5px;font-weight:700;">Poziom (1–5 podstawowe, 6–10 👑 mistrzowskie):</div>
-        <div class="kl-lvl-grid">${lvlButtons.join('')}</div>
-      </div>
+        : (best ? `<div style="font-size:0.78rem;color:#b8c8ec;">🏆 Rekord: <strong>${best.score || 0} pkt</strong> • Celność: <strong>${best.accuracyPct || 0}%</strong></div>` : '')}
+      <div class="kl-lvl-grid">${lvlButtons.join('')}</div>
       <button type="button" class="kl-play-btn ${isPatchLaunch ? 'patch-btn' : ''}" data-launch-game="${g.id}" data-launch-mode="${launchMode}" data-launch-lvl="${selectedLvl}">
         ${isPatchLaunch ? '🩹' : '▶'} GRAJ — Poziom ${selectedLvl}
       </button>
@@ -213,101 +204,130 @@ function buildGameCardHtml(g, { pet, cfg, ui, launchMode }) {
 
 function renderGamesHub(main) {
   ensureHubStyles();
-  const pet = loadPetState();
-  const cfg = loadParentConfig();
-  const ui = loadUiState();
+  const pet = loadPetState(); const cfg = loadParentConfig(); const ui = loadUiState();
   const activeMode = ui.lastTherapyMode === 'patch' ? 'patch' : 'dichoptic';
   const daily = getDailyLimitStatus(pet, cfg, activeMode);
 
   let contentHtml = '';
   if (activeMode === 'patch') {
-    const plGames = getPlGames();
-    const actionGames = getPatchActionGames();
+    const plGames = getPlGames(); const actionGames = getPatchActionGames();
     const plStars = plGames.reduce((sum, g) => sum + getGameStars(pet, g.id).total, 0);
-
     contentHtml = `
       <section class="kl-hub-banner" style="border-color:rgba(135,196,255,.48);">
-        <div>
-          <strong style="color:#a8d8ff;font-size:1.05rem;">🩹 Tryb w Białej Matowej Taśmie (Oko Prawe zaklejone)</strong>
-          <div style="font-size:0.84rem;color:#c8d8f5;margin-top:3px;">Pełna jasność bez okularów R/G! Najpierw 1–2 krótkie ćwiczenia ostrości PL, potem dla zabawy gra akcji.</div>
-        </div>
-        <div style="text-align:right;font-size:0.84rem;color:#d6e6ff;">
-          ⏱️ Dziś (ekran): <strong>${formatMinSec(daily.patchPlayedSec)} / ${daily.patchLimitMin} min</strong><br/>
-          ⭐ Gwiazdki PL: <strong>${plStars} / 150</strong>${cfg.testMode ? ' • <strong style="color:#ffd27d">🧪 TEST</strong>' : ''}
-        </div>
+        <div><strong style="color:#a8d8ff;font-size:1.02rem;">🩹 Tryb w Matowej Taśmie (Oko Prawe zaklejone)</strong><div style="font-size:0.83rem;color:#c8d8f5;margin-top:2px;">Bez okularów R/G! 1–2 ćwiczenia ostrości PL + gra akcji.</div></div>
+        <div style="text-align:right;font-size:0.83rem;color:#d6e6ff;">⏱️ Dziś: <strong>${formatMinSec(daily.patchPlayedSec)} / ${daily.patchLimitMin} min</strong><br/>⭐ PL: <strong>${plStars} / 150</strong></div>
       </section>
-      <div class="kl-hub-sec-title">🧠 Ćwiczenia Ostrości i Kontrastu (Perceptual Learning • 5 gier)</div>
+      <div class="kl-hub-sec-title">🧠 Ćwiczenia Ostrości (Perceptual Learning • 5)</div>
       <section class="kl-games-grid">${plGames.map((g) => buildGameCardHtml(g, { pet, cfg, ui, launchMode: 'patch' })).join('')}</section>
-      <div class="kl-hub-sec-title">⚡ Gry Akcji bez Okularów R/G (badanie RCT 2025 • 8 gier)</div>
+      <div class="kl-hub-sec-title">⚡ Gry Akcji bez Okularów R/G (8)</div>
       <section class="kl-games-grid">${actionGames.map((g) => buildGameCardHtml(g, { pet, cfg, ui, launchMode: 'patch' })).join('')}</section>`;
   } else {
-    const activeIslandId = Math.round(clamp(ui.lastIsland, 1, 4, 1));
     const rgIslands = ISLANDS.filter((i) => i.mode === 'dichoptic');
-    const activeIsland = rgIslands.find((i) => i.id === activeIslandId) || rgIslands[0];
-    const islandGames = getGamesByIsland(activeIsland.id);
+    const activeIsland = rgIslands.find((i) => i.id === Math.round(clamp(ui.lastIsland, 1, 4, 1))) || rgIslands[0];
     const totalRgStars = rgIslands.reduce((s, isl) => s + getIslandStars(pet, isl.id), 0);
-
-    const islandsHtml = rgIslands.map((isl) => {
-      const ready = getGamesByIsland(isl.id).filter((g) => g.available).length;
-      return `<button type="button" class="kl-isl-btn ${isl.id === activeIsland.id ? 'active' : ''}" data-island="${isl.id}"><div class="kl-isl-name">${isl.icon} ${escapeHtml(isl.shortName)} (${ready}/6)</div><div class="kl-isl-meta">⭐ ${getIslandStars(pet, isl.id)} / 180</div></button>`;
-    }).join('');
-
+    const islandsHtml = rgIslands.map((isl) => `<button type="button" class="kl-isl-btn ${isl.id === activeIsland.id ? 'active' : ''}" data-island="${isl.id}"><div class="kl-isl-name">${isl.icon} ${escapeHtml(isl.shortName)} (6/6)</div><div class="kl-isl-meta">⭐ ${getIslandStars(pet, isl.id)} / 180</div></button>`).join('');
     contentHtml = `
       <section class="kl-hub-banner">
-        <div>
-          <strong style="color:#ffe39d;font-size:1.05rem;">${activeIsland.icon} ${escapeHtml(activeIsland.name)}</strong>
-          <div style="font-size:0.84rem;color:#c6d3f0;margin-top:3px;">${escapeHtml(activeIsland.desc)}</div>
-        </div>
-        <div style="text-align:right;font-size:0.84rem;color:#d6e0f8;">
-          ⏱️ Dziś (R/G): <strong>${formatMinSec(daily.dichopticPlayedSec)} / ${daily.dichopticLimitMin} min</strong><br/>
-          ⭐ R/G: <strong>${totalRgStars}/720</strong> • Kontrast P: <strong>${cfg.rightEyeContrast}%</strong>${cfg.testMode ? ' • <strong style="color:#ffd27d">🧪 TEST</strong>' : ''}
-        </div>
+        <div><strong style="color:#ffe39d;font-size:1.02rem;">${activeIsland.icon} ${escapeHtml(activeIsland.name)}</strong><div style="font-size:0.83rem;color:#c6d3f0;margin-top:2px;">${escapeHtml(activeIsland.desc)}</div></div>
+        <div style="text-align:right;font-size:0.83rem;color:#d6e0f8;">⏱️ Dziś: <strong>${formatMinSec(daily.dichopticPlayedSec)} / ${daily.dichopticLimitMin} min</strong><br/>⭐ R/G: <strong>${totalRgStars}/720</strong> • P: <strong>${cfg.rightEyeContrast}%</strong></div>
       </section>
       <div class="kl-hub-islands">${islandsHtml}</div>
-      <section class="kl-games-grid">${islandGames.map((g) => buildGameCardHtml(g, { pet, cfg, ui, launchMode: 'dichoptic' })).join('')}</section>`;
+      <section class="kl-games-grid">${getGamesByIsland(activeIsland.id).map((g) => buildGameCardHtml(g, { pet, cfg, ui, launchMode: 'dichoptic' })).join('')}</section>`;
+  }
+
+  main.innerHTML = `<div class="kl-hub-wrap">${buildModeSwitchBarHtml(activeMode)}${hubErrorMsg ? `<div class="kl-hub-err">⚠️ ${escapeHtml(hubErrorMsg)}</div>` : ''}${contentHtml}</div>`;
+  bindModeSwitchBar(main, () => { hubErrorMsg = ''; renderTab(); });
+  main.querySelectorAll('[data-island]').forEach((b) => b.addEventListener('click', () => { hubErrorMsg = ''; saveUiState({ lastIsland: Number(b.dataset.island) }); renderTab(); }));
+  main.querySelectorAll('[data-pick-key]').forEach((b) => b.addEventListener('click', () => { const c = loadUiState(); saveUiState({ lastLevelByGame: { ...(c.lastLevelByGame || {}), [b.dataset.pickKey]: Number(b.dataset.pickLvl) } }); renderTab(); }));
+  main.querySelectorAll('[data-launch-game]').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true; b.textContent = '⏳ Wczytywanie...'; hubErrorMsg = '';
+    try {
+      const game = await loadGameModule(b.dataset.launchGame);
+      launchGameSession({
+        game, level: Number(b.dataset.launchLvl) || 1,
+        therapyMode: b.dataset.launchMode === 'patch' ? 'patch' : 'dichoptic',
+        onConfigChanged: updateHeaderStatus, onSessionSaved: handleAfterSessionSaved,
+        onCloudSyncNeeded: triggerPostRoundCloudSync,
+        onSwitchMode: (otherMode) => { setSelectedTherapyMode(otherMode); renderTab(); },
+        onExit: () => renderTab()
+      });
+    } catch (err) { hubErrorMsg = err?.message || 'Nie udało się uruchomić gry.'; renderTab(); }
+  }));
+}
+
+/**
+ * Strefa Rodzica: Progres | Porównywarka | Ustawienia | Kalibracja
+ */
+function renderParentHub(main) {
+  ensureHubStyles();
+  const ui = loadUiState();
+  const unlocked = isParentUnlocked();
+  const canViewAnalytics = unlocked || ui.analyticsNoPin;
+
+  // Gdy panel jest zablokowany i nie włączono lokalnego podglądu wykresów bez PIN-u -> pokaż klawiaturę PIN!
+  if (!canViewAnalytics) {
+    parentSubCleanup = renderSettingsView(main, {
+      onChange: () => {
+        updateHeaderStatus();
+        if (isParentUnlocked()) renderTab();
+      }
+    });
+    return;
   }
 
   main.innerHTML = `
     <div class="kl-hub-wrap">
-      ${buildModeSwitchBarHtml(activeMode)}
-      ${hubErrorMsg ? `<div class="kl-hub-err">⚠️ ${escapeHtml(hubErrorMsg)}</div>` : ''}
-      ${contentHtml}
+      <div class="kl-par-bar">
+        <div class="kl-par-tabs">
+          <button type="button" class="kl-par-tab ${parentSubTab === 'progress' ? 'active' : ''}" data-psub="progress">📈 Progres</button>
+          <button type="button" class="kl-par-tab ${parentSubTab === 'compare' ? 'active' : ''}" data-psub="compare">🔎 Porównywarka</button>
+          <button type="button" class="kl-par-tab ${parentSubTab === 'settings' ? 'active' : ''}" data-psub="settings">${unlocked ? '⚙️' : '🔒'} Ustawienia</button>
+          <button type="button" class="kl-par-tab ${parentSubTab === 'calibration' ? 'active' : ''}" data-psub="calibration">${unlocked ? '🎨' : '🔒'} Kalibracja</button>
+        </div>
+        <div class="kl-par-opt">
+          <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;">
+            <input type="checkbox" id="kl-par-nopin" ${ui.analyticsNoPin ? 'checked' : ''} />
+            <span>📱 Nie pytaj o PIN dla wykresów na <strong>tym urządzeniu</strong> (wygodne na telefonie Rodzica)</span>
+          </label>
+          ${unlocked ? '<button type="button" id="kl-par-lockall" class="kl-pou-btn" style="padding:5px 10px;font-size:0.78rem;">🔒 Zablokuj</button>' : ''}
+        </div>
+      </div>
+      <div id="kl-parent-subhost" style="width:100%;min-width:0;"></div>
     </div>`;
 
-  bindModeSwitchBar(main, () => { hubErrorMsg = ''; renderTab(); });
-
-  main.querySelectorAll('[data-island]').forEach((b) => b.addEventListener('click', () => {
-    hubErrorMsg = '';
-    saveUiState({ lastIsland: Number(b.dataset.island) });
-    renderTab();
+  main.querySelectorAll('[data-psub]').forEach((b) => b.addEventListener('click', () => {
+    parentSubTab = b.dataset.psub;
+    renderParentHub(main);
   }));
+  main.querySelector('#kl-par-nopin')?.addEventListener('change', (e) => {
+    saveUiState({ analyticsNoPin: e.target.checked });
+  });
+  main.querySelector('#kl-par-lockall')?.addEventListener('click', () => {
+    lockParentPanel();
+    parentSubTab = 'progress';
+    renderParentHub(main);
+  });
 
-  main.querySelectorAll('[data-pick-key]').forEach((b) => b.addEventListener('click', () => {
-    const curr = loadUiState();
-    saveUiState({ lastLevelByGame: { ...(curr.lastLevelByGame || {}), [b.dataset.pickKey]: Number(b.dataset.pickLvl) } });
-    renderTab();
-  }));
+  const subHost = main.querySelector('#kl-parent-subhost');
+  if (typeof parentSubCleanup === 'function') { try { parentSubCleanup(); } catch { /* ok */ } parentSubCleanup = null; }
 
-  main.querySelectorAll('[data-launch-game]').forEach((b) => b.addEventListener('click', async () => {
-    b.disabled = true; b.textContent = '⏳ Wczytywanie...'; hubErrorMsg = '';
-    const launchMode = b.dataset.launchMode === 'patch' ? 'patch' : 'dichoptic';
-    try {
-      const game = await loadGameModule(b.dataset.launchGame);
-      launchGameSession({
-        game,
-        level: Number(b.dataset.launchLvl) || 1,
-        therapyMode: launchMode,
-        onConfigChanged: () => updateHeaderStatus(),
-        onSessionSaved: () => handleAfterSessionSaved(),
-        onCloudSyncNeeded: () => triggerPostRoundCloudSync(),
-        onSwitchMode: (otherMode) => { setSelectedTherapyMode(otherMode); renderTab(); },
-        onExit: () => renderTab()
-      });
-    } catch (err) {
-      hubErrorMsg = err?.message || 'Nie udało się uruchomić gry.';
-      renderTab();
+  if (parentSubTab === 'progress') {
+    parentSubCleanup = renderProgressView(subHost, { onConfigChanged: updateHeaderStatus });
+  } else if (parentSubTab === 'compare') {
+    parentSubCleanup = renderCompareView(subHost, { onConfigChanged: updateHeaderStatus });
+  } else if (parentSubTab === 'calibration') {
+    if (!unlocked) {
+      parentSubCleanup = renderSettingsView(subHost, { onChange: () => { updateHeaderStatus(); if (isParentUnlocked()) renderParentHub(main); } });
+    } else {
+      parentSubCleanup = renderCalibrationView(subHost, { onChange: updateHeaderStatus });
     }
-  }));
+  } else {
+    parentSubCleanup = renderSettingsView(subHost, { onChange: () => { updateHeaderStatus(); if (isParentUnlocked() !== unlocked) renderParentHub(main); } });
+  }
+
+  return () => {
+    if (typeof parentSubCleanup === 'function') { try { parentSubCleanup(); } catch { /* ok */ } parentSubCleanup = null; }
+  };
 }
 
 function renderTab() {
@@ -319,20 +339,13 @@ function renderTab() {
 
   try {
     if (activeTab === 'kingdom') {
-      activeCleanup = renderKingdomView(main, {
-        onGoToGames: () => goToGamesWithPrompt(),
-        onStateChanged: () => updateHeaderStatus()
-      });
+      activeCleanup = renderKingdomView(main, { onGoToGames: goToGamesWithPrompt, onStateChanged: updateHeaderStatus });
     } else if (activeTab === 'games') {
       renderGamesHub(main);
-    } else if (activeTab === 'calibration') {
-      activeCleanup = renderCalibrationView(main, { onChange: updateHeaderStatus });
-    } else if (activeTab === 'progress') {
-      activeCleanup = renderProgressView(main, { onConfigChanged: updateHeaderStatus });
-    } else if (activeTab === 'compare') {
-      activeCleanup = renderCompareView(main, { onConfigChanged: updateHeaderStatus });
-    } else if (activeTab === 'settings') {
-      activeCleanup = renderSettingsView(main, { onChange: updateHeaderStatus });
+    } else if (activeTab === 'rewards') {
+      activeCleanup = renderRewardsView(main, { onStateChanged: updateHeaderStatus });
+    } else if (activeTab === 'parent') {
+      activeCleanup = renderParentHub(main);
     }
   } catch (err) {
     main.innerHTML = `<section class="card"><h2 style="margin:0 0 8px">⚠️ Problem z wczytaniem zakładki</h2><p class="sub">${escapeHtml(err?.message || 'Nieznany błąd.')}</p></section>`;
@@ -342,10 +355,7 @@ function renderTab() {
 document.querySelectorAll('.ntab').forEach((b) => b.addEventListener('click', () => {
   if (!b.dataset.tab) return;
   hubErrorMsg = '';
-  if (b.dataset.tab === 'games' && activeTab !== 'games') {
-    goToGamesWithPrompt();
-    return;
-  }
+  if (b.dataset.tab === 'games' && activeTab !== 'games') { goToGamesWithPrompt(); return; }
   activeTab = b.dataset.tab;
   renderTab();
 }));
