@@ -1,23 +1,29 @@
 /**
- * Królestwo Leny MAX — Studio (45), Ścieżka XP (1–50), 12 Misji / 45 Odznak + Mini-Test 20s
- * Krok 6.10 (v4.0 PRO) | Osobne gwiazdki R/G (720) i Taśma PL (150) + przycisk wyboru okularów
+ * Królestwo Leny MAX — Prosty ekran Pupila jak w Pou (v5.0)
+ * Krok 7.3 | 4 okrągłe mierniki + 4 Pokoje (Kuchnia / Łazienka / Sypialnia / Zabawa & Szafa)
  */
 
 import {
   clamp,
   loadPetState,
   savePetState,
-  loadParentConfig,
-  getXpProgress,
-  getGameStars,
-  getDailyLimitStatus
+  getXpProgress
 } from './storage.js';
+import {
+  FOOD_CATALOG,
+  getFoodEffectivePrice,
+  getBodyShapeInfo,
+  applyLazyNeedsDecay,
+  feedPet,
+  finishPetBath,
+  togglePetSleep,
+  tickActiveSleepBoost,
+  recordBallBounce,
+  getNeedHintLine
+} from './needs.js';
 import { mountWorldScene } from './world.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
-import { renderMissionsSection, countAvailableMissionRewards, evaluateBadges } from './missions.js';
-import { openWeeklyEyeTestModal, getLatestEyeTestSummary } from './eyetest.js';
 import { openModeChoiceModal } from './modegate.js';
-import { ISLANDS, getGamesByIsland } from '../games/registry.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -25,21 +31,12 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-function formatMin(sec) {
-  return `${Math.floor(Math.max(0, Number(sec) || 0) / 60)}m`;
-}
-
-function countModeStars(pet, mode) {
-  return ISLANDS.filter((i) => i.mode === mode)
-    .reduce((sum, isl) => sum + getGamesByIsland(isl.id).reduce((s, g) => s + getGameStars(pet, g.id).total, 0), 0);
-}
-
 export const SHOP_CATEGORIES = Object.freeze([
   { id: 'species', label: '🐾 Pupil' }, { id: 'fur', label: '🎨 Futerko' },
   { id: 'hat', label: '👑 Głowa' }, { id: 'wings', label: '🧚 Skrzydła' },
   { id: 'hand', label: '🪄 Łapka' }, { id: 'aura', label: '✨ Aura' },
-  { id: 'companion', label: '🐶 Towarzysz' }, { id: 'house', label: '🏰 Pałac' },
-  { id: 'garden', label: '🌸 Ogród' }, { id: 'treat', label: '🍓 Smakołyki' }
+  { id: 'companion', label: '🐶 Przyjaciel' }, { id: 'house', label: '🏰 Pałac' },
+  { id: 'garden', label: '🌸 Ogród' }
 ]);
 
 export const SHOP_ITEMS = Object.freeze([
@@ -84,10 +81,7 @@ export const SHOP_ITEMS = Object.freeze([
   { id: 'garden_mushrooms', cat: 'garden',  val: 'garden_mushrooms', name: 'Świecące Grzybki',  ico: '🍄', price: 75,  reqLvl: 9 },
   { id: 'garden_fountain',  cat: 'garden',  val: 'garden_fountain',  name: 'Fontanna Kryształ.',ico: '⛲', price: 120, reqLvl: 15 },
   { id: 'garden_gazebo',    cat: 'garden',  val: 'garden_gazebo',    name: 'Złota Altanka',     ico: '⛩️', price: 145, reqLvl: 18 },
-  { id: 'garden_rainbow',   cat: 'garden',  val: 'garden_rainbow',   name: 'Tęczowy Łuk',       ico: '🌈', price: 185, reqLvl: 22 },
-  { id: 'treat_berry',    cat: 'treat',     val: 'berry',    name: 'Leśna Truskawka',    ico: '🍓', price: 5,   reqLvl: 1, mood: 12 },
-  { id: 'treat_cupcake',  cat: 'treat',     val: 'cupcake',  name: 'Złota Babeczka',     ico: '🧁', price: 8,   reqLvl: 1, mood: 20 },
-  { id: 'treat_elixir',   cat: 'treat',     val: 'elixir',   name: 'Gwiazdkowy Koktajl', ico: '🍹', price: 12,  reqLvl: 1, mood: 32 }
+  { id: 'garden_rainbow',   cat: 'garden',  val: 'garden_rainbow',   name: 'Tęczowy Łuk',       ico: '🌈', price: 185, reqLvl: 22 }
 ]);
 
 export const LEVEL_MILESTONES = Object.freeze([
@@ -106,51 +100,61 @@ export const LEVEL_MILESTONES = Object.freeze([
 ]);
 
 export function getMasterTitle(level) {
-  if (level >= 50) return '👑 Legenda Królestwa Leny';
+  if (level >= 50) return '👑 Legenda Królestwa';
   if (level >= 40) return '🌟 Królowa Gwiazd';
   if (level >= 30) return '💎 Strażniczka Kryształów';
   if (level >= 20) return '🏰 Księżniczka Fuzji';
   if (level >= 10) return '✨ Odkrywczyni Wysp';
   if (level >= 5)  return '⭐ Młoda Bohaterka';
-  return '🌱 Początkująca Odkrywczyni';
+  return '🌱 Mała Odkrywczyni';
+}
+
+function needColor(val) {
+  if (val >= 65) return '#58e096';
+  if (val >= 40) return '#f6ca5e';
+  return '#ff8a7a';
 }
 
 function ensurePouStyles() {
-  if (document.getElementById('kl-pou-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'kl-pou-styles';
+  let style = document.getElementById('kl-pou-styles');
+  if (!style) { style = document.createElement('style'); style.id = 'kl-pou-styles'; document.head.appendChild(style); }
   style.textContent = `
-    .kl-pou-wrap { display:flex; flex-direction:column; gap:14px; width:100%; max-width:1020px; min-width:0; margin:0 auto; padding:4px 0 28px; color:#f8f5ec; box-sizing:border-box; touch-action:manipulation; }
-    .kl-pou-stage-card { width:100%; max-width:100%; min-width:0; box-sizing:border-box; overflow:hidden; border-radius:22px; border:1.5px solid rgba(246,206,114,.46); background:rgba(13,19,38,.92); box-shadow:0 16px 38px rgba(4,7,20,.5); }
-    .kl-pou-canvas { display:block; width:100%; height:auto; aspect-ratio:900 / 440; cursor:pointer; }
-    .kl-pou-bar-under { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; background:linear-gradient(180deg,rgba(20,28,54,.94),rgba(13,19,38,.98)); border-top:1px solid rgba(246,206,114,.25); }
-    .kl-pou-card { width:100%; max-width:100%; min-width:0; box-sizing:border-box; background:linear-gradient(155deg,rgba(22,31,58,.88),rgba(13,19,38,.92)); border:1.5px solid rgba(246,206,114,.36); border-radius:20px; padding:15px; box-shadow:0 12px 30px rgba(5,8,22,.4); }
+    .kl-pou-wrap { display:flex; flex-direction:column; gap:12px; width:100%; max-width:980px; min-width:0; margin:0 auto; padding:2px 0 26px; color:#f8f5ec; box-sizing:border-box; touch-action:manipulation; }
+    .kl-pou-gauges { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; width:100%; box-sizing:border-box; }
+    .kl-pou-gauge-btn { appearance:none; background:rgba(13,20,42,.88); border:1.5px solid rgba(246,206,114,.28); border-radius:16px; padding:8px 4px; color:#eef3ff; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:3px; touch-action:manipulation; }
+    .kl-pou-ring { width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; padding:4px; box-sizing:border-box; }
+    .kl-pou-ring-in { width:100%; height:100%; border-radius:50%; background:#111830; display:flex; align-items:center; justify-content:center; font-size:1.2rem; }
+    .kl-pou-g-lbl { font-size:0.72rem; font-weight:800; color:#d7e2fa; }
+    .kl-pou-stage-card { position:relative; width:100%; max-width:100%; min-width:0; box-sizing:border-box; overflow:hidden; border-radius:22px; border:1.5px solid rgba(246,206,114,.46); background:rgba(13,19,38,.94); box-shadow:0 16px 38px rgba(4,7,20,.5); }
+    .kl-pou-top-hud { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:9px 13px; background:rgba(13,19,38,.92); border-bottom:1px solid rgba(246,206,114,.22); font-size:0.82rem; }
+    .kl-pou-bubble { background:rgba(255,250,235,.94); color:#231b30; padding:5px 12px; border-radius:999px; font-weight:800; font-size:0.79rem; box-shadow:0 4px 12px rgba(0,0,0,.22); }
+    .kl-pou-canvas { display:block; width:100%; height:auto; aspect-ratio:900 / 440; cursor:pointer; touch-action:none; }
+    .kl-pou-rooms { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; padding:10px; background:linear-gradient(180deg,rgba(20,28,54,.96),rgba(13,19,38,.98)); border-top:1px solid rgba(246,206,114,.24); }
+    .kl-pou-room { appearance:none; border:1.5px solid rgba(255,255,255,.16); background:rgba(11,17,36,.85); color:#d8e3fb; border-radius:14px; padding:9px 4px; font-size:0.8rem; font-weight:800; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; touch-action:manipulation; }
+    .kl-pou-room.active { background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; border-color:#ffeaad; }
+    .kl-pou-room-ico { font-size:1.35rem; line-height:1; }
+    .kl-pou-card { width:100%; max-width:100%; min-width:0; box-sizing:border-box; background:linear-gradient(155deg,rgba(22,31,58,.88),rgba(13,19,38,.92)); border:1.5px solid rgba(246,206,114,.36); border-radius:20px; padding:14px; box-shadow:0 12px 30px rgba(5,8,22,.4); }
     .kl-pou-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
-    .kl-pou-btn { appearance:none; border:1.5px solid rgba(246,206,114,.44); background:linear-gradient(180deg,rgba(54,74,128,.9),rgba(30,44,82,.94)); color:#fff9ea; font-weight:700; font-size:0.84rem; padding:8px 12px; border-radius:12px; cursor:pointer; touch-action:manipulation; }
-    .kl-pou-btn-gold { background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; border-color:#ffeaad; font-weight:800; }
+    .kl-pou-btn { appearance:none; border:1.5px solid rgba(246,206,114,.44); background:linear-gradient(180deg,rgba(54,74,128,.9),rgba(30,44,82,.94)); color:#fff9ea; font-weight:800; font-size:0.84rem; padding:9px 13px; border-radius:12px; cursor:pointer; touch-action:manipulation; }
+    .kl-pou-btn-gold { background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; border-color:#ffeaad; }
+    .kl-pou-btn-big { width:100%; padding:13px 16px; font-size:1rem; border-radius:15px; }
     .kl-pou-btn:disabled { opacity:.46; cursor:not-allowed; }
-    .kl-pou-pill { appearance:none; padding:7px 12px; border-radius:999px; border:1.5px solid rgba(255,255,255,.18); background:rgba(12,18,36,.8); color:#d5def5; font-size:0.82rem; font-weight:700; cursor:pointer; touch-action:manipulation; }
+    .kl-pou-pill { appearance:none; padding:6px 11px; border-radius:999px; border:1.5px solid rgba(255,255,255,.18); background:rgba(12,18,36,.8); color:#d5def5; font-size:0.8rem; font-weight:700; cursor:pointer; touch-action:manipulation; }
     .kl-pou-pill.active { background:linear-gradient(180deg,#f6cc6d,#d3992e); color:#1b1204; border-color:#fff0bd; }
-    .kl-pou-xpbar { width:100%; height:10px; border-radius:999px; background:rgba(255,255,255,.11); overflow:hidden; margin:6px 0; }
-    .kl-pou-xpfill { height:100%; border-radius:999px; background:linear-gradient(90deg,#62d49a,#f5c65b); }
-    .kl-pou-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr)); gap:8px; margin-top:8px; }
-    .kl-pou-stat { background:rgba(10,16,34,.78); border:1px solid rgba(246,206,114,.22); border-radius:12px; padding:9px 10px; }
-    .kl-pou-stat-k { font-size:0.73rem; color:#aebce0; }
-    .kl-pou-stat-v { font-size:0.98rem; font-weight:900; color:#ffe5a3; margin-top:2px; }
-    .kl-pou-shop { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,155px),1fr)); gap:10px; margin-top:12px; }
-    .kl-pou-item { background:rgba(10,16,34,.82); border:1.5px solid rgba(255,255,255,.14); border-radius:15px; padding:11px 10px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:6px; }
+    .kl-pou-food-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,102px),1fr)); gap:8px; margin-top:8px; }
+    .kl-pou-food { appearance:none; background:rgba(10,16,34,.86); border:1.5px solid rgba(255,255,255,.15); border-radius:14px; padding:9px 6px; color:#fff5db; display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer; touch-action:manipulation; }
+    .kl-pou-food.healthy { border-color:rgba(98,212,154,.38); }
+    .kl-pou-food.treat { border-color:rgba(255,168,196,.38); }
+    .kl-pou-food:disabled { opacity:.44; cursor:not-allowed; }
+    .kl-pou-food-ico { font-size:1.75rem; line-height:1; }
+    .kl-pou-food-n { font-size:0.78rem; font-weight:800; }
+    .kl-pou-food-p { font-size:0.72rem; color:#ffe39d; font-weight:700; }
+    .kl-pou-shop { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,142px),1fr)); gap:9px; margin-top:10px; }
+    .kl-pou-item { background:rgba(10,16,34,.82); border:1.5px solid rgba(255,255,255,.14); border-radius:15px; padding:10px 8px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:5px; }
     .kl-pou-item.equipped { border-color:#ffd978; background:linear-gradient(160deg,rgba(62,50,20,.68),rgba(18,24,48,.92)); }
-    .kl-pou-item-ico { font-size:1.7rem; line-height:1; }
-    .kl-pou-item-name { font-size:0.85rem; font-weight:800; color:#fff5db; }
-    .kl-pou-item-meta { font-size:0.74rem; color:#aebde2; }
-    .kl-pou-road { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr)); gap:10px; margin-top:10px; }
-    .kl-pou-mile { background:rgba(10,16,34,.82); border:1.5px solid rgba(255,255,255,.14); border-radius:15px; padding:12px; display:flex; flex-direction:column; gap:6px; }
-    .kl-pou-mile.ready { border-color:#ffd978; background:linear-gradient(155deg,rgba(66,52,20,.72),rgba(18,24,48,.92)); }
-    .kl-pou-mile.done { border-color:rgba(102,224,158,.45); opacity:.86; }
-    .kl-pou-msg { min-height:20px; font-size:0.86rem; font-weight:700; color:#9bf3b4; margin-top:6px; }
-    .kl-pou-name-inp { background:rgba(9,14,30,.88); border:1.5px solid rgba(246,206,114,.36); border-radius:10px; color:#fff; padding:6px 10px; font-size:0.88rem; width:135px; }
+    .kl-pou-msg { min-height:20px; font-size:0.86rem; font-weight:700; color:#9bf3b4; text-align:center; margin-bottom:6px; }
+    .kl-pou-name-inp { background:rgba(9,14,30,.88); border:1.5px solid rgba(246,206,114,.36); border-radius:10px; color:#fff; padding:6px 10px; font-size:0.86rem; width:130px; }
   `;
-  document.head.appendChild(style);
 }
 
 function isItemEquipped(pet, item) {
@@ -168,94 +172,132 @@ export function renderKingdomView(container, callbacks = {}) {
   if (!container) return () => {};
   ensurePouStyles();
 
-  let subTab = 'studio';
+  let room = 'kitchen';       // 'kitchen' | 'bath' | 'sleep' | 'play'
+  let bathTool = 'sponge';    // 'sponge' | 'shower'
+  let showCloset = false;
   let shopCat = 'hat';
   let toastMsg = '';
   let worldCtrl = null;
-  let cachedPet = evaluateBadges(loadPetState());
+  let sleepInterval = null;
+  let roomOpenedAt = Date.now();
+  let cachedPet = applyLazyNeedsDecay(loadPetState());
 
-  const refreshPetCache = () => { cachedPet = evaluateBadges(loadPetState()); return cachedPet; };
+  const refreshPet = () => { cachedPet = loadPetState(); return cachedPet; };
 
-  function renderPanelOnly() {
-    const panelHost = container.querySelector('#kl-pou-dynamic');
-    if (!panelHost) return;
+  function updateGaugesAndHud() {
+    const pet = refreshPet();
+    const gHost = container.querySelector('#kl-pou-gauges');
+    const hHost = container.querySelector('#kl-pou-tophud');
+    if (gHost) {
+      const items = [
+        { room: 'kitchen', ico: '🍎', val: pet.hunger,  lbl: `Głód ${pet.hunger}%` },
+        { room: 'bath',    ico: '🫧', val: pet.hygiene, lbl: `Czyst. ${pet.hygiene}%` },
+        { room: 'sleep',   ico: '⚡', val: Math.round(pet.energy), lbl: `Energ. ${Math.round(pet.energy)}%` },
+        { room: 'play',    ico: '💛', val: pet.mood,    lbl: `Humor ${pet.mood}%` }
+      ];
+      gHost.innerHTML = items.map((it) => `
+        <button type="button" class="kl-pou-gauge-btn" data-jump-room="${it.room}">
+          <div class="kl-pou-ring" style="background:conic-gradient(${needColor(it.val)} ${it.val * 3.6}deg, rgba(255,255,255,0.12) 0deg);">
+            <div class="kl-pou-ring-in">${it.ico}</div>
+          </div>
+          <span class="kl-pou-g-lbl">${it.lbl}</span>
+        </button>`).join('');
+      gHost.querySelectorAll('[data-jump-room]').forEach((b) => b.addEventListener('click', () => { room = b.dataset.jumpRoom; showCloset = false; renderRoomPanel(); }));
+    }
+    if (hHost) {
+      const shape = getBodyShapeInfo(pet.chubbiness);
+      const xp = getXpProgress(pet.xp);
+      const longStay = (Date.now() - roomOpenedAt) > 10 * 60 * 1000;
+      const hint = longStay ? '🎮 Pobawiłaś się super! Może rundka dla oczek?' : getNeedHintLine(pet);
+      hHost.innerHTML = `
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="color:#ffe39d;">${escapeHtml(pet.petName)} • Poz. ${xp.level}</strong>
+          <span class="kl-pou-pill" style="cursor:default;">${shape.ico} ${shape.label}</span>
+          <span class="kl-pou-pill" style="cursor:default;">💎 ${pet.emeralds}</span>
+        </div>
+        <span class="kl-pou-bubble">${escapeHtml(hint)}</span>`;
+    }
+  }
 
-    const pet = refreshPetCache();
-    const cfg = loadParentConfig();
-    const xpInfo = getXpProgress(pet.xp);
-    const rgStars = countModeStars(pet, 'dichoptic');
-    const plStars = countModeStars(pet, 'patch');
-    const daily = getDailyLimitStatus(pet, cfg, 'dichoptic');
-    const unclaimedLevels = LEVEL_MILESTONES.filter((m) => pet.level >= m.level && !pet.claimedLevelRewards.includes(m.level)).length;
-    const readyMissions = countAvailableMissionRewards(pet);
-    const eyeSummary = getLatestEyeTestSummary(pet);
+  function renderRoomPanel() {
+    updateGaugesAndHud();
+    container.querySelectorAll('[data-room]').forEach((b) => b.classList.toggle('active', b.dataset.room === room));
 
-    container.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('active', b.dataset.theme === (pet.dayTimeTheme || 'sunset')));
+    const host = container.querySelector('#kl-pou-room-panel');
+    if (!host) return;
+    const pet = refreshPet();
 
-    let bodyHtml = '';
-    if (subTab === 'studio') {
-      const catItems = SHOP_ITEMS.filter((it) => it.cat === shopCat);
-      bodyHtml = `
-        <div class="kl-pou-row" style="margin-top:8px;">${SHOP_CATEGORIES.map((c) => `<button type="button" class="kl-pou-pill ${shopCat === c.id ? 'active' : ''}" data-cat="${c.id}">${c.label}</button>`).join('')}</div>
-        <div class="kl-pou-shop">${catItems.map((it) => {
-          const isTreat = it.cat === 'treat';
-          const owned = !isTreat && (it.price === 0 || pet.ownedItems.includes(it.id));
-          const equipped = !isTreat && isItemEquipped(pet, it);
-          const lvlOk = pet.level >= it.reqLvl;
-          const canAfford = pet.emeralds >= it.price;
-          const btnHtml = isTreat
-            ? `<button type="button" class="kl-pou-btn kl-pou-btn-gold" data-buy="${it.id}" ${canAfford ? '' : 'disabled'}>Nakarm (${it.price} 💎)</button>`
-            : (owned ? `<button type="button" class="kl-pou-btn ${equipped ? '' : 'kl-pou-btn-gold'}" data-equip="${it.id}">${(['hat','wings','hand','aura','companion','garden'].includes(it.cat) && equipped) ? 'Zdejmij' : (equipped ? '✓ Założone' : 'Załóż')}</button>`
-              : (!lvlOk ? `<button type="button" class="kl-pou-btn" disabled>🔒 Poz. ${it.reqLvl}</button>`
-                : `<button type="button" class="kl-pou-btn kl-pou-btn-gold" data-buy="${it.id}" ${canAfford ? '' : 'disabled'}>Kup ${it.price} 💎</button>`));
-          return `<div class="kl-pou-item ${equipped ? 'equipped' : ''}"><div class="kl-pou-item-ico">${it.ico}</div><div class="kl-pou-item-name">${escapeHtml(it.name)}</div><div class="kl-pou-item-meta">${isTreat ? `+${it.mood}% humoru` : (owned ? 'Posiadasz ✓' : `Poz. ${it.reqLvl} • ${it.price} 💎`)}</div>${btnHtml}</div>`;
-        }).join('')}</div>`;
-    } else if (subTab === 'road') {
-      bodyHtml = `<p style="margin:6px 0 8px;font-size:0.86rem;color:#c7d4f2;">Każda ukończona runda (R/G i Matowa Taśma) daje <strong>+30 XP</strong> + bonusy!</p><div class="kl-pou-road">${LEVEL_MILESTONES.map((m) => {
-        const reached = pet.level >= m.level; const claimed = pet.claimedLevelRewards.includes(m.level);
-        return `<div class="kl-pou-mile ${claimed ? 'done' : (reached ? 'ready' : '')}"><div style="font-weight:900;color:#ffe39d;">Poziom ${m.level}</div><div style="font-size:0.85rem;color:#e6eeff;">${escapeHtml(m.title)}</div><div style="margin-top:auto;">${claimed ? '<span style="font-size:0.8rem;color:#8cf2ad;font-weight:800;">✓ Odebrano</span>' : (reached ? `<button type="button" class="kl-pou-btn kl-pou-btn-gold" data-claim-lvl="${m.level}">🎁 Odbierz!</button>` : `<span style="font-size:0.78rem;color:#9eb0d8;">🔒 Jeszcze ${m.level - pet.level} poz.</span>`)}</div></div>`;
-      }).join('')}</div>`;
-    } else if (subTab === 'eyetest') {
-      const histRows = eyeSummary.history.map((h) => `<div class="kl-pou-stat" style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span style="font-size:0.82rem;color:#c9d6f2;">📅 ${escapeHtml(h.date)}</span><strong style="color:#ffe5a3;">${h.minMm} mm</strong><span style="font-size:0.8rem;color:#9bf3b4;">${h.correct}/${h.total} • ${h.score}/100</span></div>`).join('');
-      bodyHtml = `<div style="margin-top:10px;display:flex;flex-direction:column;gap:10px;"><p style="margin:0;font-size:0.88rem;color:#d2dcf4;line-height:1.48;">Krótki 20-sekundowy pomiar literki <strong>E</strong> (${eyeSummary.due ? '<strong style="color:#ffe39d;">🎁 bonus +40 XP i +30 💎!</strong>' : '<span style="color:#9bf3b4;">✓ test z tego tygodnia zaliczony!</span>'}).</p><div><button type="button" id="kl-run-eyetest" class="kl-pou-btn kl-pou-btn-gold">👁️ Rozpocznij 20s Mini-Test Ostrych Oczu</button></div>${eyeSummary.count > 0 ? `<div style="display:flex;flex-direction:column;gap:6px;">${histRows}</div>` : '<div style="font-size:0.82rem;color:#9eb0d8;">Brak zapisanych testów.</div>'}</div>`;
+    let inner = '';
+    if (room === 'kitchen') {
+      const healthy = FOOD_CATALOG.filter((f) => f.group === 'healthy');
+      const treats = FOOD_CATALOG.filter((f) => f.group === 'treat');
+      const btnFood = (f) => {
+        const price = getFoodEffectivePrice(f, pet);
+        const canBuy = pet.emeralds >= price;
+        return `<button type="button" class="kl-pou-food ${f.group}" data-feed="${f.id}" ${canBuy ? '' : 'disabled'}>
+          <span class="kl-pou-food-ico">${f.ico}</span>
+          <span class="kl-pou-food-n">${escapeHtml(f.name)}</span>
+          <span class="kl-pou-food-p">${price === 0 ? 'GRATIS!' : `${price} 💎`}</span>
+        </button>`;
+      };
+      inner = `
+        <div style="font-size:0.8rem;color:#9bf3b4;font-weight:800;">🥗 Zdrowe (energia + zwinna sylwetka!):</div>
+        <div class="kl-pou-food-grid">${healthy.map(btnFood).join('')}</div>
+        <div style="font-size:0.8rem;color:#ffb8cf;font-weight:800;margin-top:10px;">🧁 Smakołyki (radość + okrąglutki Pączuś!):</div>
+        <div class="kl-pou-food-grid">${treats.map(btnFood).join('')}</div>`;
+    } else if (room === 'bath') {
+      const foamCnt = worldCtrl?.getFoamCount?.() || 0;
+      inner = `
+        <div class="kl-pou-row" style="justify-content:center;gap:10px;">
+          <button type="button" class="kl-pou-btn ${bathTool === 'sponge' ? 'kl-pou-btn-gold' : ''}" id="kl-bath-sponge">🧽 Gąbka (piana: ${foamCnt})</button>
+          <button type="button" class="kl-pou-btn ${bathTool === 'shower' ? 'kl-pou-btn-gold' : ''}" id="kl-bath-shower">🚿 Prysznic (spłucz!)</button>
+        </div>
+        <div style="text-align:center;font-size:0.82rem;color:#c9d8f5;margin-top:8px;">
+          1. Przeciągaj <strong>gąbką</strong> po pupilu, aż powstanie piana &nbsp;→&nbsp; 2. Kliknij <strong>Prysznic</strong>, aby go spłukać!
+        </div>`;
+    } else if (room === 'sleep') {
+      inner = `
+        <button type="button" class="kl-pou-btn kl-pou-btn-big ${pet.isSleeping ? 'kl-pou-btn-gold' : ''}" id="kl-sleep-toggle">
+          ${pet.isSleeping ? '☀️ Zapal lampkę (Obudź pupila)' : '🌙 Zgaś lampkę (Drzemka + Zzz)'}
+        </button>
+        <div style="text-align:center;font-size:0.82rem;color:#c9d8f5;margin-top:8px;">
+          ${pet.isSleeping ? 'Pupil śpi i szybko ładuje Energię! (Przerwa 20-20-20 daje od razu +25% ⚡)' : 'Również w nocy, gdy apka jest zamknięta, pupil sam się wysypia!'}
+        </div>`;
     } else {
-      bodyHtml = '<div id="kl-missions-host"></div>';
-    }
+      const closetHtml = showCloset ? `
+        <div class="kl-pou-row" style="margin-top:10px;">${SHOP_CATEGORIES.map((c) => `<button type="button" class="kl-pou-pill ${shopCat === c.id ? 'active' : ''}" data-cat="${c.id}">${c.label}</button>`).join('')}</div>
+        <div class="kl-pou-shop">${SHOP_ITEMS.filter((it) => it.cat === shopCat).map((it) => {
+          const owned = it.price === 0 || pet.ownedItems.includes(it.id);
+          const eq = isItemEquipped(pet, it);
+          const okLvl = pet.level >= it.reqLvl;
+          const can = pet.emeralds >= it.price;
+          const b = owned
+            ? `<button type="button" class="kl-pou-btn ${eq ? '' : 'kl-pou-btn-gold'}" data-equip="${it.id}">${(['hat','wings','hand','aura','companion','garden'].includes(it.cat) && eq) ? 'Zdejmij' : (eq ? '✓ Ma' : 'Załóż')}</button>`
+            : (!okLvl ? `<button type="button" class="kl-pou-btn" disabled>🔒 Poz. ${it.reqLvl}</button>` : `<button type="button" class="kl-pou-btn kl-pou-btn-gold" data-buy="${it.id}" ${can ? '' : 'disabled'}>Kup ${it.price} 💎</button>`);
+          return `<div class="kl-pou-item ${eq ? 'equipped' : ''}"><div style="font-size:1.55rem;">${it.ico}</div><div style="font-size:0.8rem;font-weight:800;color:#fff5db;">${escapeHtml(it.name)}</div><div style="font-size:0.72rem;color:#aebde2;">${owned ? 'Posiadasz ✓' : `Poz.${it.reqLvl} • ${it.price}💎`}</div>${b}</div>`;
+        }).join('')}</div>` : '';
 
-    panelHost.innerHTML = `
-      <section class="kl-pou-card">
+      inner = `
         <div class="kl-pou-row" style="justify-content:space-between;">
-          <div><strong style="font-size:1.12rem;color:#ffe39d;">🐾 ${escapeHtml(pet.petName)}</strong><span style="font-size:0.84rem;color:#c9d6f2;margin-left:6px;">${escapeHtml(getMasterTitle(xpInfo.level))}</span></div>
-          <div class="kl-pou-row"><input id="kl-pou-name" class="kl-pou-name-inp" type="text" maxlength="20" value="${escapeHtml(pet.petName)}" aria-label="Imię pupila"/><button type="button" id="kl-pou-savename" class="kl-pou-btn">✏️ Zmień</button></div>
+          <div class="kl-pou-row">
+            <button type="button" class="kl-pou-btn ${showCloset ? 'kl-pou-btn-gold' : ''}" id="kl-toggle-closet">👗 Szafa (${SHOP_ITEMS.length})</button>
+            <button type="button" class="kl-pou-btn" id="kl-btn-mode">👓/🩹 Tryb</button>
+            <button type="button" class="kl-pou-btn kl-pou-btn-gold" id="kl-btn-play-now">🎮 Graj</button>
+          </div>
+          <div class="kl-pou-row">
+            ${[['sunset','🌅'],['day','☀️'],['night','🌌']].map(([k, ico]) => `<button type="button" class="kl-pou-pill ${(pet.dayTimeTheme || 'sunset') === k ? 'active' : ''}" data-theme="${k}">${ico}</button>`).join('')}
+          </div>
         </div>
-        <div style="display:flex;justify-content:space-between;font-size:0.8rem;color:#c5d2ef;margin-top:8px;"><span><strong>Poziom ${xpInfo.level} / 50</strong> (${pet.xp} XP)</span><span>${xpInfo.isMax ? 'MAX!' : `${xpInfo.currentXpInLevel} / ${xpInfo.neededForNext} XP`}</span></div>
-        <div class="kl-pou-xpbar"><div class="kl-pou-xpfill" style="width:${xpInfo.pct}%;"></div></div>
-        <div class="kl-pou-stats">
-          <div class="kl-pou-stat"><div class="kl-pou-stat-k">💎 Szmaragdy</div><div class="kl-pou-stat-v">${pet.emeralds}</div></div>
-          <div class="kl-pou-stat"><div class="kl-pou-stat-k">⭐ Okulary R/G</div><div class="kl-pou-stat-v">${rgStars} / 720</div></div>
-          <div class="kl-pou-stat"><div class="kl-pou-stat-k">🩹 Taśma PL</div><div class="kl-pou-stat-v">${plStars} / 150</div></div>
-          <div class="kl-pou-stat"><div class="kl-pou-stat-k">⏱️ Dziś (R/G • Taśma)</div><div class="kl-pou-stat-v">${formatMin(daily.dichopticPlayedSec)}/${daily.dichopticLimitMin}m • ${formatMin(daily.patchPlayedSec)}/${daily.patchLimitMin}m</div></div>
+        <div class="kl-pou-row" style="margin-top:8px;">
+          <input id="kl-pou-name" class="kl-pou-name-inp" type="text" maxlength="20" value="${escapeHtml(pet.petName)}" aria-label="Imię pupila"/>
+          <button type="button" id="kl-pou-savename" class="kl-pou-btn">✏️ Zmień imię</button>
+          <span style="font-size:0.78rem;color:#c5d4f4;">⚽ Kliknij piłeczkę na łące, aby poruszać pupila!</span>
         </div>
-      </section>
-
-      <section class="kl-pou-card">
-        <div class="kl-pou-row">
-          <button type="button" class="kl-pou-pill ${subTab === 'studio' ? 'active' : ''}" data-sub="studio">👗 Studio (${SHOP_ITEMS.length})</button>
-          <button type="button" class="kl-pou-pill ${subTab === 'road' ? 'active' : ''}" data-sub="road">🏆 Ścieżka XP ${unclaimedLevels > 0 ? `(${unclaimedLevels} 🎁)` : ''}</button>
-          <button type="button" class="kl-pou-pill ${subTab === 'missions' ? 'active' : ''}" data-sub="missions">🎯 Misje (12) ${readyMissions > 0 ? `(${readyMissions} 🎁)` : ''}</button>
-          <button type="button" class="kl-pou-pill ${subTab === 'eyetest' ? 'active' : ''}" data-sub="eyetest">👁️ Mini-Test 20s ${eyeSummary.due ? '✨' : ''}</button>
-        </div>
-        <div class="kl-pou-msg">${escapeHtml(toastMsg)}</div>
-        ${bodyHtml}
-      </section>`;
-
-    bindPanelEvents(panelHost);
-    if (subTab === 'missions') {
-      renderMissionsSection(panelHost.querySelector('#kl-missions-host'), {
-        onMessage: (msg) => { toastMsg = msg; },
-        onRewardClaimed: (anim) => { worldCtrl?.triggerCelebration(anim || 'levelup'); callbacks.onStateChanged?.(); renderPanelOnly(); }
-      });
+        ${closetHtml}`;
     }
+
+    host.innerHTML = `<div class="kl-pou-msg">${escapeHtml(toastMsg)}</div>${inner}`;
+    bindPanelEvents(host);
   }
 
   function applyEquip(pet, item, allowToggleOff) {
@@ -273,84 +315,115 @@ export function renderKingdomView(container, callbacks = {}) {
   }
 
   function bindPanelEvents(host) {
-    host.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => { subTab = b.dataset.sub; toastMsg = ''; renderPanelOnly(); }));
-    host.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => { shopCat = b.dataset.cat; toastMsg = ''; renderPanelOnly(); }));
-    host.querySelector('#kl-run-eyetest')?.addEventListener('click', () => {
-      openWeeklyEyeTestModal({ onComplete: (res) => { toastMsg = `👁️ Zapisano wynik: ${res.minMm} mm (${res.score}/100)!`; worldCtrl?.triggerCelebration('levelup'); callbacks.onStateChanged?.(); renderPanelOnly(); } });
+    host.querySelectorAll('[data-feed]').forEach((b) => b.addEventListener('click', () => {
+      const res = feedPet(b.dataset.feed);
+      toastMsg = res.msg;
+      if (res.ok) { worldCtrl?.triggerCelebration('feed', res.foodIco); syncCloudQuiet(); callbacks.onStateChanged?.(); }
+      renderRoomPanel();
+    }));
+    host.querySelector('#kl-bath-sponge')?.addEventListener('click', () => { bathTool = 'sponge'; toastMsg = '🧽 Przeciągnij palcem/myszą po pupilu!'; renderRoomPanel(); });
+    host.querySelector('#kl-bath-shower')?.addEventListener('click', () => { bathTool = 'shower'; worldCtrl?.startShower(); toastMsg = '🚿 Spłukiwanie piany...'; renderRoomPanel(); });
+    host.querySelector('#kl-sleep-toggle')?.addEventListener('click', () => {
+      const res = togglePetSleep(); toastMsg = res.msg; syncCloudQuiet(); renderRoomPanel();
     });
+    host.querySelector('#kl-toggle-closet')?.addEventListener('click', () => { showCloset = !showCloset; renderRoomPanel(); });
+    host.querySelector('#kl-btn-mode')?.addEventListener('click', () => openModeChoiceModal({ showCancel: true, onSelect: () => { callbacks.onStateChanged?.(); callbacks.onGoToGames?.(); } }));
+    host.querySelector('#kl-btn-play-now')?.addEventListener('click', () => callbacks.onGoToGames?.());
+    host.querySelectorAll('[data-theme]').forEach((b) => b.addEventListener('click', () => {
+      const p = loadPetState(); p.dayTimeTheme = b.dataset.theme; savePetState(p, true); syncCloudQuiet(); renderRoomPanel();
+    }));
+    host.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => { shopCat = b.dataset.cat; renderRoomPanel(); }));
     host.querySelector('#kl-pou-savename')?.addEventListener('click', () => {
-      const val = String(host.querySelector('#kl-pou-name')?.value || '').trim(); if (!val) return;
-      const pet = loadPetState(); pet.petName = val.slice(0, 20); savePetState(pet, true); syncCloudQuiet();
-      toastMsg = `Zmieniono imię na „${pet.petName}” ✨`; renderPanelOnly();
+      const v = String(host.querySelector('#kl-pou-name')?.value || '').trim(); if (!v) return;
+      const p = loadPetState(); p.petName = v.slice(0, 20); savePetState(p, true); syncCloudQuiet(); toastMsg = `Nowe imię: ${p.petName} ✨`; renderRoomPanel();
     });
     host.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
       const item = SHOP_ITEMS.find((x) => x.id === b.dataset.buy); if (!item) return;
-      const pet = loadPetState(); if (pet.emeralds < item.price || pet.level < item.reqLvl) return;
-      pet.emeralds -= item.price;
-      if (item.cat === 'treat') {
-        pet.mood = Math.round(clamp(pet.mood + (item.mood || 15), 0, 100, 100));
-        pet.daily.petInteractionsToday = (pet.daily.petInteractionsToday || 0) + 1;
-        savePetState(pet, true); worldCtrl?.triggerCelebration('feed'); toastMsg = `Mniam! +${item.mood}% humoru!`;
-      } else {
-        if (!pet.ownedItems.includes(item.id)) pet.ownedItems.push(item.id);
-        applyEquip(pet, item, false); savePetState(pet, true); worldCtrl?.triggerCelebration('levelup'); toastMsg = `Kupiono: ${item.name}! 🎉`;
-      }
-      syncCloudQuiet(); callbacks.onStateChanged?.(); renderPanelOnly();
+      const p = loadPetState(); if (p.emeralds < item.price || p.level < item.reqLvl) return;
+      p.emeralds -= item.price; if (!p.ownedItems.includes(item.id)) p.ownedItems.push(item.id);
+      applyEquip(p, item, false); savePetState(p, true); worldCtrl?.triggerCelebration('levelup'); syncCloudQuiet();
+      toastMsg = `Kupiono: ${item.name}! 🎉`; callbacks.onStateChanged?.(); renderRoomPanel();
     }));
     host.querySelectorAll('[data-equip]').forEach((b) => b.addEventListener('click', () => {
       const item = SHOP_ITEMS.find((x) => x.id === b.dataset.equip); if (!item) return;
-      const pet = loadPetState(); applyEquip(pet, item, true); savePetState(pet, true); syncCloudQuiet();
-      toastMsg = `Zaktualizowano: ${item.name} ✨`; renderPanelOnly();
-    }));
-    host.querySelectorAll('[data-claim-lvl]').forEach((b) => b.addEventListener('click', () => {
-      const m = LEVEL_MILESTONES.find((x) => x.level === Number(b.dataset.claimLvl)); if (!m) return;
-      const pet = loadPetState(); if (pet.level < m.level || pet.claimedLevelRewards.includes(m.level)) return;
-      pet.claimedLevelRewards.push(m.level); pet.emeralds += m.emeralds;
-      if (m.unlockItem && !pet.ownedItems.includes(m.unlockItem)) { pet.ownedItems.push(m.unlockItem); const item = SHOP_ITEMS.find((x) => x.id === m.unlockItem); if (item) applyEquip(pet, item, false); }
-      savePetState(pet, true); worldCtrl?.triggerCelebration('levelup'); syncCloudQuiet(); toastMsg = `🎁 Odebrano nagrodę Poz. ${m.level}!`; callbacks.onStateChanged?.(); renderPanelOnly();
+      const p = loadPetState(); applyEquip(p, item, true); savePetState(p, true); syncCloudQuiet();
+      toastMsg = `Założono: ${item.name} ✨`; renderRoomPanel();
     }));
   }
 
-  function petTheCompanion() {
-    const pet = loadPetState();
-    pet.mood = Math.round(clamp(pet.mood + 5, 0, 100, 100));
-    pet.daily.petInteractionsToday = (pet.daily.petInteractionsToday || 0) + 1;
-    savePetState(pet, true); worldCtrl?.triggerCelebration('pet'); syncCloudQuiet();
-    toastMsg = `💛 ${pet.petName} mruczy ze szczęścia! (${pet.mood}%)`;
-    renderPanelOnly();
-  }
-
-  const initTheme = cachedPet.dayTimeTheme || 'sunset';
   container.innerHTML = `
     <div class="kl-pou-wrap">
+      <div class="kl-pou-gauges" id="kl-pou-gauges"></div>
       <section class="kl-pou-stage-card">
-        <canvas id="kl-world-canvas" class="kl-pou-canvas" title="Kliknij pupila, aby go pogłaskać!"></canvas>
-        <div class="kl-pou-bar-under">
-          <div class="kl-pou-row">
-            <button type="button" class="kl-pou-pill ${initTheme === 'sunset' ? 'active' : ''}" data-theme="sunset">🌅 Zachód</button>
-            <button type="button" class="kl-pou-pill ${initTheme === 'day' ? 'active' : ''}" data-theme="day">☀️ Dzień</button>
-            <button type="button" class="kl-pou-pill ${initTheme === 'night' ? 'active' : ''}" data-theme="night">🌌 Noc</button>
-          </div>
-          <div class="kl-pou-row">
-            <button type="button" id="kl-btn-mode" class="kl-pou-btn">👓/🩹 Tryb</button>
-            <button type="button" id="kl-btn-pet" class="kl-pou-btn">💛 Pogłaszcz</button>
-            <button type="button" id="kl-btn-play-now" class="kl-pou-btn kl-pou-btn-gold">🎮 Zagraj</button>
-          </div>
+        <div class="kl-pou-top-hud" id="kl-pou-tophud"></div>
+        <canvas id="kl-world-canvas" class="kl-pou-canvas"></canvas>
+        <div class="kl-pou-rooms">
+          <button type="button" class="kl-pou-room ${room === 'kitchen' ? 'active' : ''}" data-room="kitchen"><span class="kl-pou-room-ico">🍽️</span><span>Kuchnia</span></button>
+          <button type="button" class="kl-pou-room ${room === 'bath' ? 'active' : ''}" data-room="bath"><span class="kl-pou-room-ico">🛁</span><span>Łazienka</span></button>
+          <button type="button" class="kl-pou-room ${room === 'sleep' ? 'active' : ''}" data-room="sleep"><span class="kl-pou-room-ico">😴</span><span>Sypialnia</span></button>
+          <button type="button" class="kl-pou-room ${room === 'play' ? 'active' : ''}" data-room="play"><span class="kl-pou-room-ico">⚽</span><span>Zabawa</span></button>
         </div>
       </section>
-      <div id="kl-pou-dynamic" style="display:flex;flex-direction:column;gap:14px;"></div>
+      <section class="kl-pou-card" id="kl-pou-room-panel"></section>
     </div>`;
 
-  worldCtrl = mountWorldScene(container.querySelector('#kl-world-canvas'), { getPetState: () => cachedPet, onPetTap: () => petTheCompanion() });
-  container.querySelectorAll('[data-theme]').forEach((b) => b.addEventListener('click', () => {
-    const pet = loadPetState(); pet.dayTimeTheme = b.dataset.theme; savePetState(pet, true); syncCloudQuiet(); renderPanelOnly();
-  }));
-  container.querySelector('#kl-btn-mode')?.addEventListener('click', () => {
-    openModeChoiceModal({ showCancel: true, onSelect: () => { callbacks.onStateChanged?.(); callbacks.onGoToGames?.(); } });
+  worldCtrl = mountWorldScene(container.querySelector('#kl-world-canvas'), {
+    getPetState: () => cachedPet,
+    getRoom: () => room,
+    getBathTool: () => bathTool,
+    onPetTap: () => {
+      const p = loadPetState();
+      if (p.isSleeping) { toastMsg = '🌙 Ciii... pupil słodko śpi!'; renderRoomPanel(); return; }
+      p.mood = Math.round(clamp(p.mood + 5, 40, 100, 100));
+      p.daily.petInteractionsToday = (p.daily.petInteractionsToday || 0) + 1;
+      savePetState(p, true); syncCloudQuiet();
+      toastMsg = `💛 ${p.petName} mruczy ze szczęścia!`; renderRoomPanel();
+    },
+    onBallBounce: () => {
+      recordBallBounce();
+      toastMsg = '⚽ Hop! Super ruch dla pupila (-4% pulchności)!';
+      updateGaugesAndHud();
+      const msgEl = container.querySelector('.kl-pou-msg'); if (msgEl) msgEl.textContent = toastMsg;
+    },
+    onSoapAdd: (cnt) => {
+      if (cnt % 4 === 0) {
+        const sp = container.querySelector('#kl-bath-sponge');
+        if (sp) sp.textContent = `🧽 Gąbka (piana: ${cnt})`;
+      }
+    },
+    onBathClean: () => {
+      const res = finishPetBath();
+      toastMsg = res.msg;
+      syncCloudQuiet();
+      renderRoomPanel();
+    }
   });
-  container.querySelector('#kl-btn-pet')?.addEventListener('click', () => petTheCompanion());
-  container.querySelector('#kl-btn-play-now')?.addEventListener('click', () => callbacks.onGoToGames?.());
 
-  renderPanelOnly();
-  return function destroy() { worldCtrl?.destroy(); worldCtrl = null; };
+  container.querySelectorAll('[data-room]').forEach((b) => b.addEventListener('click', () => {
+    room = b.dataset.room;
+    if (room === 'bath') toastMsg = '🧽 Przeciągaj gąbką po pupilu, potem kliknij Prysznic!';
+    else if (room === 'play') toastMsg = '⚽ Kliknij piłeczkę albo otwórz Szafę!';
+    else toastMsg = '';
+    renderRoomPanel();
+  }));
+
+  sleepInterval = window.setInterval(() => {
+    if (document.hidden) return;
+    if (cachedPet.isSleeping) {
+      cachedPet = tickActiveSleepBoost(1);
+      updateGaugesAndHud();
+      if (!cachedPet.isSleeping) {
+        toastMsg = `☀️ ${cachedPet.petName} wyspał się na 100%!`;
+        renderRoomPanel();
+      }
+    }
+  }, 1000);
+
+  renderRoomPanel();
+
+  return function destroy() {
+    if (sleepInterval !== null) { window.clearInterval(sleepInterval); sleepInterval = null; }
+    worldCtrl?.destroy();
+    worldCtrl = null;
+  };
 }
