@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Moduł pamięci lokalnej, konfiguracji i stanu świata (v5.0 Pou-Style!)
- * Krok 7.1 | 100% wsteczna kompatybilność z v3.1 / v4.0 i Supabase (zero zmian SQL!)
+ * Królestwo Leny — Moduł pamięci lokalnej, konfiguracji i stanu świata (v5.5 True Pou!)
+ * Krok 8.1 | 100% wsteczna kompatybilność z v3.1 / v4.0 / v5.0 i Supabase (zero zmian SQL!)
  */
 
 export const STORAGE_LIMITS = Object.freeze({
@@ -32,6 +32,7 @@ const KEYS = Object.freeze({
 });
 
 const PL_KEYS = Object.freeze(['gabor', 'flankers', 'crowding', 'vernier', 'hunt']);
+const ROOM_THEMES = Object.freeze(['lavender', 'sakura', 'sky', 'mint', 'royal']);
 const memStore = new Map();
 
 export function clamp(val, min, max, fallback = min) {
@@ -334,7 +335,7 @@ export function markSessionsSynced(ids) {
 }
 
 // ============================================================================
-// 4. STAN ŚWIATA + POTRZEBY JAK W POU (hunger, hygiene, energy, chubbiness!)
+// 4. STAN ŚWIATA + POTRZEBY POU + TAPETY POKOJÓW (roomTheme!)
 // ============================================================================
 
 export function xpNeededForLevel(lvl) { return 75 + (Math.round(clamp(lvl, 1, STORAGE_LIMITS.MAX_PET_LEVEL, 1)) - 1) * 25; }
@@ -378,37 +379,19 @@ export function createDefaultPetState() {
     species: 'cat',
     furColor: 'cream',
     dayTimeTheme: 'sunset',
-    xp: 0,
-    level: 1,
-    emeralds: 50,
-    houseLevel: 1,
-    mood: 100,
-    // --- NOWE v5.0: Żywe potrzeby jak w Pou (z bezpieczną podłogą!) ---
-    hunger: 82,           // 25..100
-    hygiene: 90,          // 30..100
-    energy: 92,           // 25..100
-    chubbiness: 28,       // 0..100 (0-39 Zwinny, 40-69 W normie, 70-100 Pulchniutki Pączuś)
-    dirtSpots: 0,         // 0..4 plamki błotka
-    isSleeping: false,
-    lastNeedsTickAt: Date.now(),
-    freeAppleDate: null,
-    // -----------------------------------------------------------------
-    streakDays: 0,
-    lastPlayedDate: null,
-    totalPlaySec: 0,
-    totalRounds: 0,
+    roomTheme: 'lavender', // NOWE v5.5: 'lavender' | 'sakura' | 'sky' | 'mint' | 'royal'
+    xp: 0, level: 1, emeralds: 50, houseLevel: 1, mood: 100,
+    hunger: 82, hygiene: 90, energy: 92, chubbiness: 28, dirtSpots: 0,
+    isSleeping: false, lastNeedsTickAt: Date.now(), freeAppleDate: null,
+    streakDays: 0, lastPlayedDate: null, totalPlaySec: 0, totalRounds: 0,
     daily: createEmptyDaily(),
-    stars: {},
-    bestScores: {},
+    stars: {}, bestScores: {},
     plBestThresholds: createEmptyPlThresholds(),
     plBestByDevice: { PC: createEmptyPlThresholds(), Dotyk: createEmptyPlThresholds() },
-    islandChestsClaimed: [],
-    claimedLevelRewards: [],
-    ownedItems: ['species_cat', 'fur_cream', 'house_1'],
+    islandChestsClaimed: [], claimedLevelRewards: [],
+    ownedItems: ['species_cat', 'fur_cream', 'house_1', 'room_lavender'],
     equipped: { hat: null, wings: null, hand: null, aura: null, companion: null, garden: [] },
-    badges: [],
-    weeklyEyeTests: [],
-    weeklyPatchEyeTests: []
+    badges: [], weeklyEyeTests: [], weeklyPatchEyeTests: []
   };
 }
 
@@ -465,6 +448,8 @@ function sanitizePetState(raw) {
 
   const rawEq = src.equipped && typeof src.equipped === 'object' ? src.equipped : def.equipped;
   const rawPlDev = src.plBestByDevice && typeof src.plBestByDevice === 'object' ? src.plBestByDevice : {};
+  const owned = Array.isArray(src.ownedItems) && src.ownedItems.length > 0 ? [...new Set(src.ownedItems)] : [...def.ownedItems];
+  if (!owned.includes('room_lavender')) owned.push('room_lavender');
 
   return {
     ...def,
@@ -475,6 +460,7 @@ function sanitizePetState(raw) {
     species: ['cat', 'bunny', 'fox', 'dragon'].includes(src.species) ? src.species : 'cat',
     furColor: String(src.furColor || 'cream').slice(0, 24),
     dayTimeTheme: ['sunset', 'day', 'night'].includes(src.dayTimeTheme) ? src.dayTimeTheme : 'sunset',
+    roomTheme: ROOM_THEMES.includes(src.roomTheme) ? src.roomTheme : 'lavender',
     xp, level: calcLevelFromXp(xp),
     emeralds: Math.max(0, Math.floor(Number(src.emeralds) || 0)),
     houseLevel: Math.round(clamp(src.houseLevel, 1, 4, 1)),
@@ -498,7 +484,7 @@ function sanitizePetState(raw) {
     plBestByDevice: { PC: sanitizePlThresholds(rawPlDev.PC), Dotyk: sanitizePlThresholds(rawPlDev.Dotyk) },
     islandChestsClaimed: Array.isArray(src.islandChestsClaimed) ? [...new Set(src.islandChestsClaimed)] : [],
     claimedLevelRewards: Array.isArray(src.claimedLevelRewards) ? [...new Set(src.claimedLevelRewards)] : [],
-    ownedItems: Array.isArray(src.ownedItems) && src.ownedItems.length > 0 ? [...new Set(src.ownedItems)] : [...def.ownedItems],
+    ownedItems: owned,
     equipped: {
       hat: rawEq.hat || null, wings: rawEq.wings || null, hand: rawEq.hand || null,
       aura: rawEq.aura || null, companion: rawEq.companion || null,
@@ -694,7 +680,6 @@ export function recordCompletedRoundProgress(summary) {
   state.xp += xpGain; state.level = calcLevelFromXp(state.xp);
   state.emeralds += emeraldGain;
   state.mood = Math.min(100, state.mood + 6);
-  // Naturalny związek z pupilem jak w Pou: porcja ruchu (-8 pulchności), odrobina zmęczenia (-6 energii) i czasem błotko z przygody!
   state.chubbiness = Math.round(clamp(state.chubbiness - 8, 0, 100, 28));
   state.energy = Math.round(clamp(state.energy - 6, 25, 100, 90));
   state.isSleeping = false;
@@ -758,11 +743,8 @@ export function recordCompletedRoundProgress(summary) {
 
 export function recordBreak202020() {
   const state = loadPetState();
-  state.daily.sinceBreakSec = 0;
-  state.daily.breaksCompleted += 1;
-  state.xp += 10; state.level = calcLevelFromXp(state.xp);
-  state.emeralds += 5;
-  // Przerwa 20-20-20 daje pupilowi +25% energii!
+  state.daily.sinceBreakSec = 0; state.daily.breaksCompleted += 1;
+  state.xp += 10; state.level = calcLevelFromXp(state.xp); state.emeralds += 5;
   state.energy = Math.round(clamp(state.energy + 25, 25, 100, 100));
   state.mood = Math.round(clamp(state.mood + 5, 40, 100, 100));
   state.lastNeedsTickAt = Date.now();
@@ -781,10 +763,6 @@ export function addBonusDailyMinutes(minutes = 10, therapyMode = 'dichoptic') {
   return savePetState(state, true);
 }
 
-// ============================================================================
-// 5. STAN INTERFEJSU (LOKALNY PER URZĄDZENIE: TRYB, ANALYTICS NO-PIN, CHMURA)
-// ============================================================================
-
 export function loadUiState() {
   const saved = safeGet(KEYS.UI_STATE, null);
   const src = saved && typeof saved === 'object' ? saved : {};
@@ -795,7 +773,6 @@ export function loadUiState() {
     lastModeSelectedAt: Math.max(0, Number(src.lastModeSelectedAt) || 0),
     lastModeSelectedDate: typeof src.lastModeSelectedDate === 'string' ? src.lastModeSelectedDate : '',
     lastLevelByGame: src.lastLevelByGame && typeof src.lastLevelByGame === 'object' ? src.lastLevelByGame : {},
-    // Lokalna wygoda dla prywatnego telefonu Rodzica (nie dotyczy tabletu Leny!)
     analyticsNoPin: Boolean(src.analyticsNoPin)
   };
 }
@@ -842,7 +819,7 @@ export function saveCloudConfig(patch) {
 export function exportFullBackup() {
   const { parentPin: _omitPin, ...safeParent } = loadParentConfig();
   return {
-    schemaVersion: '5.0',
+    schemaVersion: '5.5',
     exportedAt: new Date().toISOString(),
     deviceCalibration: loadDeviceCalibration(),
     parentConfig: safeParent,
