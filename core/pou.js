@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v5.52 — Pełnoekranowy, bezsłowny interfejs „True Pou”
- * Poprawka: canvas position:absolute; inset:0; + zero overflow pod paskiem Androida!
+ * Królestwo Leny v6.1 — Pełnoekranowy, bezsłowny interfejs „True Pou”
+ * Krok 10.1b | Bezpieczny margines nad paskiem Androida ◀ ○ ■ + płynne budzenie w Łazience
  */
 
 import { loadPetState, savePetState } from './storage.js';
@@ -117,8 +117,7 @@ function ensurePouStyles() {
   let style = document.getElementById('kl-pou-styles');
   if (!style) { style = document.createElement('style'); style.id = 'kl-pou-styles'; document.head.appendChild(style); }
   style.textContent = `
-    .kl-tp-stage { position:relative; flex:1 1 0%; min-height:0; width:100%; max-width:980px; margin:0 auto; border-radius:20px; overflow:hidden; border:2px solid rgba(246,206,114,.52); background:#231d44; box-shadow:0 12px 32px rgba(4,7,20,.52); user-select:none; -webkit-user-select:none; box-sizing:border-box; }
-    /* KLUCZOWA POPRAWKA: absolute inset:0 odrywa bitmapę canvasa od obliczeń wysokości Flexboxa! */
+    .kl-tp-stage { position:relative; flex:1 1 0%; min-height:0; width:100%; max-width:980px; margin:0 auto max(4px, env(safe-area-inset-bottom)); border-radius:20px; overflow:hidden; border:2px solid rgba(246,206,114,.52); background:#231d44; box-shadow:0 12px 32px rgba(4,7,20,.52); user-select:none; -webkit-user-select:none; box-sizing:border-box; }
     .kl-tp-cv { position:absolute; inset:0; display:block; width:100%; height:100%; touch-action:none; cursor:pointer; }
 
     .kl-tp-top { position:absolute; top:8px; left:8px; right:8px; display:flex; align-items:center; justify-content:space-between; gap:5px; pointer-events:none; z-index:4; }
@@ -135,9 +134,12 @@ function ensurePouStyles() {
     .kl-tp-arrow.l { left:6px; }
     .kl-tp-arrow.r { right:6px; }
 
-    .kl-tp-tray { position:absolute; bottom:max(12px, env(safe-area-inset-bottom)); left:8px; right:8px; z-index:4; display:flex; align-items:center; justify-content:center; gap:8px; pointer-events:none; }
-    .kl-tp-scroll { display:flex; align-items:center; gap:7px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding:5px 7px; max-width:100%; border-radius:18px; background:rgba(12,18,38,.62); backdrop-filter:blur(6px); border:1.5px solid rgba(255,255,255,.22); pointer-events:auto; touch-action:pan-x; }
-    .kl-tp-food { appearance:none; flex-shrink:0; width:54px; height:56px; border-radius:14px; border:1.5px solid rgba(255,255,255,.22); background:rgba(20,28,54,.86); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:grab; touch-action:pan-x; padding:0; }
+    .kl-tp-tray { position:absolute; bottom:max(14px, calc(env(safe-area-inset-bottom) + 10px)); left:8px; right:8px; z-index:4; display:flex; align-items:center; justify-content:center; gap:8px; pointer-events:none; }
+    @media (pointer: coarse) {
+      .kl-tp-tray { bottom:max(22px, calc(env(safe-area-inset-bottom) + 16px)); }
+    }
+    .kl-tp-scroll { display:flex; align-items:center; gap:7px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding:5px 7px; max-width:100%; border-radius:18px; background:rgba(12,18,38,.66); backdrop-filter:blur(6px); border:1.5px solid rgba(255,255,255,.24); pointer-events:auto; touch-action:pan-x; }
+    .kl-tp-food { appearance:none; flex-shrink:0; width:54px; height:56px; border-radius:14px; border:1.5px solid rgba(255,255,255,.22); background:rgba(20,28,54,.88); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:grab; touch-action:pan-x; padding:0; }
     .kl-tp-food.free { border-color:#68e09e; box-shadow:0 0 10px rgba(104,224,158,.4); }
     .kl-tp-food:disabled { opacity:.42; }
     .kl-tp-food-ico { font-size:1.62rem; line-height:1.05; pointer-events:none; }
@@ -145,7 +147,7 @@ function ensurePouStyles() {
     .kl-tp-dock-btn { appearance:none; pointer-events:auto; width:56px; height:56px; border-radius:18px; border:2px solid rgba(255,255,255,.32); background:rgba(14,20,42,.74); backdrop-filter:blur(6px); color:#fff; font-size:1.65rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 16px rgba(0,0,0,.35); }
     .kl-tp-dock-btn.gold { background:linear-gradient(180deg,#f5c965,#cd9228); border-color:#fff0bd; color:#1b1204; }
 
-    .kl-tp-drawer { position:absolute; left:0; right:0; bottom:0; height:48%; min-height:190px; max-height:295px; z-index:8; background:linear-gradient(180deg,rgba(20,28,54,.95),rgba(11,16,34,.98)); backdrop-filter:blur(10px); border-top:2px solid rgba(246,206,114,.55); border-radius:20px 20px 0 0; display:flex; flex-direction:column; padding:9px 11px max(11px, env(safe-area-inset-bottom)); box-sizing:border-box; }
+    .kl-tp-drawer { position:absolute; left:0; right:0; bottom:0; height:48%; min-height:190px; max-height:295px; z-index:8; background:linear-gradient(180deg,rgba(20,28,54,.95),rgba(11,16,34,.98)); backdrop-filter:blur(10px); border-top:2px solid rgba(246,206,114,.55); border-radius:20px 20px 0 0; display:flex; flex-direction:column; padding:9px 11px max(16px, calc(env(safe-area-inset-bottom) + 10px)); box-sizing:border-box; }
     .kl-tp-drawer.hidden { display:none; }
     .kl-tp-dhead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; }
     .kl-tp-cats { display:flex; gap:6px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px; }
@@ -362,10 +364,14 @@ export function renderKingdomView(container, callbacks = {}) {
     getPetState: () => cachedPet,
     getRoom: () => room,
     onPetTap: () => {
-      const p = loadPetState(); if (p.isSleeping) return;
-      p.mood = Math.min(100, p.mood + 5);
-      p.daily.petInteractionsToday = (p.daily.petInteractionsToday || 0) + 1;
+      const p = loadPetState();
+      if (p.isSleeping) { p.isSleeping = false; savePetState(p, true); syncCloudQuiet(); renderOverlays(); return; }
+      p.mood = Math.min(100, p.mood + 5); p.daily.petInteractionsToday = (p.daily.petInteractionsToday || 0) + 1;
       savePetState(p, true); syncCloudQuiet(); updateTopOverlay();
+    },
+    onWakeByAction: () => {
+      const p = loadPetState();
+      if (p.isSleeping) { p.isSleeping = false; savePetState(p, true); syncCloudQuiet(); renderOverlays(); }
     },
     onFoodDropped: (foodId) => {
       const res = feedPet(foodId);
