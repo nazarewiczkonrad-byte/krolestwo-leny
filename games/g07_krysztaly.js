@@ -1,9 +1,9 @@
 /**
  * Gra 07: Łowca Kryształów (Wyspa 2: Sakkady i Wyszukiwanie)
- * Krok 1.7 | Prosta, czysta plansza dichoptyczna | 10 Poziomów (po rebalansie pod V=0,4)
+ * Krok 11.4 (v7.0) | Szlifowane kryształy, wektorowi strażnicy ze znakiem X, mikro-pop po trafieniu
  *
- * Oko Lewe (Zielony): kryształy (+1) + monochromatyczny pierścień odliczania czasu
- * Oko Prawe (Czerwony): ruchomi strażnicy (crowding — nie klikać!)
+ * Oko Lewe (Zielony): kryształy ze szlifem (+1) + monochromatyczny pierścień odliczania czasu
+ * Oko Prawe (Czerwony): ruchomi strażnicy ze znakiem X (crowding — nie klikać!)
  * Fuzja Obuoczna: dwukolorowe Kryształy Fuzji (+3) + neutralny celownik na PC
  */
 
@@ -13,11 +13,13 @@ import {
   CH,
   getTargetRadius,
   getLevelProfile,
-  drawDiamond,
+  drawFacetedCrystal,
   drawFusionTarget,
   drawMonoTimerRing,
   drawCircle,
-  drawCrosshair
+  drawCrosshair,
+  spawnPopBurst,
+  updateDrawPopBursts
 } from '../core/optics.js';
 
 const PAD_X = 64;
@@ -26,10 +28,12 @@ const PAD_BOT = 52;
 
 let crystals = [];
 let guards = [];
+let pops = [];
 let spawnTimer = 0;
+let lastCol = null;
+let lastDt = 0.016;
 
 function getCrystalTtlMs(level) {
-  // Zbalansowane pod realny czas reakcji dziecka (~1200–1450 ms): od 4.4 s (Poz.1) do 1.95 s (Poz.10)
   const table = [4400, 3950, 3500, 3100, 2800, 2600, 2400, 2250, 2100, 1950];
   return table[Math.round(clamp(level, 1, 10, 1)) - 1];
 }
@@ -108,6 +112,21 @@ function initGuards(api) {
   }
 }
 
+function drawGuardMedallion(ctx, x, y, r, col) {
+  drawCircle(ctx, x, y, r, col.obstacle, null);
+  ctx.save();
+  try {
+    const d = r * 0.42;
+    ctx.strokeStyle = col.bg;
+    ctx.lineWidth = Math.max(2.4, r * 0.16);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - d, y - d); ctx.lineTo(x + d, y + d);
+    ctx.moveTo(x + d, y - d); ctx.lineTo(x - d, y + d);
+    ctx.stroke();
+  } finally { ctx.restore(); }
+}
+
 export default {
   id: 'crystals',
   island: 2,
@@ -121,7 +140,10 @@ export default {
   init(api) {
     crystals = [];
     guards = [];
+    pops = [];
     spawnTimer = 0.2;
+    lastCol = null;
+    lastDt = 0.016;
     initGuards(api);
   },
 
@@ -131,7 +153,8 @@ export default {
   },
 
   update(dt, now, api) {
-    // Ruch czerwonych strażników Oka Prawego
+    lastDt = dt;
+
     for (let i = 0; i < guards.length; i += 1) {
       const g = guards[i];
       g.x += g.vx * dt;
@@ -142,7 +165,6 @@ export default {
       if (g.y + g.r > CH - 24) { g.y = CH - 24 - g.r; g.vy = -Math.abs(g.vy); }
     }
 
-    // Ruch kryształów i sprawdzanie upływu ich pierścienia czasu
     for (let i = crystals.length - 1; i >= 0; i -= 1) {
       const c = crystals[i];
       c.x += c.vx * dt;
@@ -159,7 +181,6 @@ export default {
       }
     }
 
-    // Spawnowanie nowych kryształów (zawsze min. 1 na planszy)
     const maxActive = getMaxActiveCrystals(api.level);
     if (crystals.length === 0) {
       spawnCrystal(now, api);
@@ -174,7 +195,6 @@ export default {
   },
 
   onPointerDown(x, y, now, api) {
-    // 1) Najpierw sprawdź trafienie w kryształ (priorytet celu Oka L + hojny promień +12 px)
     let hitIdx = -1;
     let bestDist = Infinity;
     for (let i = 0; i < crystals.length; i += 1) {
@@ -198,46 +218,49 @@ export default {
         isCrowded
       });
       api.flash(c.isFusion ? 'fusion' : 'hit');
+      if (lastCol) spawnPopBurst(pops, c.x, c.y, lastCol.target, c.isFusion ? 5 : 4);
       crystals.splice(hitIdx, 1);
-      // Natychmiast podaj nowy cel, jeśli plansza została pusta
       if (crystals.length === 0) {
         spawnCrystal(now, api);
       }
       return;
     }
 
-    // 2) Sprawdź kliknięcie w czerwonego strażnika Oka Prawego (kolizja!)
     for (let i = 0; i < guards.length; i += 1) {
       const g = guards[i];
       if (Math.hypot(x - g.x, y - g.y) <= g.r + 4) {
         api.col({ x: g.x });
         api.flash('col');
+        if (lastCol) spawnPopBurst(pops, g.x, g.y, lastCol.obstacle, 4);
         return;
       }
     }
   },
 
   draw(ctx, col, api) {
-    // Czerwoni strażnicy Oka Prawego (wyraźne koła ze znakiem X w tym samym kolorze)
+    lastCol = col;
+
     for (let i = 0; i < guards.length; i += 1) {
       const g = guards[i];
-      drawCircle(ctx, g.x, g.y, g.r, col.obstacle, null);
+      drawGuardMedallion(ctx, g.x, g.y, g.r, col);
     }
 
-    // Kryształy Oka Lewego i Fuzji + monochromatyczny pierścień czasu w kolorze kanału L
+    const pulse = 1 + Math.sin((api?.now || 0) * 0.008) * 0.04;
     for (let i = 0; i < crystals.length; i += 1) {
       const c = crystals[i];
-      const frac = clamp(1 - (api.now - c.spawnedAt) / c.ttlMs, 0, 1, 0);
+      const age = Math.max(0, api.now - c.spawnedAt);
+      const popIn = age < 150 ? 0.68 + 0.32 * (age / 150) : 1;
+      const frac = clamp(1 - age / c.ttlMs, 0, 1, 0);
       if (c.isFusion) {
-        drawFusionTarget(ctx, c.x, c.y, c.r, col, 'diamond');
+        drawFusionTarget(ctx, c.x, c.y, c.r * popIn * pulse, col, 'diamond');
       } else {
-        drawDiamond(ctx, c.x, c.y, c.r, col.target, null);
+        drawFacetedCrystal(ctx, c.x, c.y, c.r * popIn, col.target, col.bg);
       }
-      // Monochromatyczny wskaźnik czasu dokładnie w kolorze kanału Oka L (Sekcja 1.2)
       drawMonoTimerRing(ctx, c.x, c.y, c.r + 7, frac, col.target, 3.5);
     }
 
-    // Na PC (mysz) pokazujemy neutralny celownik fuzji, bo kursor systemowy jest ukryty
+    updateDrawPopBursts(ctx, pops, lastDt);
+
     if (api.input.mode !== 'touch') {
       drawCrosshair(ctx, api.input.px, api.input.py, 15, col);
     }
@@ -251,9 +274,9 @@ export default {
 
   drawPreview(ctx, col, level) {
     const r = getTargetRadius(level, 1);
-    drawDiamond(ctx, 250, 220, r, col.target, null);
+    drawFacetedCrystal(ctx, 250, 220, r, col.target, col.bg);
     drawMonoTimerRing(ctx, 250, 220, r + 7, 0.72, col.target, 3.5);
     drawFusionTarget(ctx, 560, 290, Math.max(22, r), col, 'diamond');
-    drawCircle(ctx, 410, 175, 22, col.obstacle, null);
+    drawGuardMedallion(ctx, 410, 175, 22, col);
   }
 };
