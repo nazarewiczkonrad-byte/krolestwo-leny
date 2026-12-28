@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny Silnik Gier 60fps (v5.0: R/G + Taśma Matowa + Pou Feedback!)
- * Krok 7.6 | Zero błysków brzegowych w PL, neutralne odliczanie w Taśmie, Auto-Ease po 2× <50%
+ * Królestwo Leny — Główny Silnik Gier 60fps (v6.1: 5 Kłódek Skarbu PL + Tryb Rodzic vs Lena!)
+ * Krok 10.3 | Tura Rodzica w pełni izolowana (zero zapisu do statystyk medycznych Leny)
  */
 
 import {
@@ -9,6 +9,7 @@ import {
   loadDeviceCalibration,
   loadParentConfig,
   loadPetState,
+  savePetState,
   loadSessions,
   saveSession,
   updateSession,
@@ -60,20 +61,26 @@ function plMetricTitle(metricName) {
   if (metricName === 'spacingRatio') return 'Najciaśniejszy odstęp';
   if (metricName === 'flankerContrastPct') return 'Próg kontrastu (Flankery)';
   if (metricName === 'huntContrastPct') return 'Próg kontrastu (Landolt C)';
+  if (metricName === 'coherencePct') return 'Próg spójności ruchu';
   return 'Próg kontrastu (Gabor)';
 }
 
+function renderLocksStr(attempts) {
+  const open = Math.min(5, Math.floor(Math.max(0, attempts) / 4));
+  return '🔓'.repeat(open) + '🔒'.repeat(5 - open);
+}
+
 function ensureEngineStyles() {
-  if (document.getElementById('kl-eng-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'kl-eng-styles';
+  let style = document.getElementById('kl-eng-styles');
+  if (!style) { style = document.createElement('style'); style.id = 'kl-eng-styles'; document.head.appendChild(style); }
   style.textContent = `
     #game-stage { position:fixed; inset:0; z-index:9999; background:#060606; display:flex; flex-direction:column; align-items:center; justify-content:center; overscroll-behavior:none; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; overflow:hidden; color:#f8f5ec; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
     #game-stage.kl-hide-cursor { cursor:none; }
-    .kl-eng-hud { position:absolute; top:0; left:0; right:0; height:46px; padding:6px 20px; display:flex; align-items:center; justify-content:space-between; gap:10px; background:rgba(8,10,18,.82); border-bottom:1px solid rgba(255,255,255,.12); z-index:4; }
-    .kl-eng-hud-left, .kl-eng-hud-right { display:flex; align-items:center; gap:10px; flex-wrap:nowrap; min-width:0; }
-    .kl-eng-title { font-weight:800; font-size:0.9rem; color:#e6e6e6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .kl-eng-stat { font-size:0.84rem; font-weight:700; color:#cfcfcf; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .kl-eng-hud { position:absolute; top:0; left:0; right:0; height:46px; padding:6px 18px; display:flex; align-items:center; justify-content:space-between; gap:8px; background:rgba(8,10,18,.84); border-bottom:1px solid rgba(255,255,255,.12); z-index:4; }
+    .kl-eng-hud-left, .kl-eng-hud-right { display:flex; align-items:center; gap:9px; flex-wrap:nowrap; min-width:0; }
+    .kl-eng-title { font-weight:800; font-size:0.88rem; color:#e6e6e6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .kl-eng-stat { font-size:0.82rem; font-weight:700; color:#cfcfcf; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .kl-eng-locks { font-size:0.84rem; letter-spacing:1px; white-space:nowrap; }
     .kl-eng-hbtn { appearance:none; border:1px solid rgba(255,255,255,.25); background:rgba(24,30,48,.92); color:#f0f0f0; border-radius:10px; padding:6px 12px; font-size:0.82rem; font-weight:700; cursor:pointer; touch-action:manipulation; }
     .kl-eng-canvas-shell { width:100%; height:100%; padding:52px 18px 18px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; }
     #kl-game-canvas { display:block; max-width:100%; max-height:100%; width:auto; height:auto; aspect-ratio:820 / 520; border-radius:8px; }
@@ -99,8 +106,10 @@ function ensureEngineStyles() {
     .kl-eng-badge-test { display:inline-block; margin-bottom:8px; padding:4px 11px; border-radius:999px; background:rgba(212,112,46,.24); border:1px solid rgba(255,179,97,.6); color:#ffdfb8; font-size:0.8rem; font-weight:800; }
     .kl-eng-note { background:rgba(130,195,255,.12); border:1px solid rgba(130,195,255,.34); border-radius:12px; padding:8px 11px; font-size:0.83rem; color:#d7e8ff; margin:8px 0; }
     .kl-eng-pou { background:rgba(98,212,154,.12); border:1px solid rgba(98,212,154,.36); border-radius:12px; padding:7px 11px; font-size:0.82rem; color:#baf5d0; margin:6px 0 10px; font-weight:700; }
+    .kl-eng-duel { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0; }
+    .kl-eng-duel-box { background:rgba(10,16,34,.82); border:1.5px solid rgba(246,206,114,.32); border-radius:15px; padding:12px 8px; }
+    .kl-eng-duel-box.win { border-color:#68e09e; background:linear-gradient(160deg,rgba(24,62,48,.75),rgba(12,18,36,.94)); }
   `;
-  document.head.appendChild(style);
 }
 
 export function stopActiveGameSession() {
@@ -114,70 +123,78 @@ export function stopActiveGameSession() {
 export function launchGameSession(options = {}) {
   const {
     game, level = 1, durationSec = null, therapyMode = 'dichoptic',
+    versusParent = false, duelRole = 'lena', lenaDuelResult = null,
     onExit = null, onSessionSaved = null, onCloudSyncNeeded = null, onConfigChanged = null, onSwitchMode = null
   } = options;
 
   if (!game || typeof game !== 'object' || !game.id) { onExit?.({ error: 'Brak obiektu gry.' }); return; }
 
+  const isParentDuelTurn = versusParent && duelRole === 'parent';
   const mode = (game.mode === 'patch' || therapyMode === 'patch') ? 'patch' : 'dichoptic';
-  const gate = checkPreRoundSafety(mode);
 
-  if (gate.status === 'daily_limit') {
-    openDailyLimitModal({
-      therapyMode: mode,
-      onBonusAdded: () => { onConfigChanged?.(); launchGameSession(options); },
-      onSwitchMode: (otherMode) => { onSwitchMode?.(otherMode); onExit?.({ switchedMode: otherMode }); },
-      onClose: () => onExit?.({ blockedBy: 'daily_limit' })
-    });
-    return;
+  // Tura Rodzica pomija sprawdzanie limitu/testu 4 kształtów Leny i NIGDY nie zapisuje się w statystykach!
+  if (!isParentDuelTurn) {
+    const gate = checkPreRoundSafety(mode);
+    if (gate.status === 'daily_limit') {
+      openDailyLimitModal({
+        therapyMode: mode,
+        onBonusAdded: () => { onConfigChanged?.(); launchGameSession(options); },
+        onSwitchMode: (otherMode) => { onSwitchMode?.(otherMode); onExit?.({ switchedMode: otherMode }); },
+        onClose: () => onExit?.({ blockedBy: 'daily_limit' })
+      });
+      return;
+    }
+    if (gate.status === 'break_202020') {
+      openBreak202020Modal({
+        onComplete: () => { onConfigChanged?.(); launchGameSession(options); },
+        onSkipByParent: () => { onConfigChanged?.(); launchGameSession(options); }
+      });
+      return;
+    }
+    if (gate.status === 'patch_check') {
+      openPatchSelfCheckModal({
+        onPass: () => launchGameSession(options),
+        onSwitchToDichoptic: () => { onSwitchMode?.('dichoptic'); onExit?.({ switchedMode: 'dichoptic' }); },
+        onCancel: () => onExit?.({ cancelledTest: true })
+      });
+      return;
+    }
+    if (gate.status === 'four_shape_test') {
+      openFourShapeTestModal({
+        onPass: () => launchGameSession(options),
+        onContrastLowered: () => onConfigChanged?.(),
+        onSwitchToPatch: () => { onSwitchMode?.('patch'); onExit?.({ switchedMode: 'patch' }); },
+        onCancel: () => onExit?.({ cancelledTest: true })
+      });
+      return;
+    }
   }
 
-  if (gate.status === 'break_202020') {
-    openBreak202020Modal({
-      onComplete: () => { onConfigChanged?.(); launchGameSession(options); },
-      onSkipByParent: () => { onConfigChanged?.(); launchGameSession(options); }
-    });
-    return;
-  }
-
-  if (gate.status === 'patch_check') {
-    openPatchSelfCheckModal({
-      onPass: () => launchGameSession(options),
-      onSwitchToDichoptic: () => { onSwitchMode?.('dichoptic'); onExit?.({ switchedMode: 'dichoptic' }); },
-      onCancel: () => onExit?.({ cancelledTest: true })
-    });
-    return;
-  }
-
-  if (gate.status === 'four_shape_test') {
-    openFourShapeTestModal({
-      onPass: () => launchGameSession(options),
-      onContrastLowered: () => onConfigChanged?.(),
-      onSwitchToPatch: () => { onSwitchMode?.('patch'); onExit?.({ switchedMode: 'patch' }); },
-      onCancel: () => onExit?.({ cancelledTest: true })
-    });
-    return;
-  }
-
-  startStage({ game, level: Math.round(clamp(level, 1, 10, 1)), durationSec, therapyMode: mode, onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode });
+  startStage({
+    game, level: Math.round(clamp(level, 1, 10, 1)),
+    durationSec: versusParent ? 30 : durationSec,
+    therapyMode: mode, versusParent, duelRole, lenaDuelResult,
+    onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode
+  });
 }
 
 function shouldOfferAutoEase(gameId, therapyMode, level, currentAcc) {
   if (level <= 1 || currentAcc >= 50) return false;
-  const prev = loadSessions().find((s) =>
-    s && s.gameId === gameId && (s.therapyMode || 'dichoptic') === therapyMode && Number(s.level) === level
-  );
+  const prev = loadSessions().find((s) => s && s.gameId === gameId && (s.therapyMode || 'dichoptic') === therapyMode && Number(s.level) === level);
   return Boolean(prev && Number(prev.accuracyPct) < 50);
 }
 
-function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode }) {
+function startStage({ game, level, durationSec, therapyMode, versusParent, duelRole, lenaDuelResult, onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode }) {
   stopActiveGameSession();
   ensureEngineStyles();
 
   const parentCfg = loadParentConfig();
   const deviceCal = loadDeviceCalibration();
   const profile = getActiveProfile();
-  const isPatch = therapyMode === 'patch';
+  const isParentDuelTurn = versusParent && duelRole === 'parent';
+  // W turze Rodzica używamy wysokokontrastowej palety bez R/G (Rodzic gra bez okularów Leny!)
+  const visualMode = isParentDuelTurn ? 'patch' : therapyMode;
+  const isPatchVisual = visualMode === 'patch';
   const isPlGame = Boolean(game.isPlGame);
   const scoringMode = game.scoringMode === 'staircase' ? 'staircase' : 'standard';
   const deviceType = detectDeviceType(null);
@@ -189,8 +206,10 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
   const palette = computePalette(profile, {
     level, rightEyeContrast: parentCfg.rightEyeContrast, scaleTargetContrast: parentCfg.scaleTargetContrast,
     allowRoleRotation: parentCfg.allowRoleRotation, rolesSwapped: parentCfg.rolesSwapped,
-    previewMode: isPatch ? 'patch' : 'anaglyph', therapyMode, patchBg: game.preferredBg || 'dark', gamma: deviceCal.gamma
+    previewMode: isPatchVisual ? 'patch' : 'anaglyph', therapyMode: visualMode, patchBg: game.preferredBg || 'dark', gamma: deviceCal.gamma
   });
+
+  const turnTag = versusParent ? (isParentDuelTurn ? '🧑 Tura Rodzica • ' : '👧 Tura Leny • ') : '';
 
   const stage = document.createElement('div');
   stage.id = 'game-stage';
@@ -198,8 +217,9 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
   stage.innerHTML = `
     <div class="kl-eng-hud">
       <div class="kl-eng-hud-left">
-        <span class="kl-eng-title">${isPatch ? '🩹 ' : ''}${escapeHtml(game.icon || '🎮')} ${escapeHtml(game.name || 'Gra')} • Poz. ${level}</span>
-        ${parentCfg.testMode ? '<span class="kl-eng-stat" style="color:#ffd27d;">[TEST]</span>' : ''}
+        <span class="kl-eng-title">${turnTag}${therapyMode === 'patch' && !versusParent ? '🩹 ' : ''}${escapeHtml(game.icon || '🎮')} ${escapeHtml(game.name || 'Gra')} • Poz. ${level}</span>
+        ${isPlGame ? `<span class="kl-eng-locks" id="kl-hud-locks">${renderLocksStr(0)}</span>` : ''}
+        ${(parentCfg.testMode || isParentDuelTurn) ? '<span class="kl-eng-stat" style="color:#ffd27d;">[TEST]</span>' : ''}
       </div>
       <div class="kl-eng-hud-right">
         <span class="kl-eng-stat" id="kl-hud-time">${roundSec} s</span>
@@ -224,6 +244,7 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
   const hudTime = stage.querySelector('#kl-hud-time');
   const hudScore = stage.querySelector('#kl-hud-score');
   const hudAcc = stage.querySelector('#kl-hud-acc');
+  const hudLocks = stage.querySelector('#kl-hud-locks');
 
   let sizeMult = 1;
   const telemetry = createRoundTelemetry({
@@ -235,7 +256,7 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
   });
 
   let state = 'countdown'; let stateBeforeInterrupt = 'countdown';
-  let countdownSec = isPlGame ? 3 : 5;
+  let countdownSec = (isPlGame || isParentDuelTurn) ? 3 : 5;
   let effNow = 0; let elapsedSec = 0; let lastFrameRaw = performance.now(); let lastHudUpdateRaw = 0;
   let rafId = null; let roundFinishedLock = false; let destroyed = false; let cloudSyncTimerId = null;
   let flashKind = null; let flashUntilEff = 0; let lastActX = CW / 2; let lastActY = CH / 2;
@@ -244,7 +265,7 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
 
   const api = {
     CW, CH, level, levelProfile: getLevelProfile(level), sizeMult: 1,
-    therapyMode, pxPerMm: deviceCal.pxPerMm, gamma: deviceCal.gamma, distCm, deviceType, plSeedThreshold,
+    therapyMode: visualMode, pxPerMm: deviceCal.pxPerMm, gamma: deviceCal.gamma, distCm, deviceType, plSeedThreshold,
     now: 0, t0: 0, elapsed: 0, remaining: roundSec, durationSec: roundSec, progress: 0, input,
     hit(arg) {
       if (state !== 'playing') return;
@@ -289,36 +310,21 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
 
   function showPauseOverlay(reasonText = '') {
     overlay.classList.remove('hidden');
-    overlay.innerHTML = `
-      <div class="kl-eng-card">
-        <h2>⏸️ Gra wstrzymana</h2>
-        <p>${escapeHtml(reasonText || 'Oczy mogą na chwilę odetchnąć. Wznów, gdy będziesz gotowa.')}</p>
-        <div class="kl-eng-actions">
-          <button type="button" class="kl-eng-btn kl-eng-btn-gold" id="kl-btn-resume">▶ Wznów grę</button>
-          <button type="button" class="kl-eng-btn kl-eng-btn-danger" id="kl-btn-abort">✖ Przerwij rundę</button>
-        </div>
-        <p style="margin-top:8px;font-size:0.79rem;color:#9eb0d8;">Przerwana runda nie zapisuje się w statystykach ani w limicie dnia.</p>
-      </div>`;
+    overlay.innerHTML = `<div class="kl-eng-card"><h2>⏸️ Gra wstrzymana</h2><p>${escapeHtml(reasonText || 'Oczy mogą na chwilę odetchnąć.')}</p><div class="kl-eng-actions"><button type="button" class="kl-eng-btn kl-eng-btn-gold" id="kl-btn-resume">▶ Wznów grę</button><button type="button" class="kl-eng-btn kl-eng-btn-danger" id="kl-btn-abort">✖ Przerwij rundę</button></div></div>`;
     overlay.querySelector('#kl-btn-resume')?.addEventListener('click', resumeGame);
     overlay.querySelector('#kl-btn-abort')?.addEventListener('click', abortAndExit);
   }
 
   function showPortraitOverlay() {
     overlay.classList.remove('hidden');
-    overlay.innerHTML = `
-      <div class="kl-eng-card">
-        <h2>📱 Obróć telefon bokiem!</h2>
-        <p>Dla lepszej widoczności gry działają w układzie poziomym.</p>
-        <div class="kl-eng-actions"><button type="button" class="kl-eng-btn kl-eng-btn-danger" id="kl-btn-abort-p">✖ Wróć</button></div>
-      </div>`;
+    overlay.innerHTML = `<div class="kl-eng-card"><h2>📱 Obróć telefon bokiem!</h2><p>Gry działają w układzie poziomym.</p><div class="kl-eng-actions"><button type="button" class="kl-eng-btn kl-eng-btn-danger" id="kl-btn-abort-p">✖ Wróć</button></div></div>`;
     overlay.querySelector('#kl-btn-abort-p')?.addEventListener('click', abortAndExit);
   }
 
   function pauseGame(reasonText = '') {
     if (state === 'finished' || state === 'paused' || state === 'portrait') return;
     stateBeforeInterrupt = state; state = 'paused';
-    telemetry.pause(performance.now());
-    updateCursorVisibility(); showPauseOverlay(reasonText);
+    telemetry.pause(performance.now()); updateCursorVisibility(); showPauseOverlay(reasonText);
   }
 
   function resumeGame() {
@@ -333,13 +339,8 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
     refreshSizeMult();
     if (state === 'finished') return;
     if (isPortraitSmallScreen()) {
-      if (state !== 'portrait') {
-        if (state !== 'paused') { stateBeforeInterrupt = state; telemetry.pause(performance.now()); }
-        state = 'portrait'; updateCursorVisibility(); showPortraitOverlay();
-      }
-    } else if (state === 'portrait') {
-      state = 'paused'; showPauseOverlay('Ekran obrócony poprawnie! Kliknij „Wznów grę”.');
-    }
+      if (state !== 'portrait') { if (state !== 'paused') { stateBeforeInterrupt = state; telemetry.pause(performance.now()); } state = 'portrait'; updateCursorVisibility(); showPortraitOverlay(); }
+    } else if (state === 'portrait') { state = 'paused'; showPauseOverlay('Ekran obrócony! Kliknij „Wznów grę”.'); }
   }
 
   function abortAndExit() { telemetry.markAborted(); cleanup(); onExit?.({ aborted: true }); }
@@ -358,6 +359,45 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
     const plMetrics = (isPlGame && typeof game.getPlMetrics === 'function') ? game.getPlMetrics() : null;
     const result = telemetry.finalize({ durationSec: roundSec, nowMs: performance.now(), plMetrics });
     const session = result.session;
+    const totalAttempts = session.hits + session.misses;
+    const unlockedAll5Locks = Boolean(isPlGame && result.valid && totalAttempts >= 20);
+
+    // Karta finałowa Tury 2 (Rodzic vs Lena) — zero zapisu dla tury Rodzica!
+    if (isParentDuelTurn && lenaDuelResult) {
+      const lenaScore = lenaDuelResult.score || 0;
+      const parentScore = session.score || 0;
+      const lenaWon = lenaScore > parentScore;
+      const tie = lenaScore === parentScore;
+      overlay.classList.remove('hidden');
+      overlay.innerHTML = `
+        <div class="kl-eng-card">
+          <h2>${lenaWon ? '🏆 Lena Wygrała Pojedynek!' : (tie ? '🤝 Niesamowity Remis!' : '👏 Rodzic Wygrał — Rewanż?')}</h2>
+          <p>Wynik tury Rodzica nie zapisuje się w statystykach Leny.</p>
+          <div class="kl-eng-duel">
+            <div class="kl-eng-duel-box ${lenaWon || tie ? 'win' : ''}">
+              <div style="font-size:1.4rem;">👧</div><strong>Lena</strong>
+              <div style="font-size:1.35rem;font-weight:900;color:#ffe39d;margin-top:4px;">${lenaScore} pkt</div>
+              <div style="font-size:0.8rem;color:#c2d2f0;">Celność: ${lenaDuelResult.accuracyPct}%</div>
+            </div>
+            <div class="kl-eng-duel-box ${!lenaWon || tie ? 'win' : ''}">
+              <div style="font-size:1.4rem;">🧑</div><strong>Rodzic</strong>
+              <div style="font-size:1.35rem;font-weight:900;color:#ffe39d;margin-top:4px;">${parentScore} pkt</div>
+              <div style="font-size:0.8rem;color:#c2d2f0;">Celność: ${session.accuracyPct}%</div>
+            </div>
+          </div>
+          <div class="kl-eng-actions">
+            <button type="button" class="kl-eng-btn kl-eng-btn-gold" id="kl-duel-rematch">🔄 Rewanż (Tura Leny)</button>
+            <button type="button" class="kl-eng-btn" id="kl-duel-exit">🐾 Wróć</button>
+          </div>
+        </div>`;
+      overlay.querySelector('#kl-duel-rematch')?.addEventListener('click', () => {
+        cleanup();
+        launchGameSession({ game, level, durationSec, therapyMode, versusParent: true, duelRole: 'lena', onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode });
+      });
+      overlay.querySelector('#kl-duel-exit')?.addEventListener('click', () => { cleanup(); onExit?.({ duelFinished: true }); });
+      return;
+    }
+
     const offerEase = result.valid && shouldOfferAutoEase(game.id, therapyMode, level, session.accuracyPct);
     let reward = null; let savedLocally = false;
 
@@ -371,17 +411,22 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
         starsEarned: session.starsEarned, score: session.score, maxCombo: session.maxCombo,
         medianReactionMs: session.medianReactionMs, avgReactionMs: session.avgReactionMs
       });
+      if (unlockedAll5Locks) {
+        const p = loadPetState(); p.emeralds += 5; savePetState(p, true);
+        reward.emeraldGain += 5;
+      }
       onSessionSaved?.({ session, reward });
       triggerCloudSync(session.id, false);
     }
 
-    // Delikatna informacja o stanie pupila po przygodzie (Pou v5.0!)
     let pouStatusLine = '';
     if (reward?.petState) {
       const ps = reward.petState;
-      const parts = ['⚡ Pupil nabrał ruchu (-8% pulchności)'];
-      if (ps.totalRounds % 2 === 0 && ps.dirtSpots > 0) parts.push('🫧 ma błotko z przygody — wykąpiesz?');
-      else if (ps.energy < 45) parts.push('😴 ziewa — przerwa 20-20-20 da mu +25% energii!');
+      const parts = [];
+      if (reward.boxJustUnlocked) parts.push('🎁 Tajemnicza Skrzynia czeka u Pupila!');
+      parts.push('⚡ Ruch (-8% pulchności)');
+      if (ps.totalRounds % 2 === 0 && ps.dirtSpots > 0) parts.push('🫧 ma błotko z przygody!');
+      else if (ps.energy < 45) parts.push('😴 ziewa — zrób 20-20-20 (+25%⚡)');
       pouStatusLine = parts.join(' • ');
     }
 
@@ -392,10 +437,10 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
     overlay.innerHTML = `
       <div class="kl-eng-card">
         ${parentCfg.testMode ? '<div class="kl-eng-badge-test">🧪 Tryb Testowy Rodzica — nie zapisano</div>' : ''}
-        <h2>${result.valid ? (isPatch ? '🩹 Koniec rundy w taśmie!' : '🏁 Koniec rundy!') : '⏸️ Runda nieaktywna'}</h2>
+        <h2>${versusParent ? '👧 Koniec Tury Leny!' : (result.valid ? (therapyMode === 'patch' ? '🩹 Koniec rundy w taśmie!' : '🏁 Koniec rundy!') : '⏸️ Runda nieaktywna')}</h2>
         ${result.valid ? `<div class="kl-eng-stars">${starsStr}</div>` : `<p style="color:#ffd996;">${escapeHtml(result.reason)}</p>`}
         ${result.dataQuality === 'low_attention' ? '<div class="kl-eng-note">Spróbuj patrzeć spokojnie i nie śpieszyć się z klikaniem!</div>' : ''}
-        ${isPlGame && session.plThresholdValue !== null ? `<div class="kl-eng-note">🎯 <strong>${escapeHtml(plMetricTitle(session.plMetricName))}: ${escapeHtml(formatPlMetric(session.plMetricName, session.plThresholdValue))}</strong>${reward?.improvedPlThreshold ? ' • 🏆 Nowy rekord!' : ''}</div>` : ''}
+        ${isPlGame && session.plThresholdValue !== null ? `<div class="kl-eng-note">🎯 <strong>${escapeHtml(plMetricTitle(session.plMetricName))}: ${escapeHtml(formatPlMetric(session.plMetricName, session.plThresholdValue))}</strong>${reward?.improvedPlThreshold ? ' • 🏆 Nowy rekord!' : ''}${unlockedAll5Locks ? '<br/>🗝️ Otwarto wszystkie 5 kłódek (+5 💎)!' : ''}</div>` : ''}
         <div class="kl-eng-grid">
           <div class="kl-eng-kpi"><div class="kl-eng-kpi-k">Skuteczność</div><div class="kl-eng-kpi-v">${session.accuracyPct}%</div></div>
           <div class="kl-eng-kpi"><div class="kl-eng-kpi-k">Traf / Pudła</div><div class="kl-eng-kpi-v">${session.hits} / ${session.misses}</div></div>
@@ -404,19 +449,15 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
         </div>
         ${reward ? `<div class="kl-eng-rewards"><span class="kl-eng-pill">+${reward.xpGain} XP</span><span class="kl-eng-pill">+${reward.emeraldGain} 💎</span>${reward.leveledUp ? `<span class="kl-eng-pill">🎉 Poz. ${reward.levelAfter}!</span>` : ''}${unlockedNext ? `<span class="kl-eng-pill">🔓 Poz. ${level + 1}!</span>` : ''}</div>` : ''}
         ${pouStatusLine ? `<div class="kl-eng-pou">${escapeHtml(pouStatusLine)}</div>` : ''}
-        ${savedLocally ? `
-          <div style="font-size:0.84rem;color:#c8d5f0;font-weight:700;margin-bottom:6px;">Jak się czują Twoje oczy?</div>
-          <div class="kl-eng-faces">
-            <button type="button" class="kl-eng-face active" data-fat="1">😄 Świeże</button>
-            <button type="button" class="kl-eng-face" data-fat="2">🙂 OK</button>
-            <button type="button" class="kl-eng-face" data-fat="4">🥱 Zmęczone</button>
-            <button type="button" class="kl-eng-face" data-fat="5">😵 Podwójne</button>
-          </div>` : ''}
+        ${savedLocally ? `<div style="font-size:0.84rem;color:#c8d5f0;font-weight:700;margin-bottom:6px;">Jak się czują Twoje oczy?</div><div class="kl-eng-faces"><button type="button" class="kl-eng-face active" data-fat="1">😄 Świeże</button><button type="button" class="kl-eng-face" data-fat="2">🙂 OK</button><button type="button" class="kl-eng-face" data-fat="4">🥱 Zmęczone</button><button type="button" class="kl-eng-face" data-fat="5">😵 Podwójne</button></div>` : ''}
         <div class="kl-eng-actions">
-          ${offerEase ? `<button type="button" class="kl-eng-btn" id="kl-fin-ease">🌱 Spróbuj Poz. ${level - 1}</button>` : ''}
-          ${unlockedNext ? `<button type="button" class="kl-eng-btn kl-eng-btn-gold" id="kl-fin-next">🚀 Poziom ${level + 1}</button>` : ''}
-          <button type="button" class="kl-eng-btn ${unlockedNext ? '' : 'kl-eng-btn-gold'}" id="kl-fin-again">🔄 Jeszcze raz</button>
-          <button type="button" class="kl-eng-btn" id="kl-fin-exit">🐾 Wróć</button>
+          ${versusParent
+            ? `<button type="button" class="kl-eng-btn kl-eng-btn-gold" id="kl-duel-next">🧑 Teraz kolej Rodzica! (Podaj ekran)</button>
+               <button type="button" class="kl-eng-btn" id="kl-fin-exit">🐾 Wróć</button>`
+            : `${offerEase ? `<button type="button" class="kl-eng-btn" id="kl-fin-ease">🌱 Spróbuj Poz. ${level - 1}</button>` : ''}
+               ${unlockedNext ? `<button type="button" class="kl-eng-btn kl-eng-btn-gold" id="kl-fin-next">🚀 Poziom ${level + 1}</button>` : ''}
+               <button type="button" class="kl-eng-btn ${unlockedNext ? '' : 'kl-eng-btn-gold'}" id="kl-fin-again">🔄 Jeszcze raz</button>
+               <button type="button" class="kl-eng-btn" id="kl-fin-exit">🐾 Wróć</button>`}
         </div>
       </div>`;
 
@@ -425,6 +466,16 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
       overlay.querySelectorAll('[data-fat]').forEach((b) => b.classList.toggle('active', Number(b.dataset.fat) === f));
       if (savedLocally) { updateSession(session.id, { fatigue: f, synced: false }); triggerCloudSync(session.id, true); }
     }));
+
+    overlay.querySelector('#kl-duel-next')?.addEventListener('click', () => {
+      if (savedLocally) triggerCloudSync(session.id, true);
+      cleanup();
+      launchGameSession({
+        game, level, durationSec, therapyMode, versusParent: true, duelRole: 'parent',
+        lenaDuelResult: { score: session.score, accuracyPct: session.accuracyPct },
+        onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode
+      });
+    });
 
     const relaunch = (nextLvl) => {
       if (savedLocally) triggerCloudSync(session.id, true);
@@ -441,23 +492,20 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
   const onTouchBlock = (e) => { if (!e.target?.closest?.('button, .kl-eng-overlay')) e.preventDefault(); };
   const onMouseMove = (e) => {
     if (state !== 'playing' && state !== 'countdown') return;
-    input.mode = 'mouse';
-    const pos = mapClientToCanvas(e.clientX, e.clientY, 'mouse');
+    input.mode = 'mouse'; const pos = mapClientToCanvas(e.clientX, e.clientY, 'mouse');
     input.px = pos.x; input.py = pos.y; updateCursorVisibility();
     if (state === 'playing' && Math.hypot(pos.x - lastActX, pos.y - lastActY) > 8) { lastActX = pos.x; lastActY = pos.y; telemetry.recordAction(performance.now(), 'mouse'); }
   };
   const onPointerDown = (e) => {
     if (e.target?.closest?.('button, .kl-eng-overlay')) return;
     const pType = e.pointerType === 'touch' ? 'touch' : 'mouse';
-    input.mode = pType; input.down = true;
-    const pos = mapClientToCanvas(e.clientX, e.clientY, pType);
+    input.mode = pType; input.down = true; const pos = mapClientToCanvas(e.clientX, e.clientY, pType);
     input.px = pos.x; input.py = pos.y; lastActX = pos.x; lastActY = pos.y; updateCursorVisibility();
     if (state === 'playing') { telemetry.recordAction(performance.now(), pType); game.onPointerDown?.(pos.x, pos.y, effNow, api); }
   };
   const onPointerMove = (e) => {
     if (e.pointerType !== 'touch' || (state !== 'playing' && state !== 'countdown')) return;
-    input.mode = 'touch';
-    const pos = mapClientToCanvas(e.clientX, e.clientY, 'touch');
+    input.mode = 'touch'; const pos = mapClientToCanvas(e.clientX, e.clientY, 'touch');
     input.px = pos.x; input.py = pos.y;
     if (state === 'playing' && Math.hypot(pos.x - lastActX, pos.y - lastActY) > 8) { lastActX = pos.x; lastActY = pos.y; telemetry.recordAction(performance.now(), 'touch'); }
   };
@@ -497,9 +545,8 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
   const destroyVisGuard = createVisibilityGuard({ onPause: () => { if (state === 'playing' || state === 'countdown') pauseGame('Aplikacja została zminimalizowana — runda wstrzymana.'); } });
 
   function drawCountdownScene() {
-    clearBoard(ctx, palette, CW, CH);
-    drawFusionAnchors(ctx, palette);
-    if (isPatch) {
+    clearBoard(ctx, palette, CW, CH); drawFusionAnchors(ctx, palette);
+    if (isPatchVisual) {
       drawCircle(ctx, CW / 2, CH / 2 - 22, 34, null, palette.anchorStrong, 3);
       drawCircle(ctx, CW / 2, CH / 2 - 22, 8, palette.target, null);
     } else {
@@ -512,7 +559,7 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(String(Math.max(1, Math.ceil(countdownSec))), CW / 2, CH / 2 + 64);
       ctx.fillStyle = palette.anchor; ctx.font = '600 17px system-ui, sans-serif';
-      ctx.fillText(isPatch ? 'Skup LEWE oko na punkcie pośrodku...' : 'Skup oboje oczu na gwiazdce w środku...', CW / 2, CH / 2 + 112);
+      ctx.fillText(isParentDuelTurn ? 'Tura Rodzica — Powodzenia!' : (isPatchVisual ? 'Skup LEWE oko na punkcie pośrodku...' : 'Skup oboje oczu na gwiazdce w środku...'), CW / 2, CH / 2 + 112);
     } finally { ctx.restore(); }
   }
 
@@ -533,10 +580,7 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
 
     if (state === 'countdown') {
       countdownSec -= dt; api.now = effNow; drawCountdownScene();
-      if (countdownSec <= 0) {
-        state = 'playing'; api.t0 = effNow; api.now = effNow;
-        telemetry.startRound(performance.now()); game.onRoundStart?.(effNow, api); updateCursorVisibility();
-      }
+      if (countdownSec <= 0) { state = 'playing'; api.t0 = effNow; api.now = effNow; telemetry.startRound(performance.now()); game.onRoundStart?.(effNow, api); updateCursorVisibility(); }
       return;
     }
 
@@ -545,11 +589,8 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
     api.now = effNow; api.elapsed = elapsedSec; api.remaining = remaining; api.progress = clamp(elapsedSec / roundSec, 0, 1, 0);
     game.update?.(dt, effNow, api);
 
-    clearBoard(ctx, palette, CW, CH);
-    drawFusionAnchors(ctx, palette);
-    game.draw?.(ctx, palette, api);
-    drawTimeBar(ctx, palette, remaining / roundSec, CW);
-    drawFeedback();
+    clearBoard(ctx, palette, CW, CH); drawFusionAnchors(ctx, palette);
+    game.draw?.(ctx, palette, api); drawTimeBar(ctx, palette, remaining / roundSec, CW); drawFeedback();
 
     if (rawNow - lastHudUpdateRaw >= 150) {
       lastHudUpdateRaw = rawNow;
@@ -557,6 +598,7 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
       if (hudTime) hudTime.textContent = `${Math.ceil(remaining)} s`;
       if (hudScore) hudScore.textContent = isPlGame && typeof game.getPlHudLabel === 'function' ? game.getPlHudLabel() : (isPlGame ? `Próby: ${live.attempts}` : `Pkt: ${live.score}`);
       if (hudAcc) hudAcc.textContent = `${live.accuracyPct}%`;
+      if (hudLocks) hudLocks.textContent = renderLocksStr(live.attempts);
     }
 
     if (remaining <= 0) finishRound();
@@ -568,17 +610,12 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
     if (rafId !== null) window.cancelAnimationFrame(rafId);
     destroyVisGuard();
     stage.removeEventListener('contextmenu', onContextMenu);
-    stage.removeEventListener('touchstart', onTouchBlock);
-    stage.removeEventListener('touchmove', onTouchBlock);
-    stage.removeEventListener('pointerdown', onPointerDown);
-    stage.removeEventListener('pointermove', onPointerMove);
-    window.removeEventListener('pointerup', onPointerUp);
-    window.removeEventListener('pointercancel', onPointerUp);
+    stage.removeEventListener('touchstart', onTouchBlock); stage.removeEventListener('touchmove', onTouchBlock);
+    stage.removeEventListener('pointerdown', onPointerDown); stage.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('pointercancel', onPointerUp);
     window.removeEventListener('mousemove', onMouseMove);
-    window.removeEventListener('keydown', onKeyDown);
-    window.removeEventListener('keyup', onKeyUp);
-    window.removeEventListener('resize', checkOrientation);
-    window.removeEventListener('orientationchange', checkOrientation);
+    window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('resize', checkOrientation); window.removeEventListener('orientationchange', checkOrientation);
     try { if (document.fullscreenElement === stage && document.exitFullscreen) document.exitFullscreen().catch(() => {}); window.screen?.orientation?.unlock?.(); } catch { /* ok */ }
     stage.parentNode?.removeChild(stage);
     if (activeEngineDestroy === cleanup) activeEngineDestroy = null;
