@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Silnik optyki R/G + Paleta „Matowa Taśma” + Psychofizyka PL (v4.0 PRO)
- * Krok 6.1 | Czysty ES Module | Gamma 2.2 + Dithering ±0.5 LSB + Bezpiecznik Nyquista
+ * Królestwo Leny — Silnik optyki R/G + Paleta „Matowa Taśma” + Psychofizyka PL + Bezpieczne Sprite'y v7.0
+ * Krok 11.3 | Czysty ES Module | Gamma 2.2 + Dithering ±0.5 LSB + Zero Crosstalk
  */
 
 import { clamp, STORAGE_LIMITS } from './storage.js';
@@ -130,9 +130,9 @@ export function cpdToWavelengthPx(cpd, pxPerMm = 3.78, distCm = 55) {
 
 /**
  * Generuje czystą, skalibrowaną łatkę Gabora na pomocniczym canvasie:
- * - prawdziwa oscylacja w przestrzeni luminancji liniowej (zero fałszywej jasnej plamki!)
+ * - prawdziwa oscylacja w przestrzeni luminancji liniowej
  * - odwrotna korekcja Gamma (domyślnie 2.2)
- * - trójkątny dithering ±0.5 LSB (gładkie gradienty przy kontraście 8–15%!)
+ * - trójkątny dithering ±0.5 LSB
  */
 export function createGaborCanvas({
   sizePx = 180,
@@ -181,7 +181,6 @@ export function createGaborCanvas({
       const env = Math.exp(-distSq * invTwoSigmaSq);
       const wave = Math.cos(twoPiOverWl * xr + phase);
       const lin = clamp(bgLin * (1 + c * env * wave), 0, 1, bgLin);
-      // Dithering trójkątny ±0.5 LSB eliminuje prążkowanie 8-bitowe!
       const dither = (Math.random() - Math.random()) * 0.5;
       const byte = linearToSrgbByte(lin, gamma, dither);
 
@@ -197,8 +196,7 @@ export function createGaborCanvas({
 }
 
 /**
- * Memory-Seeded PEST / Levitt Staircase (domyślnie 2-down / 1-up -> zbieżność ~70.7%):
- * `values` muszą być ułożone od NAJŁATWIEJSZEJ (0) do NAJTRUDNIEJSZEJ (length - 1).
+ * Memory-Seeded PEST / Levitt Staircase (domyślnie 2-down / 1-up -> zbieżność ~70.7%)
  */
 export function createPlStaircase({
   values,
@@ -210,7 +208,6 @@ export function createPlStaircase({
 
   let idx = 0;
   if (Number.isFinite(Number(seedValue)) && Number(seedValue) > 0) {
-    // Wybierz poziom nieco łatwiejszy niż poprzedni najlepszy próg (szybkie dojście do realnej granicy!)
     const targetStart = Number(seedValue) * seedEaseMult;
     let bestI = 0;
     let bestDiff = Infinity;
@@ -222,11 +219,11 @@ export function createPlStaircase({
   }
 
   let correctStreak = 0;
-  let lastDir = 0; // +1 trudniej, -1 łatwiej
+  let lastDir = 0;
   const reversals = [];
 
   function step(isCorrect) {
-    const stepSize = reversals.length === 0 ? 2 : 1; // Szybki skok przed 1. nawrotem (PEST)
+    const stepSize = reversals.length === 0 ? 2 : 1;
     if (isCorrect) {
       correctStreak += 1;
       if (correctStreak >= downCount) {
@@ -310,7 +307,6 @@ export function computePalette(profile, options = {}) {
       };
     }
 
-    // Domyślna paleta gier akcji bez okularów R/G (granat + złoto + koral!)
     const bgRgb = { r: 20, g: 28, b: 46 };
     return {
       therapyMode: 'patch',
@@ -327,7 +323,6 @@ export function computePalette(profile, options = {}) {
     };
   }
 
-  // --- Klasyczna paleta dichoptyczna (Oko L = Zielony, Oko P = Czerwony) ---
   const bgMode = profile?.bgMode === 'light' ? 'light' : 'dark';
   const lift = Math.round(clamp(profile?.bgAntiCrosstalk, 0, 40, 6));
   const bgRgb = bgMode === 'dark'
@@ -389,7 +384,7 @@ export function computePalette(profile, options = {}) {
 }
 
 // ============================================================================
-// PROSTE, CZYSTE KSZTAŁTY PLANSZY GIER (ZERO EFEKTÓW, ZERO BIAŁYCH BŁYSKÓW)
+// PROSTE, CZYSTE KSZTAŁTY PLANSZY GIER (ZERO CROSSTALKU, ZERO BIAŁYCH BŁYSKÓW)
 // ============================================================================
 
 export function clearBoard(ctx, col, w = CW, h = CH) {
@@ -487,7 +482,7 @@ export function drawTriangle(ctx, x, y, r, fillColor, strokeColor = null, lineWi
   } finally { ctx.restore(); }
 }
 
-export function drawStar(ctx, x, y, r, fillColor, strokeColor = null, points = 5, lineWidth = 2) {
+export function drawStar(ctx, x, y, r, fillColor, strokeColor = null, points = 5, lineWidth = 2, rotation = 0) {
   const outerR = Math.max(2, Number(r) || 10);
   const innerR = outerR * 0.48;
   const step = Math.PI / points;
@@ -496,7 +491,7 @@ export function drawStar(ctx, x, y, r, fillColor, strokeColor = null, points = 5
     ctx.beginPath();
     for (let i = 0; i < points * 2; i += 1) {
       const currR = i % 2 === 0 ? outerR : innerR;
-      const angle = -Math.PI / 2 + i * step;
+      const angle = -Math.PI / 2 + rotation + i * step;
       const px = x + Math.cos(angle) * currR;
       const py = y + Math.sin(angle) * currR;
       if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
@@ -544,12 +539,9 @@ export function drawShapeByName(ctx, name, x, y, r, fillColor, strokeColor = nul
   }
 }
 
-/**
- * Standardowy optotyp Landolt C (siatka 5×5 — szerokość przerwy = 1/5 średnicy!).
- */
-export function drawLandoltC(ctx, x, y, outerR, gapAngleRad, color, bgColor) {
+export function drawLandoltC(ctx, x, y, outerR, gapAngleRad, color) {
   const rad = Math.max(8, Number(outerR) || 20);
-  const strokeW = rad * 0.4; // grubość pierścienia = 1/5 średnicy (ISO)
+  const strokeW = rad * 0.4;
   const midR = rad - strokeW / 2;
   const gapHalfAngle = Math.asin(clamp(0.2, 0.05, 0.45, 0.2));
 
@@ -612,4 +604,264 @@ export function drawCrosshair(ctx, x, y, r, col) {
 
 export function drawObstacleBlock(ctx, x, y, w, h, col, radius = 6) {
   drawRoundedRect(ctx, x, y, w, h, radius, col.obstacle, null);
+}
+
+// ============================================================================
+// WEKTOROWE SPRITE'Y & GAME FEEL v7.0 (100% CZYSTOŚĆ KANAŁÓW RGB)
+// ============================================================================
+
+/**
+ * Kryształ ze szlifem wektorowym (wyłącznie w jednym kanale + wycięcia kolorem tła).
+ */
+export function drawFacetedCrystal(ctx, x, y, r, fillColor, bgColor = null) {
+  const rad = Math.max(6, Number(r) || 14);
+  drawDiamond(ctx, x, y, rad, fillColor, null);
+  if (!bgColor) return;
+  ctx.save();
+  try {
+    ctx.strokeStyle = bgColor;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x, y - rad * 0.56);
+    ctx.lineTo(x + rad * 0.42, y);
+    ctx.lineTo(x, y + rad * 0.56);
+    ctx.lineTo(x - rad * 0.42, y);
+    ctx.closePath();
+    ctx.moveTo(x - rad * 0.72, y); ctx.lineTo(x - rad * 0.42, y);
+    ctx.moveTo(x + rad * 0.42, y); ctx.lineTo(x + rad * 0.72, y);
+    ctx.stroke();
+  } finally { ctx.restore(); }
+}
+
+/**
+ * Przeszkoda / blok z subtelnymi nacięciami w kolorze tła (zero obcego koloru!).
+ */
+export function drawStripedObstacle(ctx, x, y, w, h, col, radius = 6) {
+  drawRoundedRect(ctx, x, y, w, h, radius, col.obstacle, null);
+  if (w < 24 || h < 14) return;
+  ctx.save();
+  try {
+    ctx.strokeStyle = col.bg;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    const cy = y + h / 2;
+    const step = Math.max(14, Math.min(26, w / 3));
+    for (let sx = x + step * 0.65; sx < x + w - 8; sx += step) {
+      ctx.beginPath();
+      ctx.moveTo(sx - 3, cy - h * 0.24);
+      ctx.lineTo(sx + 3, cy + h * 0.24);
+      ctx.stroke();
+    }
+  } finally { ctx.restore(); }
+}
+
+/**
+ * Urocza paletka-kotek (ramka neutralna + uszka + strefa łapania w kanale Oka Lewego).
+ */
+export function drawCatPaddle(ctx, x, y, w, h, col, squashX = 1, squashY = 1) {
+  const rw = Math.max(24, Number(w) || 100);
+  const rh = Math.max(12, Number(h) || 18);
+  ctx.save();
+  try {
+    ctx.translate(x, y);
+    ctx.scale(squashX, squashY);
+
+    // Neutralne uszka kotka na obu końcach paletki (kotwica fuzji)
+    ctx.fillStyle = col.bg;
+    ctx.strokeStyle = col.anchorStrong;
+    ctx.lineWidth = 2.5;
+    [-1, 1].forEach((dir) => {
+      const ex = dir * (rw / 2 - 14);
+      ctx.beginPath();
+      ctx.moveTo(ex - 7, -rh / 2 + 2);
+      ctx.lineTo(ex, -rh / 2 - 9);
+      ctx.lineTo(ex + 7, -rh / 2 + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    // Główna ramka paletki
+    drawRoundedRect(ctx, -rw / 2, -rh / 2, rw, rh, 7, col.bg, col.anchorStrong, 2.5);
+    // Zielona strefa łapania (Oko Lewe)
+    drawRoundedRect(ctx, -rw / 2 + 3, -rh / 2 + 2, rw - 6, Math.max(6, Math.round(rh * 0.56)), 4, col.target, null);
+
+    // Drobne detale pyszczka wycięte kolorem tła
+    ctx.fillStyle = col.bg;
+    ctx.beginPath();
+    ctx.arc(-8, -rh * 0.14, 1.8, 0, Math.PI * 2);
+    ctx.arc(8, -rh * 0.14, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  } finally { ctx.restore(); }
+}
+
+/**
+ * Rakieta kosmiczna (neutralny kadłub + płomień i dziób ściśle w kanale Oka Lewego).
+ */
+export function drawRocket(ctx, x, y, col, timeSec = 0, shieldRatio = 0, tiltRad = 0) {
+  ctx.save();
+  try {
+    ctx.translate(x, y);
+    ctx.rotate(clamp(tiltRad, -0.35, 0.35, 0));
+
+    // Animowany płomyk z dyszy (czysty kanał Oka Lewego)
+    const flameLen = 13 + Math.sin(timeSec * 24) * 5;
+    ctx.fillStyle = col.target;
+    ctx.beginPath();
+    ctx.moveTo(-16, -6);
+    ctx.lineTo(-16 - flameLen, 0);
+    ctx.lineTo(-16, 6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Skrzydełka boczne w kanale L
+    ctx.beginPath();
+    ctx.moveTo(-8, -10); ctx.lineTo(-19, -18); ctx.lineTo(-15, -7); ctx.closePath();
+    ctx.moveTo(-8, 10); ctx.lineTo(-19, 18); ctx.lineTo(-15, 7); ctx.closePath();
+    ctx.fill();
+
+    // Neutralny kadłub rakiety (kotwica fuzji widoczna dla OBU oczu)
+    ctx.strokeStyle = col.anchorStrong;
+    ctx.fillStyle = col.bg;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(27, 0);
+    ctx.quadraticCurveTo(10, -14, -15, -11);
+    ctx.lineTo(-17, 11);
+    ctx.quadraticCurveTo(10, 14, 27, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Dziób i iluminator w kanale Oka Lewego
+    ctx.fillStyle = col.target;
+    ctx.beginPath();
+    ctx.moveTo(25, 0);
+    ctx.quadraticCurveTo(14, -8, 6, -8);
+    ctx.lineTo(6, 8);
+    ctx.quadraticCurveTo(14, 8, 25, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    drawCircle(ctx, -3, 0, 4.5, col.target, null);
+  } finally { ctx.restore(); }
+
+  if (shieldRatio > 0) {
+    drawMonoTimerRing(ctx, x + 2, y, 34, shieldRatio, col.target, 3.5);
+  }
+}
+
+/**
+ * Urocza rybka wektorowa z machającą płetwą (czysty pojedynczy kanał + oko w kolorze tła).
+ */
+export function drawCuteFish(ctx, x, y, r, dir, fillColor, bgColor, tailPhase = 0) {
+  const rad = Math.max(8, Number(r) || 18);
+  const wag = Math.sin(tailPhase) * rad * 0.18;
+  ctx.save();
+  try {
+    ctx.fillStyle = fillColor;
+    // Płetwa grzbietowa
+    ctx.beginPath();
+    ctx.moveTo(x - dir * rad * 0.25, y - rad * 0.65);
+    ctx.lineTo(x + dir * rad * 0.15, y - rad * 0.98);
+    ctx.lineTo(x + dir * rad * 0.32, y - rad * 0.58);
+    ctx.closePath();
+    ctx.fill();
+
+    // Tułów
+    ctx.beginPath();
+    ctx.ellipse(x, y, rad * 1.15, rad * 0.72, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Płetwa ogonowa (machająca)
+    const tailX = x - dir * rad * 1.02;
+    ctx.beginPath();
+    ctx.moveTo(tailX, y);
+    ctx.lineTo(tailX - dir * rad * 0.68, y - rad * 0.56 + wag);
+    ctx.lineTo(tailX - dir * rad * 0.68, y + rad * 0.56 + wag);
+    ctx.closePath();
+    ctx.fill();
+
+    // Oko i uśmiech wycięte kolorem tła (zero obcego kanału!)
+    if (bgColor) {
+      ctx.fillStyle = bgColor;
+      ctx.beginPath();
+      ctx.arc(x + dir * rad * 0.52, y - rad * 0.18, Math.max(2, rad * 0.15), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } finally { ctx.restore(); }
+}
+
+/**
+ * Uroczy krecik z uszkami i wyciętym pyszczkiem (100% pojedynczy kanał).
+ */
+export function drawCuteMole(ctx, x, y, r, fillColor, bgColor, popScale = 1) {
+  const rad = Math.max(8, Number(r) || 20) * popScale;
+  ctx.save();
+  try {
+    drawCircle(ctx, x - rad * 0.62, y - rad * 0.62, rad * 0.34, fillColor, null);
+    drawCircle(ctx, x + rad * 0.62, y - rad * 0.62, rad * 0.34, fillColor, null);
+    drawCircle(ctx, x, y + rad * 0.04, rad * 0.92, fillColor, null);
+    if (bgColor) {
+      ctx.fillStyle = bgColor;
+      ctx.beginPath();
+      ctx.arc(x - rad * 0.30, y - rad * 0.10, Math.max(1.8, rad * 0.12), 0, Math.PI * 2);
+      ctx.arc(x + rad * 0.30, y - rad * 0.10, Math.max(1.8, rad * 0.12), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(x, y + rad * 0.18, Math.max(2.5, rad * 0.18), Math.max(1.8, rad * 0.12), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } finally { ctx.restore(); }
+}
+
+/**
+ * Krótki, zanikający ogonek ruchu (wyłącznie w jednym kanale RGB — zero crosstalku).
+ */
+export function drawChannelTrail(ctx, points, r, color, maxAlpha = 0.32) {
+  if (!Array.isArray(points) || points.length === 0) return;
+  ctx.save();
+  try {
+    ctx.fillStyle = color;
+    const len = points.length;
+    for (let i = 0; i < len; i += 1) {
+      const frac = (i + 1) / len;
+      ctx.globalAlpha = frac * maxAlpha;
+      ctx.beginPath();
+      ctx.arc(points[i].x, points[i].y, Math.max(2, r * frac * 0.78), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } finally { ctx.restore(); }
+}
+
+/**
+ * Mikro-rozprysk po trafieniu (4 cząsteczki znikające w 160 ms, w kanale celu — zero śmieci na planszy).
+ */
+export function spawnPopBurst(list, x, y, color, count = 4) {
+  if (!Array.isArray(list)) return;
+  const n = Math.min(6, Math.max(2, count));
+  for (let i = 0; i < n; i += 1) {
+    const a = (Math.PI * 2 * i) / n + Math.random() * 0.5;
+    const sp = 95 + Math.random() * 65;
+    list.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.16, maxLife: 0.16, r: 3.4, color });
+  }
+}
+
+export function updateDrawPopBursts(ctx, list, dt) {
+  if (!Array.isArray(list) || list.length === 0) return;
+  ctx.save();
+  try {
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      const p = list[i];
+      p.life -= dt;
+      if (p.life <= 0) { list.splice(i, 1); continue; }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1, 0);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(1.2, p.r * (p.life / p.maxLife)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } finally { ctx.restore(); }
 }
