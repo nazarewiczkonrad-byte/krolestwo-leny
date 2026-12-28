@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny Silnik Gier 60fps (v4.0 PRO: R/G + Matowa Taśma / PL!)
- * Krok 6.3 | Zero błysków brzegowych w PL, neutralne odliczanie w Taśmie, Auto-Ease po 2× <50%
+ * Królestwo Leny — Główny Silnik Gier 60fps (v5.0: R/G + Taśma Matowa + Pou Feedback!)
+ * Krok 7.6 | Zero błysków brzegowych w PL, neutralne odliczanie w Taśmie, Auto-Ease po 2× <50%
  */
 
 import {
@@ -87,7 +87,7 @@ function ensureEngineStyles() {
     .kl-eng-kpi { background:rgba(10,16,34,.78); border:1px solid rgba(246,206,114,.22); border-radius:12px; padding:9px 8px; }
     .kl-eng-kpi-k { font-size:0.73rem; color:#aebce0; }
     .kl-eng-kpi-v { font-size:1.0rem; font-weight:800; color:#ffe5a3; margin-top:2px; }
-    .kl-eng-rewards { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; margin:10px 0 12px; }
+    .kl-eng-rewards { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; margin:10px 0 10px; }
     .kl-eng-pill { padding:5px 11px; border-radius:999px; background:rgba(246,206,114,.16); border:1px solid rgba(246,206,114,.45); color:#ffe7ac; font-size:0.83rem; font-weight:800; }
     .kl-eng-faces { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin:8px 0 12px; }
     .kl-eng-face { appearance:none; border:1.5px solid rgba(255,255,255,.2); background:rgba(16,24,48,.88); color:#eef3ff; border-radius:13px; padding:10px 8px; font-size:0.88rem; font-weight:700; cursor:pointer; touch-action:manipulation; }
@@ -98,6 +98,7 @@ function ensureEngineStyles() {
     .kl-eng-btn-danger { background:linear-gradient(180deg,rgba(164,44,58,.92),rgba(112,26,38,.96)); border-color:rgba(255,148,158,.5); }
     .kl-eng-badge-test { display:inline-block; margin-bottom:8px; padding:4px 11px; border-radius:999px; background:rgba(212,112,46,.24); border:1px solid rgba(255,179,97,.6); color:#ffdfb8; font-size:0.8rem; font-weight:800; }
     .kl-eng-note { background:rgba(130,195,255,.12); border:1px solid rgba(130,195,255,.34); border-radius:12px; padding:8px 11px; font-size:0.83rem; color:#d7e8ff; margin:8px 0; }
+    .kl-eng-pou { background:rgba(98,212,154,.12); border:1px solid rgba(98,212,154,.36); border-radius:12px; padding:7px 11px; font-size:0.82rem; color:#baf5d0; margin:6px 0 10px; font-weight:700; }
   `;
   document.head.appendChild(style);
 }
@@ -112,21 +113,11 @@ export function stopActiveGameSession() {
 
 export function launchGameSession(options = {}) {
   const {
-    game,
-    level = 1,
-    durationSec = null,
-    therapyMode = 'dichoptic',
-    onExit = null,
-    onSessionSaved = null,
-    onCloudSyncNeeded = null,
-    onConfigChanged = null,
-    onSwitchMode = null
+    game, level = 1, durationSec = null, therapyMode = 'dichoptic',
+    onExit = null, onSessionSaved = null, onCloudSyncNeeded = null, onConfigChanged = null, onSwitchMode = null
   } = options;
 
-  if (!game || typeof game !== 'object' || !game.id) {
-    onExit?.({ error: 'Brak obiektu gry.' });
-    return;
-  }
+  if (!game || typeof game !== 'object' || !game.id) { onExit?.({ error: 'Brak obiektu gry.' }); return; }
 
   const mode = (game.mode === 'patch' || therapyMode === 'patch') ? 'patch' : 'dichoptic';
   const gate = checkPreRoundSafety(mode);
@@ -193,19 +184,12 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
   const distCm = getEstimatedDistanceCm(deviceType === 'Dotyk');
   const petBefore = loadPetState();
   const plSeedThreshold = isPlGame && game.plKey ? getPlBestThreshold(petBefore, game.plKey, deviceType) : null;
-
   const roundSec = Math.round(clamp(durationSec || game.defaultDurationSec || parentCfg.roundDurationSec || 45, 15, 120, 45));
 
   const palette = computePalette(profile, {
-    level,
-    rightEyeContrast: parentCfg.rightEyeContrast,
-    scaleTargetContrast: parentCfg.scaleTargetContrast,
-    allowRoleRotation: parentCfg.allowRoleRotation,
-    rolesSwapped: parentCfg.rolesSwapped,
-    previewMode: isPatch ? 'patch' : 'anaglyph',
-    therapyMode,
-    patchBg: game.preferredBg || 'dark',
-    gamma: deviceCal.gamma
+    level, rightEyeContrast: parentCfg.rightEyeContrast, scaleTargetContrast: parentCfg.scaleTargetContrast,
+    allowRoleRotation: parentCfg.allowRoleRotation, rolesSwapped: parentCfg.rolesSwapped,
+    previewMode: isPatch ? 'patch' : 'anaglyph', therapyMode, patchBg: game.preferredBg || 'dark', gamma: deviceCal.gamma
   });
 
   const stage = document.createElement('div');
@@ -224,9 +208,7 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
         <button type="button" class="kl-eng-hbtn" id="kl-hud-pause">⏸ Pauza</button>
       </div>
     </div>
-    <div class="kl-eng-canvas-shell">
-      <canvas id="kl-game-canvas" width="${CW}" height="${CH}"></canvas>
-    </div>
+    <div class="kl-eng-canvas-shell"><canvas id="kl-game-canvas" width="${CW}" height="${CH}"></canvas></div>
     <div class="kl-eng-overlay hidden" id="kl-eng-overlay"></div>`;
   document.body.appendChild(stage);
 
@@ -252,8 +234,7 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
     profileName: profile.name, bgMode: palette.bgMode, rolesSwapped: palette.rolesSwapped
   });
 
-  let state = 'countdown';
-  let stateBeforeInterrupt = 'countdown';
+  let state = 'countdown'; let stateBeforeInterrupt = 'countdown';
   let countdownSec = isPlGame ? 3 : 5;
   let effNow = 0; let elapsedSec = 0; let lastFrameRaw = performance.now(); let lastHudUpdateRaw = 0;
   let rafId = null; let roundFinishedLock = false; let destroyed = false; let cloudSyncTimerId = null;
@@ -327,8 +308,8 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
     overlay.innerHTML = `
       <div class="kl-eng-card">
         <h2>📱 Obróć telefon bokiem!</h2>
-        <p>Dla lepszej widoczności i wygodnych przycisków gry działają w układzie poziomym.</p>
-        <div class="kl-eng-actions"><button type="button" class="kl-eng-btn kl-eng-btn-danger" id="kl-btn-abort-p">✖ Wróć do menu</button></div>
+        <p>Dla lepszej widoczności gry działają w układzie poziomym.</p>
+        <div class="kl-eng-actions"><button type="button" class="kl-eng-btn kl-eng-btn-danger" id="kl-btn-abort-p">✖ Wróć</button></div>
       </div>`;
     overlay.querySelector('#kl-btn-abort-p')?.addEventListener('click', abortAndExit);
   }
@@ -394,6 +375,16 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
       triggerCloudSync(session.id, false);
     }
 
+    // Delikatna informacja o stanie pupila po przygodzie (Pou v5.0!)
+    let pouStatusLine = '';
+    if (reward?.petState) {
+      const ps = reward.petState;
+      const parts = ['⚡ Pupil nabrał ruchu (-8% pulchności)'];
+      if (ps.totalRounds % 2 === 0 && ps.dirtSpots > 0) parts.push('🫧 ma błotko z przygody — wykąpiesz?');
+      else if (ps.energy < 45) parts.push('😴 ziewa — przerwa 20-20-20 da mu +25% energii!');
+      pouStatusLine = parts.join(' • ');
+    }
+
     const starsStr = session.starsEarned > 0 ? '⭐'.repeat(session.starsEarned) + '☆'.repeat(3 - session.starsEarned) : '☆☆☆';
     const unlockedNext = savedLocally && session.starsEarned >= 1 && level < 10;
 
@@ -403,7 +394,7 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
         ${parentCfg.testMode ? '<div class="kl-eng-badge-test">🧪 Tryb Testowy Rodzica — nie zapisano</div>' : ''}
         <h2>${result.valid ? (isPatch ? '🩹 Koniec rundy w taśmie!' : '🏁 Koniec rundy!') : '⏸️ Runda nieaktywna'}</h2>
         ${result.valid ? `<div class="kl-eng-stars">${starsStr}</div>` : `<p style="color:#ffd996;">${escapeHtml(result.reason)}</p>`}
-        ${result.dataQuality === 'low_attention' ? '<div class="kl-eng-note">Spróbuj patrzeć spokojnie i nie śpieszyć się z klikaniem — wtedy wynik zapisze Twój prawdziwy rekord!</div>' : ''}
+        ${result.dataQuality === 'low_attention' ? '<div class="kl-eng-note">Spróbuj patrzeć spokojnie i nie śpieszyć się z klikaniem!</div>' : ''}
         ${isPlGame && session.plThresholdValue !== null ? `<div class="kl-eng-note">🎯 <strong>${escapeHtml(plMetricTitle(session.plMetricName))}: ${escapeHtml(formatPlMetric(session.plMetricName, session.plThresholdValue))}</strong>${reward?.improvedPlThreshold ? ' • 🏆 Nowy rekord!' : ''}</div>` : ''}
         <div class="kl-eng-grid">
           <div class="kl-eng-kpi"><div class="kl-eng-kpi-k">Skuteczność</div><div class="kl-eng-kpi-v">${session.accuracyPct}%</div></div>
@@ -412,6 +403,7 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
           <div class="kl-eng-kpi"><div class="kl-eng-kpi-k">Punkty</div><div class="kl-eng-kpi-v">${session.score}</div></div>
         </div>
         ${reward ? `<div class="kl-eng-rewards"><span class="kl-eng-pill">+${reward.xpGain} XP</span><span class="kl-eng-pill">+${reward.emeraldGain} 💎</span>${reward.leveledUp ? `<span class="kl-eng-pill">🎉 Poz. ${reward.levelAfter}!</span>` : ''}${unlockedNext ? `<span class="kl-eng-pill">🔓 Poz. ${level + 1}!</span>` : ''}</div>` : ''}
+        ${pouStatusLine ? `<div class="kl-eng-pou">${escapeHtml(pouStatusLine)}</div>` : ''}
         ${savedLocally ? `
           <div style="font-size:0.84rem;color:#c8d5f0;font-weight:700;margin-bottom:6px;">Jak się czują Twoje oczy?</div>
           <div class="kl-eng-faces">
@@ -424,7 +416,7 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
           ${offerEase ? `<button type="button" class="kl-eng-btn" id="kl-fin-ease">🌱 Spróbuj Poz. ${level - 1}</button>` : ''}
           ${unlockedNext ? `<button type="button" class="kl-eng-btn kl-eng-btn-gold" id="kl-fin-next">🚀 Poziom ${level + 1}</button>` : ''}
           <button type="button" class="kl-eng-btn ${unlockedNext ? '' : 'kl-eng-btn-gold'}" id="kl-fin-again">🔄 Jeszcze raz</button>
-          <button type="button" class="kl-eng-btn" id="kl-fin-exit">🏰 Wróć</button>
+          <button type="button" class="kl-eng-btn" id="kl-fin-exit">🐾 Wróć</button>
         </div>
       </div>`;
 
@@ -516,8 +508,7 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
     }
     ctx.save();
     try {
-      ctx.fillStyle = palette.anchorStrong;
-      ctx.font = '800 44px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = palette.anchorStrong; ctx.font = '800 44px system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(String(Math.max(1, Math.ceil(countdownSec))), CW / 2, CH / 2 + 64);
       ctx.fillStyle = palette.anchor; ctx.font = '600 17px system-ui, sans-serif';
@@ -527,11 +518,7 @@ function startStage({ game, level, durationSec, therapyMode, onExit, onSessionSa
 
   function drawFeedback() {
     if (effNow >= flashUntilEff || !flashKind) return;
-    if (isPlGame) {
-      // Zero błysku brzegowego w PL — tylko maleńki, spokojny punkt w narożniku (zero adaptacji!)
-      drawCircle(ctx, CW - 34, 44, 9, flashKind === 'col' ? '#d46b5e' : '#3eb87d', null);
-      return;
-    }
+    if (isPlGame) { drawCircle(ctx, CW - 34, 44, 9, flashKind === 'col' ? '#d46b5e' : '#3eb87d', null); return; }
     ctx.save();
     try { ctx.strokeStyle = flashKind === 'col' ? palette.obstacle : palette.target; ctx.lineWidth = 5; ctx.strokeRect(14, 14, CW - 28, CH - 28); }
     finally { ctx.restore(); }
