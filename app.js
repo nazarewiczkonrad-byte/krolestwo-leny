@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v6.00: Tryb Taśmy 2.0 + Osobne Przygody Dnia!)
- * Krok 9.4 | 33 gry (24 R/G + 9 badawczych PL + 8 Akcji bez R/G) + pełnoekranowy True Pou
+ * Królestwo Leny — Główny router aplikacji (v6.10: Kalendarz 7 Naklejek + Pojedynek Rodzic vs Lena!)
+ * Krok 10.5 | 33 gry (24 R/G + 9 badawczych PL + 8 Akcji bez R/G) + pełnoekranowy True Pou
  */
 
 import {
@@ -21,7 +21,11 @@ import {
   isModePromptNeeded
 } from './core/storage.js';
 import { renderKingdomView } from './core/pou.js';
-import { renderRewardsView } from './core/rewards.js';
+import {
+  renderRewardsView,
+  buildWeeklyCalendarCardHtml,
+  bindWeeklyCalendarCard
+} from './core/rewards.js';
 import { renderCalibrationView } from './core/calibration.js';
 import { renderSettingsView, isParentUnlocked, lockParentPanel } from './core/settings.js';
 import { launchGameSession } from './core/engine.js';
@@ -45,7 +49,8 @@ import {
   loadGameModule
 } from './games/registry.js';
 
-export const APP_VERSION = 'v6.00';
+export const APP_VERSION = 'v6.10';
+const DUEL_GAME_IDS = new Set(['catcher', 'hockey', 'breaker', 'tictactoe']);
 const $ = (id) => document.getElementById(id);
 
 function syncViewportHeight() {
@@ -124,10 +129,15 @@ function ensureHubStyles() {
     .kl-lvl-btn.active { background:linear-gradient(180deg,#f3c45f,#cc9129); color:#1c1304; border-color:#ffeaad; }
     .kl-lvl-btn.locked { opacity:.42; cursor:not-allowed; }
     .kl-lvl-stars { font-size:0.68rem; letter-spacing:-1px; margin-top:2px; }
-    .kl-play-btn { appearance:none; width:100%; border:1.5px solid #ffeaad; background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; font-weight:900; font-size:0.96rem; padding:11px 15px; border-radius:14px; cursor:pointer; touch-action:manipulation; margin-top:auto; }
+    .kl-play-stack { margin-top:auto; display:flex; flex-direction:column; gap:7px; }
+    .kl-play-btn { appearance:none; width:100%; border:1.5px solid #ffeaad; background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; font-weight:900; font-size:0.96rem; padding:11px 15px; border-radius:14px; cursor:pointer; touch-action:manipulation; }
     .kl-play-btn.patch-btn { background:linear-gradient(180deg,#8ec8ff,#4f91e0); border-color:#dceeff; color:#0b182c; }
     .kl-play-btn:disabled { opacity:.55; cursor:not-allowed; }
+    .kl-duel-btn { appearance:none; width:100%; border:1.5px solid rgba(255,186,232,.52); background:linear-gradient(135deg,rgba(128,50,145,.92),rgba(66,44,128,.95)); color:#fff3fc; font-weight:800; font-size:0.86rem; padding:9px 12px; border-radius:12px; cursor:pointer; touch-action:manipulation; }
+    .kl-duel-btn:hover:not(:disabled) { filter:brightness(1.1); }
+    .kl-duel-btn:disabled { opacity:.55; cursor:not-allowed; }
     .kl-hub-err { background:rgba(164,44,58,.24); border:1px solid rgba(255,148,158,.5); color:#ffd5da; padding:10px 14px; border-radius:12px; font-size:0.88rem; font-weight:700; }
+    .kl-hub-ok { background:rgba(46,138,94,.26); border:1px solid rgba(116,242,174,.52); color:#c5ffe0; padding:10px 14px; border-radius:12px; font-size:0.88rem; font-weight:800; }
     .kl-par-bar { background:linear-gradient(150deg,rgba(22,31,58,.90),rgba(13,19,38,.94)); border:1.5px solid rgba(246,206,114,.38); border-radius:18px; padding:12px; display:flex; flex-direction:column; gap:10px; }
     .kl-par-tabs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr)); gap:7px; }
     .kl-par-tab { appearance:none; border:1.5px solid rgba(255,255,255,.16); background:rgba(11,17,36,.84); color:#d8e3fb; border-radius:12px; padding:9px 8px; font-size:0.83rem; font-weight:800; cursor:pointer; touch-action:manipulation; }
@@ -141,6 +151,7 @@ let parentSubTab = 'progress';
 let activeCleanup = null;
 let parentSubCleanup = null;
 let hubErrorMsg = '';
+let hubNoticeMsg = '';
 let lastBgSyncTs = 0;
 
 function updateHeaderStatus() {
@@ -198,14 +209,17 @@ function goToGamesWithPrompt() {
   renderTab();
 }
 
-async function startSingleGame({ gameId, level, therapyMode }) {
+async function startSingleGame({ gameId, level, therapyMode, versusParent = false }) {
   hubErrorMsg = '';
+  hubNoticeMsg = '';
   try {
     const game = await loadGameModule(gameId);
     launchGameSession({
       game,
       level: Number(level) || 1,
       therapyMode: therapyMode === 'patch' ? 'patch' : 'dichoptic',
+      versusParent: Boolean(versusParent),
+      duelRole: 'lena',
       onConfigChanged: updateHeaderStatus,
       onSessionSaved: handleAfterSessionSaved,
       onCloudSyncNeeded: triggerPostRoundCloudSync,
@@ -227,6 +241,7 @@ function buildGameCardHtml(g, { pet, cfg, ui, launchMode }) {
   const selectedLvl = Math.round(clamp(Number(ui.lastLevelByGame?.[starKey]) || 1, 1, maxUnlocked, 1));
   const best = pet.bestScores?.[starKey];
   const plBest = isPl ? getPlBestThreshold(pet, g.id) : null;
+  const hasDuel = DUEL_GAME_IDS.has(g.id);
 
   const lvlButtons = [];
   for (let lvl = 1; lvl <= 10; lvl += 1) {
@@ -246,9 +261,15 @@ function buildGameCardHtml(g, { pet, cfg, ui, launchMode }) {
       ${isPl ? `<div style="font-size:0.79rem;color:#b8dbff;">🎯 Najlepszy próg: <strong>${escapeHtml(formatPlBest(g.id, plBest))}</strong> (niżej = ostrzej!)</div>`
         : (best ? `<div style="font-size:0.78rem;color:#b8c8ec;">🏆 Rekord: <strong>${best.score || 0} pkt</strong> • Celność: <strong>${best.accuracyPct || 0}%</strong></div>` : '')}
       <div class="kl-lvl-grid">${lvlButtons.join('')}</div>
-      <button type="button" class="kl-play-btn ${isPatchLaunch ? 'patch-btn' : ''}" data-launch-game="${g.id}" data-launch-mode="${launchMode}" data-launch-lvl="${selectedLvl}">
-        ${isPatchLaunch ? '🩹' : '▶'} GRAJ — Poziom ${selectedLvl}
-      </button>
+      <div class="kl-play-stack">
+        <button type="button" class="kl-play-btn ${isPatchLaunch ? 'patch-btn' : ''}" data-launch-game="${g.id}" data-launch-mode="${launchMode}" data-launch-lvl="${selectedLvl}">
+          ${isPatchLaunch ? '🩹' : '▶'} GRAJ — Poziom ${selectedLvl}
+        </button>
+        ${hasDuel ? `
+          <button type="button" class="kl-duel-btn" data-launch-duel="${g.id}" data-launch-mode="${launchMode}" data-launch-lvl="${selectedLvl}" title="Pojedynek na 1 ekranie: najpierw Lena, potem Rodzic (tura Rodzica nie psuje statystyk)">
+            👨‍👧 Rodzic vs Lena (30s)
+          </button>` : ''}
+      </div>
     </article>`;
 }
 
@@ -289,20 +310,33 @@ function renderGamesHub(main) {
     <div class="kl-hub-wrap">
       ${buildModeSwitchBarHtml(activeMode)}
       ${buildAdventureCardHtml(activeMode)}
+      ${buildWeeklyCalendarCardHtml(pet, { compact: true })}
+      ${hubNoticeMsg ? `<div class="kl-hub-ok">${escapeHtml(hubNoticeMsg)}</div>` : ''}
       ${hubErrorMsg ? `<div class="kl-hub-err">⚠️ ${escapeHtml(hubErrorMsg)}</div>` : ''}
       ${contentHtml}
     </div>`;
 
-  bindModeSwitchBar(main, () => { hubErrorMsg = ''; renderTab(); });
+  bindModeSwitchBar(main, () => { hubErrorMsg = ''; hubNoticeMsg = ''; renderTab(); });
   bindAdventureCard(main, {
     onLaunch: (opts) => startSingleGame(opts),
     onClaimed: () => { updateHeaderStatus(); renderTab(); }
   });
-  main.querySelectorAll('[data-island]').forEach((b) => b.addEventListener('click', () => { hubErrorMsg = ''; saveUiState({ lastIsland: Number(b.dataset.island) }); renderTab(); }));
+  bindWeeklyCalendarCard(main, {
+    onClaimed: () => {
+      hubNoticeMsg = '👑 Odebrano Królewską Nagrodę Tygodnia! (+80 💎, +60 XP i 2 Magiczne Przysmaki!)';
+      updateHeaderStatus();
+      renderTab();
+    }
+  });
+  main.querySelectorAll('[data-island]').forEach((b) => b.addEventListener('click', () => { hubErrorMsg = ''; hubNoticeMsg = ''; saveUiState({ lastIsland: Number(b.dataset.island) }); renderTab(); }));
   main.querySelectorAll('[data-pick-key]').forEach((b) => b.addEventListener('click', () => { const c = loadUiState(); saveUiState({ lastLevelByGame: { ...(c.lastLevelByGame || {}), [b.dataset.pickKey]: Number(b.dataset.pickLvl) } }); renderTab(); }));
   main.querySelectorAll('[data-launch-game]').forEach((b) => b.addEventListener('click', () => {
     b.disabled = true; b.textContent = '⏳ Wczytywanie...';
-    startSingleGame({ gameId: b.dataset.launchGame, level: Number(b.dataset.launchLvl) || 1, therapyMode: b.dataset.launchMode });
+    startSingleGame({ gameId: b.dataset.launchGame, level: Number(b.dataset.launchLvl) || 1, therapyMode: b.dataset.launchMode, versusParent: false });
+  }));
+  main.querySelectorAll('[data-launch-duel]').forEach((b) => b.addEventListener('click', () => {
+    b.disabled = true; b.textContent = '⏳ Start pojedynku...';
+    startSingleGame({ gameId: b.dataset.launchDuel, level: Number(b.dataset.launchLvl) || 1, therapyMode: b.dataset.launchMode, versusParent: true });
   }));
 }
 
@@ -388,6 +422,7 @@ function renderTab() {
 document.querySelectorAll('.ntab').forEach((b) => b.addEventListener('click', () => {
   if (!b.dataset.tab) return;
   hubErrorMsg = '';
+  hubNoticeMsg = '';
   if (b.dataset.tab === 'games' && activeTab !== 'games') { goToGamesWithPrompt(); return; }
   activeTab = b.dataset.tab;
   renderTab();
