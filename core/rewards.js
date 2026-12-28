@@ -1,13 +1,15 @@
 /**
- * Królestwo Leny v6.0 — Zakładka „🎁 Nagrody” (Misje, Ścieżka XP, 50 Odznak, Mini-Test 20s)
- * Krok 9.6b | Osobne gwiazdki R/G (720) i Taśma PL (270) = 990 gwiazdek!
+ * Królestwo Leny v6.10 — Zakładka „🎁 Nagrody” + Kalendarz 7 Naklejek Pon–Nd
+ * Krok 10.5 | Misje, Ścieżka XP, Kalendarz Tygodnia (5/7 = Królewska Nagroda), Mini-Test 20s
  */
 
 import {
   loadPetState,
   savePetState,
   getXpProgress,
-  getGameStars
+  getGameStars,
+  getWeekdayIndexMon0,
+  claimWeeklyStickerChest
 } from './storage.js';
 import {
   renderMissionsSection,
@@ -18,6 +20,9 @@ import { LEVEL_MILESTONES, SHOP_ITEMS, getMasterTitle } from './pou.js';
 import { openWeeklyEyeTestModal, getLatestEyeTestSummary } from './eyetest.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { ISLANDS, getGamesByIsland } from '../games/registry.js';
+
+const WEEK_DAY_LABELS = Object.freeze(['Pon', 'Wt', 'Śr', 'Czw', 'Pt', 'Sob', 'Nd']);
+const WEEK_STICKERS = Object.freeze(['⭐', '💎', '🦋', '🌈', '🌸', '🦄', '👑']);
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -30,7 +35,96 @@ function countModeStars(pet, mode) {
     .reduce((sum, isl) => sum + getGamesByIsland(isl.id).reduce((s, g) => s + getGameStars(pet, g.id).total, 0), 0);
 }
 
+function ensureWeeklyCalendarStyles() {
+  if (document.getElementById('kl-wcal-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'kl-wcal-styles';
+  style.textContent = `
+    .kl-wcal-card { width:100%; box-sizing:border-box; background:linear-gradient(155deg,rgba(25,36,68,.90),rgba(13,19,39,.94)); border:1.5px solid rgba(246,206,114,.42); border-radius:20px; padding:13px 15px; display:flex; flex-direction:column; gap:9px; box-shadow:0 10px 26px rgba(5,8,22,.35); }
+    .kl-wcal-card.compact { padding:11px 13px; gap:7px; }
+    .kl-wcal-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+    .kl-wcal-title { font-size:0.98rem; font-weight:900; color:#ffe5a3; }
+    .kl-wcal-pill { font-size:0.78rem; font-weight:800; color:#ffe8b3; background:rgba(246,206,114,.16); border:1px solid rgba(246,206,114,.42); border-radius:999px; padding:3px 10px; white-space:nowrap; }
+    .kl-wcal-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; width:100%; }
+    .kl-wcal-day { background:rgba(10,16,34,.78); border:1.5px solid rgba(255,255,255,.14); border-radius:13px; padding:6px 2px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-width:0; }
+    .kl-wcal-day.today { border-color:#ffd978; box-shadow:0 0 12px rgba(255,217,120,.22); }
+    .kl-wcal-day.done { background:linear-gradient(160deg,rgba(26,70,52,.82),rgba(15,28,48,.94)); border-color:rgba(104,224,158,.78); }
+    .kl-wcal-day.done.today { border-color:#98f7be; box-shadow:0 0 14px rgba(104,224,158,.3); }
+    .kl-wcal-circle { width:30px; height:30px; border-radius:999px; display:flex; align-items:center; justify-content:center; font-size:1.05rem; background:rgba(255,255,255,.07); color:#8d9ec4; }
+    .kl-wcal-day.done .kl-wcal-circle { background:linear-gradient(180deg,rgba(255,232,158,.28),rgba(246,206,114,.14)); color:#fff; }
+    .kl-wcal-lbl { font-size:0.71rem; font-weight:800; color:#b8c7ea; white-space:nowrap; }
+    .kl-wcal-day.today .kl-wcal-lbl { color:#ffe5a3; }
+    .kl-wcal-day.done .kl-wcal-lbl { color:#baf7d2; }
+    .kl-wcal-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; font-size:0.81rem; color:#c8d6f4; }
+    .kl-wcal-claim { appearance:none; width:100%; border:1.5px solid #fff0b8; background:linear-gradient(180deg,#f7cf6a,#cf9326); color:#1b1204; font-weight:900; font-size:0.9rem; padding:10px 14px; border-radius:13px; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 18px rgba(245,201,101,.28); }
+    .kl-wcal-claimed { font-size:0.82rem; font-weight:800; color:#96f4b8; }
+    @media (max-width: 440px) {
+      .kl-wcal-days { gap:4px; }
+      .kl-wcal-circle { width:25px; height:25px; font-size:0.9rem; }
+      .kl-wcal-lbl { font-size:0.65rem; }
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+/**
+ * Wspólny komponent Kalendarza 7 Naklejek Pon–Nd (używany w „🎮 Graj” i „🎁 Nagrody”)
+ */
+export function buildWeeklyCalendarCardHtml(pet = loadPetState(), opts = {}) {
+  ensureWeeklyCalendarStyles();
+  const cal = pet?.weeklyCalendar || { days: [], chestClaimed: false };
+  const daysSet = new Set(Array.isArray(cal.days) ? cal.days : []);
+  const todayIdx = getWeekdayIndexMon0();
+  const count = daysSet.size;
+  const canClaim = count >= 5 && !cal.chestClaimed;
+
+  const daysHtml = WEEK_DAY_LABELS.map((lbl, idx) => {
+    const done = daysSet.has(idx);
+    const isToday = idx === todayIdx;
+    const icon = done ? WEEK_STICKERS[idx] : (idx === 6 ? '👑' : (isToday ? '🎯' : '○'));
+    return `
+      <div class="kl-wcal-day ${done ? 'done' : ''} ${isToday ? 'today' : ''}" title="${lbl}${done ? ' — naklejka zdobyta!' : (isToday ? ' — zagraj dziś 1 rundę!' : '')}">
+        <div class="kl-wcal-circle">${icon}</div>
+        <div class="kl-wcal-lbl">${lbl}</div>
+      </div>`;
+  }).join('');
+
+  let footerHtml = '';
+  if (cal.chestClaimed) {
+    footerHtml = '<div class="kl-wcal-claimed">👑 Królewska Nagroda Tygodnia odebrana! (+80 💎, +60 XP, 2 Magiczne Przysmaki)</div>';
+  } else if (canClaim) {
+    footerHtml = '<button type="button" class="kl-wcal-claim" data-claim-weekly-chest="1">👑 Odbierz Królewską Nagrodę Tygodnia! (+80 💎, +60 XP, 2 Przysmaki)</button>';
+  } else {
+    const left = 5 - count;
+    const word = left === 1 ? 'naklejka' : (left <= 4 ? 'naklejki' : 'naklejek');
+    footerHtml = `<div class="kl-wcal-foot"><span>1 runda dziennie (R/G lub Taśma) przykleja naklejkę!</span><span>Do 👑 Nagrody: <strong>jeszcze ${left} ${word}</strong></span></div>`;
+  }
+
+  return `
+    <section class="kl-wcal-card ${opts.compact ? 'compact' : ''}">
+      <div class="kl-wcal-head">
+        <span class="kl-wcal-title">📅 Kalendarz Naklejek Tygodnia (Pon–Nd)</span>
+        <span class="kl-wcal-pill">${count >= 5 ? '👑' : '⭐'} ${count} / 5 do Nagrody (${count}/7 dni)</span>
+      </div>
+      <div class="kl-wcal-days">${daysHtml}</div>
+      ${footerHtml}
+    </section>`;
+}
+
+export function bindWeeklyCalendarCard(container, opts = {}) {
+  if (!container) return;
+  container.querySelectorAll('[data-claim-weekly-chest]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const updated = claimWeeklyStickerChest();
+      if (!updated) return;
+      if (isCloudConfigured()) syncPetState().catch(() => {});
+      opts.onClaimed?.(updated);
+    });
+  });
+}
+
 function ensureRewardsStyles() {
+  ensureWeeklyCalendarStyles();
   if (document.getElementById('kl-rw-styles')) return;
   const style = document.createElement('style');
   style.id = 'kl-rw-styles';
@@ -145,6 +239,8 @@ export function renderRewardsView(container, callbacks = {}) {
           </div>
         </section>
 
+        ${buildWeeklyCalendarCardHtml(pet)}
+
         <section class="kl-rw-card">
           <div class="kl-rw-row">
             <button type="button" class="kl-rw-pill ${subTab === 'missions' ? 'active' : ''}" data-sub="missions">🎯 Misje & Odznaki ${readyMissions > 0 ? `(${readyMissions} 🎁)` : ''}</button>
@@ -155,6 +251,14 @@ export function renderRewardsView(container, callbacks = {}) {
           ${bodyHtml}
         </section>
       </div>`;
+
+    bindWeeklyCalendarCard(container, {
+      onClaimed: () => {
+        toastMsg = '👑 Odebrano Królewską Nagrodę Tygodnia! (+80 💎, +60 XP i 2 Magiczne Przysmaki!)';
+        callbacks.onStateChanged?.();
+        render();
+      }
+    });
 
     container.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => { subTab = b.dataset.sub; toastMsg = ''; render(); }));
     container.querySelectorAll('[data-claim-lvl]').forEach((b) => b.addEventListener('click', () => {
