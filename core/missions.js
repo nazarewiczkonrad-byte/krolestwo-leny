@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny MAX — 12 Misji Dziennych, 3 Skrzynie Dnia, 5 Wysp i Album 45 Odznak
- * Krok 6.10 (v4.0 PRO) | Wspiera oba tryby: Okulary R/G + Matowa Biała Taśma (PL + Akcja)
+ * Królestwo Leny MAX — 12 Misji Dziennych, 3 Skrzynie Dnia, 5 Wysp i Album 48 Odznak (v5.0!)
+ * Krok 7.4 | +3 urocze odznaki opieki nad pupilem (Kuchmistrzyni, Czyścioszek, Dobranocka!)
  */
 
 import {
@@ -38,7 +38,7 @@ export const DAILY_MISSIONS = Object.freeze([
   { id: 'm_acc80',   ico: '🎯', title: 'Sokoli wzrok: runda z celnością ≥80%',      target: 1,  xp: 30, emeralds: 18, get: (p) => p.daily.highAccRoundsToday || 0 },
   { id: 'm_fusion3', ico: '💫', title: 'Moc Fuzji: złap 3 obiekty Fuzji dziś',      target: 3,  xp: 30, emeralds: 20, get: (p) => p.daily.fusionCaughtToday || 0 },
   { id: 'm_break1',  ico: '🌿', title: 'Przerwa 20-20-20: daj oczom odpocząć!',     target: 1,  xp: 25, emeralds: 15, get: (p) => p.daily.breaksCompleted || 0 },
-  { id: 'm_pet2',    ico: '💛', title: 'Przyjaciel: pogłaszcz lub nakarm 2 razy',   target: 2,  xp: 15, emeralds: 10, get: (p) => p.daily.petInteractionsToday || 0 },
+  { id: 'm_pet2',    ico: '💛', title: 'Opieka: nakarm, umyj lub pogłaszcz 2 razy', target: 2,  xp: 15, emeralds: 10, get: (p) => p.daily.petInteractionsToday || 0 },
   { id: 'm_pl1',     ico: '🩹', title: 'Trening w Taśmie: ukończ 1 ćwiczenie PL',   target: 1,  xp: 30, emeralds: 18, get: (p) => p.daily.plRoundsToday || 0 },
   { id: 'm_pact1',   ico: '🌊', title: 'Akcja bez R/G: ukończ 1 grę akcji w taśmie',target: 1,  xp: 25, emeralds: 15, get: (p) => p.daily.patchActionRoundsToday || 0 }
 ]);
@@ -56,7 +56,6 @@ export const ISLAND_CHEST_TIERS = Object.freeze([
 ]);
 
 export const BADGES_CATALOG = Object.freeze([
-  // Rundy i wytrwałość (8)
   { id: 'b_r1',   ico: '🌱', name: 'Pierwszy Krok',       desc: 'Ukończ 1. rundę',                 check: (p) => p.totalRounds >= 1 },
   { id: 'b_r5',   ico: '🎮', name: 'Rozgrzewka',          desc: 'Ukończ 5 rund',                   check: (p) => p.totalRounds >= 5 },
   { id: 'b_r15',  ico: '⚡', name: 'Stały Trening',       desc: 'Ukończ 15 rund',                  check: (p) => p.totalRounds >= 15 },
@@ -66,7 +65,6 @@ export const BADGES_CATALOG = Object.freeze([
   { id: 'b_t30',  ico: '⏱️', name: 'Pół Godziny Mocy',    desc: 'Łącznie 30 min gry',              check: (p) => p.totalPlaySec >= 1800 },
   { id: 'b_t180', ico: '⌛', name: '3 Godziny Super-Oczu',desc: 'Łącznie 180 min gry',             check: (p) => p.totalPlaySec >= 10800 },
 
-  // Seria dni i higiena (6)
   { id: 'b_s3',   ico: '🔥', name: '3 Dni z Rzędu',       desc: 'Seria 3 dni',                     check: (p) => p.streakDays >= 3 },
   { id: 'b_s7',   ico: '🔥', name: 'Tydzień Mocy',        desc: 'Seria 7 dni',                     check: (p) => p.streakDays >= 7 },
   { id: 'b_s14',  ico: '🌋', name: '2 Tygodnie!',         desc: 'Seria 14 dni',                    check: (p) => p.streakDays >= 14 },
@@ -74,7 +72,6 @@ export const BADGES_CATALOG = Object.freeze([
   { id: 'b_br1',  ico: '🌿', name: 'Zdrowe Oczka',        desc: 'Wykonaj przerwę 20-20-20',        check: (p) => (p.daily.breaksCompleted || 0) >= 1 },
   { id: 'b_br3',  ico: '🌲', name: 'Mistrzyni Relaksu',   desc: '3 przerwy 20-20-20 w 1 dzień',    check: (p) => (p.daily.breaksCompleted || 0) >= 3 },
 
-  // Poziomy XP Pupila (6)
   { id: 'b_l3',   ico: '🐾', name: 'Poziom 3',            desc: 'Osiągnij Poz. 3 Pupila',          check: (p) => p.level >= 3 },
   { id: 'b_l10',  ico: '🐶', name: 'Poziom 10',           desc: 'Osiągnij Poz. 10 Pupila',         check: (p) => p.level >= 10 },
   { id: 'b_l20',  ico: '🏰', name: 'Poziom 20',           desc: 'Osiągnij Poz. 20 Pupila',         check: (p) => p.level >= 20 },
@@ -82,7 +79,6 @@ export const BADGES_CATALOG = Object.freeze([
   { id: 'b_l40',  ico: '✨', name: 'Królowa Gwiazd',      desc: 'Osiągnij Poz. 40 Pupila',         check: (p) => p.level >= 40 },
   { id: 'b_l50',  ico: '🌈', name: 'Legenda Poz. 50',     desc: 'Maksymalny Poziom 50!',           check: (p) => p.level >= 50 },
 
-  // Gwiazdki R/G i Wyspy (8)
   { id: 'b_st5',  ico: '⭐', name: 'Pierwsze 5 Gwiazdek', desc: '5⭐ w Okularach R/G',              check: (p) => getRgStarsCount(p) >= 5 },
   { id: 'b_st25', ico: '⭐', name: 'Konstelacja 25⭐',    desc: '25⭐ w Okularach R/G',             check: (p) => getRgStarsCount(p) >= 25 },
   { id: 'b_st75', ico: '🌠', name: 'Deszcz Gwiazd 75⭐',  desc: '75⭐ w Okularach R/G',             check: (p) => getRgStarsCount(p) >= 75 },
@@ -92,7 +88,6 @@ export const BADGES_CATALOG = Object.freeze([
   { id: 'b_i3',   ico: '🎯', name: 'Bohaterka Wyspy 3',   desc: '15⭐ na Wyspie Precyzji',         check: (p) => getIslandStarsCount(p, 3) >= 15 },
   { id: 'b_i4',   ico: '🧩', name: 'Bohaterka Wyspy 4',   desc: '15⭐ na Wyspie Fuzji',            check: (p) => getIslandStarsCount(p, 4) >= 15 },
 
-  // Celność, Combo i Fuzja (6)
   { id: 'b_acc85',ico: '🎯', name: 'Bystre Oko',          desc: 'Runda z celnością ≥85%',          check: (_p, s) => s.some((x) => (x.accuracyPct || 0) >= 85) },
   { id: 'b_acc95',ico: '🦅', name: 'Perfekcja 95%',       desc: 'Runda z celnością ≥95%',          check: (_p, s) => s.some((x) => (x.accuracyPct || 0) >= 95) },
   { id: 'b_nocol',ico: '🛡️', name: 'Bez Skazy',           desc: 'Runda ≥75% i 0 kolizji',          check: (_p, s) => s.some((x) => (x.accuracyPct || 0) >= 75 && (x.collisions || 0) === 0) },
@@ -100,20 +95,24 @@ export const BADGES_CATALOG = Object.freeze([
   { id: 'b_mast', ico: '👑', name: 'Mistrzowski Poziom',  desc: 'Zdobądź ⭐ na Poz. 6 lub wyżej',  check: (p) => Object.values(p.stars || {}).some((m) => [6,7,8,9,10].some((l) => (m[String(l)] || 0) >= 1)) },
   { id: 'b_fus10',ico: '💫', name: 'Mistrzyni Fuzji',     desc: 'Runda z 100% fuzji dwuocznej',    check: (_p, s) => s.some((x) => x.fusionCatchPct === 100) },
 
-  // Królestwo i Kolekcja (6)
   { id: 'b_h2',   ico: '🏘️', name: 'Willa Leny',          desc: 'Rozbuduj Rezydencję na Poz. 2',   check: (p) => p.houseLevel >= 2 },
   { id: 'b_h3',   ico: '🏰', name: 'Zamek Leny',          desc: 'Rozbuduj Rezydencję na Poz. 3',   check: (p) => p.houseLevel >= 3 },
   { id: 'b_h4',   ico: '👑', name: 'Kryształowy Pałac',   desc: 'Rozbuduj Rezydencję na Poz. 4',   check: (p) => p.houseLevel >= 4 },
-  { id: 'b_it8',  ico: '👗', name: 'Mała Stylistka',      desc: 'Posiadaj 8 elementów w Studio',   check: (p) => (p.ownedItems || []).length >= 8 },
-  { id: 'b_it20', ico: '✨', name: 'Kolekcjonerka 20+',   desc: 'Posiadaj 20 elementów w Studio',  check: (p) => (p.ownedItems || []).length >= 20 },
+  { id: 'b_it8',  ico: '👗', name: 'Mała Stylistka',      desc: 'Posiadaj 8 elementów w Szafie',   check: (p) => (p.ownedItems || []).length >= 8 },
+  { id: 'b_it20', ico: '✨', name: 'Kolekcjonerka 20+',   desc: 'Posiadaj 20 elementów w Szafie',  check: (p) => (p.ownedItems || []).length >= 20 },
   { id: 'b_ch3',  ico: '🎁', name: 'Królowa Misji',       desc: 'Otwórz Złotą Skrzynię 10/12',     check: (p) => (p.daily.chestsClaimed || []).includes('gold') },
 
-  // NOWE v4.0 PRO: Mistrzyni Matowej Taśmy (5 -> razem 45 Odznak!)
-  { id: 'b_pl1',    ico: '🌊', name: 'Pierwsza Łatka Gabora', desc: 'Ukończ rundę Łatek Gabora w taśmie',  check: (p, s) => Boolean((p.stars?.gabor && Object.values(p.stars.gabor).some((v) => v >= 1)) || s.some((x) => x.gameId === 'gabor')) },
-  { id: 'b_pl_con', ico: '👁️', name: 'Mistrzyni Kontrastu',   desc: 'Próg ≤25% w Gaborze lub Landolt C',   check: (p) => Boolean((p.plBestThresholds?.gabor && p.plBestThresholds.gabor <= 25) || (p.plBestThresholds?.hunt && p.plBestThresholds.hunt <= 25)) },
-  { id: 'b_pl_crd', ico: '🧱', name: 'Pogromczyni Ścisku',    desc: 'Próg odstępu ≤1,25× w E w Ścisku',    check: (p) => Boolean(p.plBestThresholds?.crowding && p.plBestThresholds.crowding <= 1.25) },
-  { id: 'b_pl_ver', ico: '📏', name: 'Laserowe Oko Vernier',  desc: 'Przesunięcie ≤1,1 mm w Vernier',      check: (p) => Boolean(p.plBestThresholds?.vernier && p.plBestThresholds.vernier <= 1.1) },
-  { id: 'b_dual',   ico: '🏅', name: 'Bohaterka Obu Trybów',  desc: 'R/G + Matowa Taśma jednego dnia!',    check: (p) => (p.daily.dichopticRoundsToday || 0) >= 1 && (p.daily.patchRoundsToday || 0) >= 1 }
+  // v4.0 PRO: Matowa Taśma (5)
+  { id: 'b_pl1',    ico: '🌊', name: 'Pierwsza Łatka Gabora', desc: 'Ukończ rundę Łatek Gabora w taśmie', check: (p, s) => Boolean((p.stars?.gabor && Object.values(p.stars.gabor).some((v) => v >= 1)) || s.some((x) => x.gameId === 'gabor')) },
+  { id: 'b_pl_con', ico: '👁️', name: 'Mistrzyni Kontrastu',   desc: 'Próg ≤25% w Gaborze lub Landolt C',  check: (p) => Boolean((p.plBestThresholds?.gabor && p.plBestThresholds.gabor <= 25) || (p.plBestThresholds?.hunt && p.plBestThresholds.hunt <= 25)) },
+  { id: 'b_pl_crd', ico: '🧱', name: 'Pogromczyni Ścisku',    desc: 'Próg odstępu ≤1,25× w E w Ścisku',   check: (p) => Boolean(p.plBestThresholds?.crowding && p.plBestThresholds.crowding <= 1.25) },
+  { id: 'b_pl_ver', ico: '📏', name: 'Laserowe Oko Vernier',  desc: 'Przesunięcie ≤1,1 mm w Vernier',     check: (p) => Boolean(p.plBestThresholds?.vernier && p.plBestThresholds.vernier <= 1.1) },
+  { id: 'b_dual',   ico: '🏅', name: 'Bohaterka Obu Trybów',  desc: 'R/G + Matowa Taśma jednego dnia!',   check: (p) => (p.daily.dichopticRoundsToday || 0) >= 1 && (p.daily.patchRoundsToday || 0) >= 1 },
+
+  // NOWE v5.0: Opieka jak w Pou (3 -> razem 48 Odznak!)
+  { id: 'b_care_fed',   ico: '🍎', name: 'Kuchmistrzyni', desc: 'Nakarm pupila 3 razy w 1 dzień',    check: (p) => (p.daily.fedToday || 0) >= 3 },
+  { id: 'b_care_bath',  ico: '🛁', name: 'Czyścioszek',   desc: 'Wykąp pupila gąbką i prysznicem!',  check: (p) => (p.daily.washedToday || 0) >= 1 },
+  { id: 'b_care_sleep', ico: '🌙', name: 'Dobranocka',    desc: 'Połóż pupila spać w sypialni!',     check: (p) => (p.daily.sleptToday || 0) >= 1 }
 ]);
 
 export function evaluateBadges(pet = loadPetState()) {
