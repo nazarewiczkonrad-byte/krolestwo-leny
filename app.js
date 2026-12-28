@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v5.51: idealne dopasowanie ekranu smartfona!)
- * Zero obcinania góry/dołu w zakładce Pupil (100dvh flex + 4 zakładki w 1 rzędzie!)
+ * Królestwo Leny — Główny router aplikacji (v5.52: pancerny viewport visualViewport!)
+ * Zero obcinania góry i dołu na Androidzie/iOS (fixed + --kl-vh + 4 zakładki w 1 rzędzie)
  */
 
 import {
@@ -44,8 +44,15 @@ import {
   loadGameModule
 } from './games/registry.js';
 
-export const APP_VERSION = 'v5.51';
+export const APP_VERSION = 'v5.52';
 const $ = (id) => document.getElementById(id);
+
+function syncViewportHeight() {
+  const vv = window.visualViewport;
+  const raw = Math.min(window.innerHeight || 9999, vv?.height || window.innerHeight || 700);
+  const h = Math.max(260, Math.floor(raw));
+  document.documentElement.style.setProperty('--kl-vh', `${h}px`);
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -74,79 +81,88 @@ function ensureHubStyles() {
     document.head.appendChild(style);
   }
   style.textContent = `
-    /* Idealny tryb pełnoekranowy dla Pupila (100dvh, ZERO obcinania na telefonie!) */
     html.kl-lock-scroll, html.kl-lock-scroll body {
-      height: 100dvh !important;
-      max-height: 100dvh !important;
+      height: var(--kl-vh, 100vh) !important;
+      max-height: var(--kl-vh, 100vh) !important;
       overflow: hidden !important;
       margin: 0 !important;
       padding: 0 !important;
+      overscroll-behavior: none !important;
     }
     .app-shell.kl-room-active {
-      height: 100dvh !important;
-      max-height: 100dvh !important;
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      width: 100% !important;
+      height: var(--kl-vh, 100vh) !important;
+      max-height: var(--kl-vh, 100vh) !important;
       min-height: 0 !important;
       overflow: hidden !important;
       display: flex !important;
       flex-direction: column !important;
+      margin: 0 !important;
+      padding: 0 !important;
       box-sizing: border-box !important;
-      padding-bottom: 0 !important;
     }
     .app-shell.kl-room-active .topbar {
       flex: 0 0 auto !important;
+      margin: 0 !important;
+      border-radius: 0 !important;
     }
     .app-shell.kl-room-active .main-wrap {
       flex: 1 1 0% !important;
       min-height: 0 !important;
+      height: 0 !important;
       overflow: hidden !important;
       display: flex !important;
       flex-direction: column !important;
-      padding: 6px !important;
-      padding-bottom: max(6px, env(safe-area-inset-bottom)) !important;
+      padding: 6px 6px max(10px, env(safe-area-inset-bottom)) !important;
       max-width: 1020px !important;
       width: 100% !important;
+      margin: 0 auto !important;
       box-sizing: border-box !important;
     }
     .app-shell.kl-room-active .footer {
       display: none !important;
     }
 
-    /* Wszystkie 4 zakładki zawsze równo w 1 rzędzie na smartfonie! */
     @media (max-width: 640px) {
       .topbar {
-        padding: 8px 10px !important;
+        padding: 7px 10px !important;
         gap: 6px !important;
       }
       .brand-ico {
-        width: 34px !important;
-        height: 34px !important;
+        width: 32px !important;
+        height: 32px !important;
       }
       .brand h1 {
-        font-size: 1.06rem !important;
+        font-size: 1.02rem !important;
         line-height: 1.15 !important;
         margin: 0 !important;
       }
       .brand .sub {
-        font-size: 0.68rem !important;
+        font-size: 0.67rem !important;
         white-space: nowrap !important;
         overflow: hidden !important;
         text-overflow: ellipsis !important;
-        max-width: calc(100vw - 74px) !important;
+        max-width: calc(100vw - 70px) !important;
       }
       .nav-tabs {
         display: grid !important;
         grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-        gap: 5px !important;
+        gap: 4px !important;
         width: 100% !important;
       }
       .ntab {
-        padding: 8px 2px !important;
-        font-size: 0.76rem !important;
+        padding: 7px 2px !important;
+        font-size: 0.74rem !important;
         white-space: nowrap !important;
         text-align: center !important;
         justify-content: center !important;
         overflow: hidden !important;
         text-overflow: ellipsis !important;
+        margin: 0 !important;
       }
     }
 
@@ -397,6 +413,7 @@ function renderParentHub(main) {
 }
 
 function renderTab() {
+  syncViewportHeight();
   ensureHubStyles();
   const main = $('main');
   if (!main) return;
@@ -405,6 +422,7 @@ function renderTab() {
   const isRoom = activeTab === 'kingdom';
   document.documentElement.classList.toggle('kl-lock-scroll', isRoom);
   document.querySelector('.app-shell')?.classList.toggle('kl-room-active', isRoom);
+  if (isRoom) window.scrollTo(0, 0);
 
   document.querySelectorAll('.ntab').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
   updateHeaderStatus();
@@ -432,9 +450,13 @@ document.querySelectorAll('.ntab').forEach((b) => b.addEventListener('click', ()
   renderTab();
 }));
 
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') runQuietBackgroundSync(false); });
+window.addEventListener('resize', syncViewportHeight);
+window.addEventListener('orientationchange', syncViewportHeight);
+window.visualViewport?.addEventListener('resize', syncViewportHeight);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { syncViewportHeight(); runQuietBackgroundSync(false); } });
 window.addEventListener('online', () => runQuietBackgroundSync(false));
 
+syncViewportHeight();
 updateHeaderStatus();
 renderTab();
 runQuietBackgroundSync(true);
