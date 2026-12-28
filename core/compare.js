@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Progres (9 PL + Zdarzenia Kliniczne 📌), Porównywarka, Auto-Balans i PDF A4
- * Krok 9.5 (v6.0) | Zero NaN w SVG | Pełna responsywność mobilna
+ * Królestwo Leny — Raport Tygodnia, Progres (9 PL + Zdarzenia Kliniczne 📌), Porównywarka i PDF A4
+ * Krok 11.6 (v7.00) | Zero NaN w SVG | Pełna responsywność mobilna
  */
 
 import {
@@ -90,6 +90,7 @@ function ensureCompareStyles() {
     .kl-cmp-wrap { display:flex; flex-direction:column; gap:14px; width:100%; max-width:1020px; min-width:0; margin:0 auto; padding:4px 0 28px; color:#f8f5ec; box-sizing:border-box; overflow-x:clip; touch-action:manipulation; }
     .kl-cmp-card { width:100%; max-width:100%; min-width:0; box-sizing:border-box; overflow:hidden; background:linear-gradient(155deg,rgba(22,31,58,.88),rgba(13,19,38,.92)); border:1.5px solid rgba(246,206,114,.36); border-radius:20px; padding:16px; box-shadow:0 14px 34px rgba(5,8,22,.42); backdrop-filter:blur(10px); }
     .kl-cmp-card.patch-accent { border-color:rgba(130,195,255,.42); }
+    .kl-cmp-card.week-accent { border-color:rgba(104,224,158,.48); background:linear-gradient(155deg,rgba(20,42,58,.90),rgba(12,19,38,.94)); }
     .kl-cmp-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; min-width:0; }
     .kl-cmp-title { margin:0; font-size:1.1rem; font-weight:800; color:#ffe39d; }
     .kl-cmp-sub { margin:3px 0 0; font-size:0.85rem; color:#c5d1ec; line-height:1.42; }
@@ -190,7 +191,6 @@ function buildLineChartSvg({ items, series, minY = null, maxY = null, unit = '%'
     return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.12)" stroke-width="1"/><text x="${padL - 6}" y="${Number(y) + 4}" text-anchor="end" fill="#9fb0d8" font-size="9.5">${fmtTick(tv)}${escapeHtml(unit)}</text>`;
   }).join('');
 
-  // Pionowe znaczniki wydarzeń klinicznych 📌 (np. nowe szkła!)
   let eventsSvg = '';
   if (Array.isArray(events) && events.length > 0 && items.length >= 2) {
     const firstDate = items[0]?.tsDate || '';
@@ -363,9 +363,11 @@ export function renderProgressView(container, callbacks = {}) {
   let modeFilter = 'all';
   let activePlKey = 'gabor';
   let syncMsg = '';
+  let weekAdvMsg = '';
   let syncing = false;
 
   function render() {
+    const cfg = loadParentConfig();
     const allSorted = [...loadSessions()].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
     const byMode = modeFilter === 'all' ? allSorted : allSorted.filter((s) => modeOf(s) === modeFilter);
     const sliced = windowSize >= 999 ? byMode : byMode.slice(0, windowSize);
@@ -374,6 +376,22 @@ export function renderProgressView(container, callbacks = {}) {
     const events = pet.clinicalEvents || [];
     const pendingCount = getUnsyncedSessions().length;
     const hasCloud = isCloudConfigured();
+
+    // Raport Tygodnia (ostatnie 7 dni kalendarzowych)
+    const nowDate = new Date();
+    const cutoff7 = getTodayKey(new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - 6, 12, 0, 0));
+    const weekSessions = allSorted.filter((s) => sessionDateKey(s) >= cutoff7);
+    const weekActiveDays = new Set(weekSessions.map(sessionDateKey).filter(Boolean)).size;
+    const weekRgSec = weekSessions.filter((s) => modeOf(s) === 'dichoptic').reduce((a, s) => a + (Number(s.durationSec) || 0), 0);
+    const weekPatchSec = weekSessions.filter((s) => modeOf(s) === 'patch').reduce((a, s) => a + (Number(s.durationSec) || 0), 0);
+    const weekTotalSec = weekRgSec + weekPatchSec;
+    const weekAvgAcc = safeAvg(weekSessions.map((s) => Number(s.accuracyPct)));
+    const weekAdvisor = evaluateAutoBalance(allSorted, cfg.rightEyeContrast);
+    const weekAdvHint = weekAdvisor.action === 'up'
+      ? `📈 R/G idzie świetnie — można podnieść kontrast Oka P z ${cfg.rightEyeContrast}% na ${weekAdvisor.recommendedContrast}%.`
+      : (weekAdvisor.action === 'down'
+          ? `📉 Warto obniżyć kontrast Oka P z ${cfg.rightEyeContrast}% na ${weekAdvisor.recommendedContrast}% (łatwiej dla L).`
+          : `✅ Kontrast Oka P (${cfg.rightEyeContrast}%) jest w stabilnej, dobrej strefie.`);
 
     const totalSec = sliced.reduce((a, s) => a + (Number(s.durationSec) || 0), 0);
     const avgAcc = safeAvg(sliced.map((s) => Number(s.accuracyPct)));
@@ -422,6 +440,40 @@ export function renderProgressView(container, callbacks = {}) {
 
     container.innerHTML = `
       <div class="kl-cmp-wrap">
+        <section class="kl-cmp-card week-accent">
+          <div class="kl-cmp-head">
+            <div>
+              <h3 class="kl-cmp-title" style="color:#9cf5be;">📊 Raport Tygodnia Rodzica (ostatnie 7 dni)</h3>
+              <p class="kl-cmp-sub">Szybkie podsumowanie regularności Leny oraz sugestia kontrastu jednym rzutem oka.</p>
+            </div>
+            <span class="kl-cmp-pill active" style="cursor:default;">🔥 Seria: ${pet.streakDays} dni</span>
+          </div>
+          <div class="kl-cmp-kpis" style="margin-bottom:10px;">
+            <div class="kl-cmp-kpi">
+              <div class="kl-cmp-kpi-k">Dni z ćwiczeniami</div>
+              <div class="kl-cmp-kpi-v">${weekActiveDays} / 7 dni</div>
+              <div class="kl-cmp-kpi-s">Ten tydz. Pon–Nd: ${(pet.weeklyCalendar?.days || []).length}/7</div>
+            </div>
+            <div class="kl-cmp-kpi">
+              <div class="kl-cmp-kpi-k">Czas (ost. 7 dni)</div>
+              <div class="kl-cmp-kpi-v">${formatTotalTime(weekTotalSec)}</div>
+              <div class="kl-cmp-kpi-s">👓 ${Math.round(weekRgSec / 60)} min • 🩹 ${Math.round(weekPatchSec / 60)} min</div>
+            </div>
+            <div class="kl-cmp-kpi">
+              <div class="kl-cmp-kpi-k">Średnia celność</div>
+              <div class="kl-cmp-kpi-v">${weekAvgAcc !== null ? `${weekAvgAcc}%` : '—'}</div>
+              <div class="kl-cmp-kpi-s">${weekSessions.length} ukończonych rund</div>
+            </div>
+          </div>
+          <div class="kl-cmp-advisor">
+            <div style="flex:1 1 220px;min-width:0;">
+              <div style="font-size:0.86rem;font-weight:800;color:#e8f7ff;">${escapeHtml(weekAdvHint)}</div>
+              ${weekAdvMsg ? `<div style="margin-top:4px;font-size:0.81rem;color:#9bf3b4;font-weight:700;">${escapeHtml(weekAdvMsg)}</div>` : ''}
+            </div>
+            ${weekAdvisor.action !== 'hold' ? `<button type="button" class="kl-cmp-btn kl-cmp-btn-gold" id="kl-week-apply-adv">✅ Zastosuj ${weekAdvisor.recommendedContrast}%</button>` : ''}
+          </div>
+        </section>
+
         <section class="kl-cmp-card">
           <div class="kl-cmp-head">
             <div><h3 class="kl-cmp-title">📈 Progres i Ukryta Telemetria</h3><p class="kl-cmp-sub">Filtruj osobno Okulary R/G oraz Matową Taśmę.${syncMsg ? `<br/><strong style="color:#9bf3b4;">${escapeHtml(syncMsg)}</strong>` : ''}</p></div>
@@ -498,6 +550,17 @@ export function renderProgressView(container, callbacks = {}) {
           </div>
         </section>
       </div>`;
+
+    container.querySelector('#kl-week-apply-adv')?.addEventListener('click', () => {
+      const applyNow = async () => {
+        saveParentConfig({ rightEyeContrast: weekAdvisor.recommendedContrast });
+        weekAdvMsg = `Zastosowano kontrast Oka P: ${weekAdvisor.recommendedContrast}%.`;
+        if (isCloudConfigured() && isParentCloudSignedIn()) { try { await pushRemoteParentConfig(); weekAdvMsg += ' Wysłano do chmury ☁️.'; } catch { /* ok */ } }
+        callbacks.onConfigChanged?.(); render();
+      };
+      if (isParentUnlocked()) applyNow();
+      else openPinModal({ title: 'Zmiana kontrastu Oka Prawego', subtitle: `Potwierdź PIN-em zmianę na ${weekAdvisor.recommendedContrast}%.`, onSuccess: applyNow });
+    });
 
     container.querySelector('#kl-prog-sync')?.addEventListener('click', async () => {
       syncing = true; syncMsg = 'Synchronizacja...'; render();
