@@ -1,6 +1,6 @@
 /**
  * Królestwo Leny MAX — Pełnoekranowy, bezsłowny silnik „True Pou”
- * Krok 10.1b | Podniesiona podłoga H*0.73 + jasna Kuchnia/Łazienka + budzenie przy myciu!
+ * Krok 10.4 (v6.1) | Skacząca 🎁 Tajemnicza Skrzynia na scenie po rundzie oczu!
  */
 
 import { clamp } from './storage.js';
@@ -34,7 +34,7 @@ const DIRT_OFFSETS = Object.freeze([[-14, 10, 7.5], [16, 4, 6.5], [-17, -20, 6],
 function computeLayout(W, H) {
   const S = clamp(Math.min(W * 0.0053, H * 0.00375), 1.0, 2.5, 1.6);
   const cx = W * 0.5;
-  const floorY = H * 0.725; // Wyżej nad półką jedzenia & paskiem Androida!
+  const floorY = H * 0.725;
   const bodyY = floorY - 31 * S;
   const mouthY = bodyY - 19 * S;
   return { W, H, S, cx, floorY, bodyY, mouthY };
@@ -248,6 +248,28 @@ function drawOutdoorIslandBg(ctx, L, pet, t) {
   } finally { ctx.restore(); }
 }
 
+function drawMysteryChest(ctx, x, y, t) {
+  ctx.save();
+  try {
+    const glow = ctx.createRadialGradient(x, y, 6, x, y, 42);
+    glow.addColorStop(0, 'rgba(255,224,112,0.55)'); glow.addColorStop(1, 'rgba(255,224,112,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, 42, 0, Math.PI * 2); ctx.fill();
+
+    ctx.translate(x, y);
+    ctx.rotate(Math.sin(t * 5) * 0.08);
+    // Ciało skrzyni
+    ctx.fillStyle = '#a85a2a'; ctx.strokeStyle = '#ffd562'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(-24, -14, 48, 30, 7); ctx.fill(); ctx.stroke();
+    // Pokrywka
+    ctx.fillStyle = '#c86f34';
+    ctx.beginPath(); ctx.roundRect(-26, -24, 52, 15, [10, 10, 3, 3]); ctx.fill(); ctx.stroke();
+    // Złota klamra i zameczek
+    ctx.fillStyle = '#ffe585';
+    ctx.fillRect(-5, -24, 10, 40);
+    ctx.beginPath(); ctx.arc(0, -4, 5.5, 0, Math.PI * 2); ctx.fill();
+  } finally { ctx.restore(); }
+}
+
 function drawPetBig(ctx, L, pet, t, state, room) {
   const chubRatio = clamp(pet.chubbiness ?? 28, 0, 100, 28) / 100;
   const bodyRx = 27 + chubRatio * 18; const bodyRy = 25 + chubRatio * 8;
@@ -352,7 +374,6 @@ function drawPetBig(ctx, L, pet, t, state, room) {
       ctx.beginPath(); ctx.arc(-3.5, headY + 6.5, 3.5, 0.1, Math.PI - 0.1); ctx.arc(3.5, headY + 6.5, 3.5, 0.1, Math.PI - 0.1); ctx.stroke();
     }
 
-    // Szlafmyca TYLKO w Sypialni lub gdy drzemie — poza Sypialnią widzimy ukochane ubranko!
     if (sleeping && room === 'sleep') {
       ctx.fillStyle = '#5c6bc0'; ctx.beginPath(); ctx.moveTo(-24, headY - 18); ctx.quadraticCurveTo(2, headY - 56, 34, headY - 22); ctx.lineTo(22, headY - 16); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#eef2ff'; ctx.beginPath(); ctx.ellipse(0, headY - 20, 26, 5.5, 0, 0, Math.PI * 2); ctx.arc(34, headY - 20, 5.5, 0, Math.PI * 2); ctx.fill();
@@ -411,8 +432,8 @@ function drawBall(ctx, ball, floorY) {
 }
 
 export function mountWorldScene(canvas, opts = {}) {
-  const { getPetState, getRoom, onPetTap, onWakeByAction, onBallBounce, onSoapAdd, onBathClean, onLampToggle, onFoodDropped } = opts;
-  if (!canvas) return { startFoodDrag: () => {}, feedAnimated: () => {}, triggerCelebration: () => {}, triggerShakeNo: () => {}, startShower: () => {}, getFoamCount: () => 0, destroy: () => {} };
+  const { getPetState, getRoom, onPetTap, onWakeByAction, onMysteryBoxTap, onBallBounce, onSoapAdd, onBathClean, onLampToggle, onFoodDropped } = opts;
+  if (!canvas) return { startFoodDrag: () => {}, feedAnimated: () => {}, triggerCelebration: () => {}, triggerBoxOpen: () => {}, triggerShakeNo: () => {}, startShower: () => {}, getFoamCount: () => 0, destroy: () => {} };
 
   const ctx = canvas.getContext('2d');
   let cssW = 390; let cssH = 480; let dpr = 1;
@@ -455,6 +476,14 @@ export function mountWorldScene(canvas, opts = {}) {
     }
   }
 
+  function triggerBoxOpen(rewardIco = '🧁') {
+    bounceVel = 240; squashX = 1.18; squashY = 0.84;
+    const boxPos = getMysteryBoxPos(getRoom?.() || 'kitchen');
+    ['✨', '💎', rewardIco, '⭐', '🎉', rewardIco].forEach((ic, idx) => {
+      sparks.push({ x: boxPos.x + (idx - 2.5) * 18, y: boxPos.y - 16, vy: -52 - idx * 8, life: 1.5, maxLife: 1.5, icon: ic });
+    });
+  }
+
   function triggerShakeNo() {
     shakeNoTimer = 0.72;
     sparks.push({ x: L.cx, y: L.mouthY - 46 * L.S, vy: -30, life: 0.9, maxLife: 0.9, icon: '🙅' });
@@ -475,10 +504,7 @@ export function mountWorldScene(canvas, opts = {}) {
   }
 
   function feedAnimated(foodId, ico, isFull = false) {
-    if (isFull) {
-      activeFood = { id: foodId, ico, x: L.cx, y: L.floorY - 12, mode: 'reject', timer: 0.65, bites: 3, vx: 70, vy: -230 };
-      triggerShakeNo(); return;
-    }
+    if (isFull) { activeFood = { id: foodId, ico, x: L.cx, y: L.floorY - 12, mode: 'reject', timer: 0.65, bites: 3, vx: 70, vy: -230 }; triggerShakeNo(); return; }
     activeFood = { id: foodId, ico, x: L.cx, y: L.H - 26, mode: 'fly', timer: 0, bites: 3, vx: 0, vy: 0 };
   }
 
@@ -498,10 +524,25 @@ export function mountWorldScene(canvas, opts = {}) {
 
   function getLampPos() { return { x: Math.min(L.W - 58, L.cx + Math.min(115, L.W * 0.28)), y: clamp(L.H * 0.22, 86, 130, 108) }; }
   function getShowerPos() { return { x: L.cx, y: clamp(L.H * 0.14, 58, 92, 74) }; }
+  function getMysteryBoxPos(room) {
+    const x = room === 'bath' ? Math.min(L.W - 52, L.cx + Math.min(112, L.W * 0.27)) : Math.max(52, L.cx - Math.min(112, L.W * 0.27));
+    return { x, y: L.floorY - 12 };
+  }
 
   function onPointerDown(e) {
     const p = toLocal(e.clientX, e.clientY);
     const room = getRoom?.() || 'play';
+    const pet = getPetState?.();
+
+    // Kliknięcie Tajemniczej Skrzyni (Paliwo dla Pou!)
+    if (room !== 'sleep' && pet?.daily?.mysteryBoxReady && !pet?.daily?.mysteryBoxOpened) {
+      const bp = getMysteryBoxPos(room);
+      if (Math.hypot(p.x - bp.x, p.y - bp.y) <= 46) {
+        onMysteryBoxTap?.();
+        return;
+      }
+    }
+
     if (room === 'sleep') {
       const lp = getLampPos();
       if (Math.hypot(p.x - lp.x, p.y - (lp.y + 12)) <= 56) { onLampToggle?.(); return; }
@@ -562,7 +603,7 @@ export function mountWorldScene(canvas, opts = {}) {
     squashX += (1 - squashX) * Math.min(1, dt * 10); squashY += (1 - squashY) * Math.min(1, dt * 10);
     if (bounceY > 0 || bounceVel > 0) { bounceY += bounceVel * dt; bounceVel -= 620 * dt; if (bounceY < 0) { bounceY = 0; bounceVel = 0; } }
 
-    const pet = getPetState?.() || { species: 'cat', furColor: 'cream', dayTimeTheme: 'sunset', roomTheme: 'lavender', houseLevel: 1, chubbiness: 28, dirtSpots: 0, isSleeping: false, equipped: { garden: [] } };
+    const pet = getPetState?.() || { species: 'cat', furColor: 'cream', dayTimeTheme: 'sunset', roomTheme: 'lavender', houseLevel: 1, chubbiness: 28, dirtSpots: 0, isSleeping: false, equipped: { garden: [] }, daily: {} };
     const room = getRoom?.() || 'play';
 
     let mouthOpen = false;
@@ -607,6 +648,12 @@ export function mountWorldScene(canvas, opts = {}) {
     else if (room === 'sleep') drawSleepBg(ctx, L, pet, t, getLampPos());
     else drawOutdoorIslandBg(ctx, L, pet, t);
 
+    // Skacząca Tajemnicza Skrzynia na żywej scenie po 1. rundzie dnia!
+    if (room !== 'sleep' && pet.daily?.mysteryBoxReady && !pet.daily?.mysteryBoxOpened) {
+      const bp = getMysteryBoxPos(room);
+      drawMysteryChest(ctx, bp.x, bp.y - Math.abs(Math.sin(t * 4.2)) * 12, t);
+    }
+
     drawPetBig(ctx, L, pet, t, { bounceY, squashX, squashY, chewTimer, shakeNoTimer, showerTimer, mouthOpen, lookDx, lookDy }, room);
     if (room === 'play') drawBall(ctx, ball, L.floorY);
 
@@ -645,7 +692,6 @@ export function mountWorldScene(canvas, opts = {}) {
       ctx.fillStyle = c.color; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Półmrok nocny WYŁĄCZNIE w Sypialni (Kuchnia i Łazienka zostają wyraźne!)
     if (pet.isSleeping && room === 'sleep') {
       ctx.fillStyle = 'rgba(8,12,34,0.42)';
       ctx.fillRect(0, 0, L.W, L.H);
@@ -666,7 +712,7 @@ export function mountWorldScene(canvas, opts = {}) {
   rafId = window.requestAnimationFrame(tick);
 
   return {
-    startFoodDrag, feedAnimated, triggerCelebration, triggerShakeNo, startShower,
+    startFoodDrag, feedAnimated, triggerCelebration, triggerBoxOpen, triggerShakeNo, startShower,
     getFoamCount: () => foam.length,
     destroy() {
       destroyed = true;
