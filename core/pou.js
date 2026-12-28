@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v6.1 — Pełnoekranowy „True Pou” + Tajemnicza Skrzynia & Magiczne Przysmaki!
- * Krok 10.4 | Wygrane Magiczne Przysmaki pojawiają się ze złotą poświatą na początku Kuchni!
+ * Królestwo Leny v7.0 — Pełnoekranowy „True Pou” + Tajemnicza Skrzynia & Delikatna Haptyka
+ * Krok 11.2 | ZERO dźwięku | Mikro-wibracje przy karmieniu, kąpieli, piłeczce i otwarciu Skrzyni
  */
 
 import {
@@ -23,6 +23,7 @@ import {
 import { mountWorldScene } from './world.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { openModeChoiceModal } from './modegate.js';
+import { hapticTap, hapticPou, hapticChest } from './haptics.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -228,7 +229,7 @@ export function renderKingdomView(container, callbacks = {}) {
         </div>
       </button>`).join('');
     gHost.querySelectorAll('[data-jump]').forEach((b) => b.addEventListener('click', () => {
-      room = b.dataset.jump; drawerOpen = false; renderOverlays();
+      hapticTap(); room = b.dataset.jump; drawerOpen = false; renderOverlays();
     }));
   }
 
@@ -260,18 +261,20 @@ export function renderKingdomView(container, callbacks = {}) {
         }).join('')}
       </div>`;
 
-    dr.querySelector('#kl-tp-dclose')?.addEventListener('click', () => { drawerOpen = false; renderDrawer(); });
+    dr.querySelector('#kl-tp-dclose')?.addEventListener('click', () => { hapticTap(); drawerOpen = false; renderDrawer(); });
     dr.querySelector('#kl-tp-savename')?.addEventListener('click', () => {
       const v = String(dr.querySelector('#kl-tp-name')?.value || '').trim(); if (!v) return;
+      hapticTap();
       const p = loadPetState(); p.petName = v.slice(0, 20); savePetState(p, true); syncCloudQuiet(); updateTopOverlay();
     });
-    dr.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => { shopCat = b.dataset.cat; renderDrawer(); }));
+    dr.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => { hapticTap(); shopCat = b.dataset.cat; renderDrawer(); }));
     dr.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => {
       const it = SHOP_ITEMS.find((x) => x.id === b.dataset.item); if (!it) return;
       const p = loadPetState();
       const owned = it.price === 0 || p.ownedItems.includes(it.id);
-      if (owned) { applyEquip(p, it, true); savePetState(p, true); syncCloudQuiet(); }
+      if (owned) { hapticTap(); applyEquip(p, it, true); savePetState(p, true); syncCloudQuiet(); }
       else if (p.level >= it.reqLvl && p.emeralds >= it.price) {
+        hapticChest();
         p.emeralds -= it.price; if (!p.ownedItems.includes(it.id)) p.ownedItems.push(it.id);
         applyEquip(p, it, false); savePetState(p, true); worldCtrl?.triggerCelebration('levelup'); syncCloudQuiet(); callbacks.onStateChanged?.();
       }
@@ -307,6 +310,7 @@ export function renderKingdomView(container, callbacks = {}) {
           const dx = e.clientX - sx; const dy = e.clientY - sy;
           if (dy < -10 && Math.abs(dy) >= Math.abs(dx) * 0.7) {
             dragged = true; down = false;
+            hapticTap();
             worldCtrl?.startFoodDrag(btn.dataset.fid, btn.dataset.fico, e.clientX, e.clientY);
           }
         });
@@ -315,8 +319,13 @@ export function renderKingdomView(container, callbacks = {}) {
         btn.addEventListener('click', () => {
           if (dragged) { dragged = false; return; }
           const res = feedPet(btn.dataset.fid);
-          if (res.ok) { worldCtrl?.feedAnimated(btn.dataset.fid, btn.dataset.fico, false); syncCloudQuiet(); updateTopOverlay(); renderTray(); }
-          else if (res.full) { worldCtrl?.feedAnimated(btn.dataset.fid, btn.dataset.fico, true); }
+          if (res.ok) {
+            if (res.isMagic) hapticChest(); else hapticPou();
+            worldCtrl?.feedAnimated(btn.dataset.fid, btn.dataset.fico, false);
+            syncCloudQuiet(); updateTopOverlay(); renderTray();
+          } else if (res.full) {
+            worldCtrl?.feedAnimated(btn.dataset.fid, btn.dataset.fico, true);
+          }
         });
       });
       return;
@@ -324,13 +333,13 @@ export function renderKingdomView(container, callbacks = {}) {
 
     if (room === 'bath') {
       tray.innerHTML = `<button type="button" class="kl-tp-dock-btn gold" id="kl-tp-shower" aria-label="Prysznic">🚿</button>`;
-      tray.querySelector('#kl-tp-shower')?.addEventListener('click', () => worldCtrl?.startShower());
+      tray.querySelector('#kl-tp-shower')?.addEventListener('click', () => { hapticTap(); worldCtrl?.startShower(); });
       return;
     }
 
     if (room === 'sleep') {
       tray.innerHTML = `<button type="button" class="kl-tp-dock-btn ${pet.isSleeping ? 'gold' : ''}" id="kl-tp-lamp" aria-label="Lampka">${pet.isSleeping ? '☀️' : '🌙'}</button>`;
-      tray.querySelector('#kl-tp-lamp')?.addEventListener('click', () => { togglePetSleep(); syncCloudQuiet(); renderOverlays(); });
+      tray.querySelector('#kl-tp-lamp')?.addEventListener('click', () => { hapticTap(); togglePetSleep(); syncCloudQuiet(); renderOverlays(); });
       return;
     }
 
@@ -340,16 +349,18 @@ export function renderKingdomView(container, callbacks = {}) {
       <button type="button" class="kl-tp-dock-btn" id="kl-tp-closet" aria-label="Szafa i Tapety">👗</button>
       <button type="button" class="kl-tp-dock-btn gold" id="kl-tp-play" aria-label="Graj">🎮</button>`;
     tray.querySelector('#kl-tp-day')?.addEventListener('click', () => {
+      hapticTap();
       const p = loadPetState(); p.dayTimeTheme = DAY_CYCLE[(DAY_CYCLE.indexOf(p.dayTimeTheme || 'sunset') + 1) % DAY_CYCLE.length];
       savePetState(p, true); syncCloudQuiet(); renderTray();
     });
-    tray.querySelector('#kl-tp-closet')?.addEventListener('click', () => { drawerOpen = true; renderOverlays(); });
-    tray.querySelector('#kl-tp-play')?.addEventListener('click', () => callbacks.onGoToGames?.());
+    tray.querySelector('#kl-tp-closet')?.addEventListener('click', () => { hapticTap(); drawerOpen = true; renderOverlays(); });
+    tray.querySelector('#kl-tp-play')?.addEventListener('click', () => { hapticTap(); callbacks.onGoToGames?.(); });
   }
 
   function renderOverlays() { updateTopOverlay(); renderTray(); renderDrawer(); }
 
   function shiftRoom(delta) {
+    hapticTap();
     room = ROOM_ORDER[(ROOM_ORDER.indexOf(room) + delta + ROOM_ORDER.length) % ROOM_ORDER.length];
     drawerOpen = false;
     renderOverlays();
@@ -376,6 +387,7 @@ export function renderKingdomView(container, callbacks = {}) {
     getPetState: () => cachedPet,
     getRoom: () => room,
     onPetTap: () => {
+      hapticPou();
       const p = loadPetState();
       if (p.isSleeping) { p.isSleeping = false; savePetState(p, true); syncCloudQuiet(); renderOverlays(); return; }
       p.mood = Math.min(100, p.mood + 5); p.daily.petInteractionsToday = (p.daily.petInteractionsToday || 0) + 1;
@@ -388,6 +400,7 @@ export function renderKingdomView(container, callbacks = {}) {
     onMysteryBoxTap: () => {
       const res = openDailyMysteryBox();
       if (!res) return;
+      hapticChest();
       const mt = getMagicTreatById(res.treatId);
       worldCtrl?.triggerBoxOpen(mt?.badge || '🧁');
       syncCloudQuiet();
@@ -396,18 +409,22 @@ export function renderKingdomView(container, callbacks = {}) {
     },
     onFoodDropped: (foodId) => {
       const res = feedPet(foodId);
-      if (res.ok) { syncCloudQuiet(); updateTopOverlay(); renderTray(); }
+      if (res.ok) {
+        if (res.isMagic) hapticChest(); else hapticPou();
+        syncCloudQuiet(); updateTopOverlay(); renderTray();
+      }
       return res;
     },
-    onBallBounce: () => { recordBallBounce(); updateTopOverlay(); },
-    onBathClean: () => { finishPetBath(); syncCloudQuiet(); updateTopOverlay(); },
-    onLampToggle: () => { togglePetSleep(); syncCloudQuiet(); renderOverlays(); }
+    onBallBounce: () => { hapticPou(); recordBallBounce(); updateTopOverlay(); },
+    onSoapAdd: () => { hapticPou(); },
+    onBathClean: () => { hapticPou(); finishPetBath(); syncCloudQuiet(); updateTopOverlay(); },
+    onLampToggle: () => { hapticTap(); togglePetSleep(); syncCloudQuiet(); renderOverlays(); }
   });
 
   container.querySelector('#kl-tp-prev')?.addEventListener('click', () => shiftRoom(-1));
   container.querySelector('#kl-tp-next')?.addEventListener('click', () => shiftRoom(1));
-  container.querySelector('#kl-tp-closet-top')?.addEventListener('click', () => { drawerOpen = !drawerOpen; renderOverlays(); });
-  container.querySelector('#kl-tp-mode-top')?.addEventListener('click', () => openModeChoiceModal({ showCancel: true, onSelect: () => { callbacks.onStateChanged?.(); callbacks.onGoToGames?.(); } }));
+  container.querySelector('#kl-tp-closet-top')?.addEventListener('click', () => { hapticTap(); drawerOpen = !drawerOpen; renderOverlays(); });
+  container.querySelector('#kl-tp-mode-top')?.addEventListener('click', () => { hapticTap(); openModeChoiceModal({ showCancel: true, onSelect: () => { callbacks.onStateChanged?.(); callbacks.onGoToGames?.(); } }); });
 
   sleepInterval = window.setInterval(() => {
     if (document.hidden) return;
