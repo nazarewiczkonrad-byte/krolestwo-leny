@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny MAX — Studio Postaci, Sklep 45 Sprzętów i Ścieżka Poziomów XP (1–50)
- * Krok 4.2 | Czysty ES Module | Styl „Królestwo Leny MAX” + Żywa Scena z core/world.js
+ * Królestwo Leny MAX — Studio Postaci (45), Ścieżka XP (1–50) + Misje & Odznaki
+ * Krok 4.3b | Czysty ES Module | Styl „Królestwo Leny MAX” + Żywa Scena z core/world.js
  */
 
 import {
@@ -14,6 +14,11 @@ import {
 } from './storage.js';
 import { mountWorldScene } from './world.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
+import {
+  renderMissionsSection,
+  countAvailableMissionRewards,
+  evaluateBadges
+} from './missions.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -25,10 +30,6 @@ function formatMinSec(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
   return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
 }
-
-// ============================================================================
-// 1. KATALOG 45 ELEMENTÓW STUDIO & SKLEPU (KAŻDY WIDOCZNY NA ŻYWEJ SCENIE!)
-// ============================================================================
 
 export const SHOP_CATEGORIES = Object.freeze([
   { id: 'species', label: '🐾 Pupil' },
@@ -96,7 +97,7 @@ export const SHOP_ITEMS = Object.freeze([
   { id: 'house_3',        cat: 'house',     val: 3,                name: 'Bajkowy Zamek',      ico: '🏰', price: 190, reqLvl: 20 },
   { id: 'house_4',        cat: 'house',     val: 4,                name: 'Kryształowy Pałac',  ico: '👑', price: 320, reqLvl: 30 },
 
-  // Ogród & Dekoracje wyspy (6 — wiele naraz!)
+  // Ogród & Dekoracje wyspy (6)
   { id: 'garden_flowers',   cat: 'garden',  val: 'garden_flowers',   name: 'Kwiatowa Łąka',     ico: '🌷', price: 30,  reqLvl: 2 },
   { id: 'garden_lanterns',  cat: 'garden',  val: 'garden_lanterns',  name: 'Sznur Lampionów',   ico: '🏮', price: 60,  reqLvl: 6 },
   { id: 'garden_mushrooms', cat: 'garden',  val: 'garden_mushrooms', name: 'Świecące Grzybki',  ico: '🍄', price: 75,  reqLvl: 9 },
@@ -109,10 +110,6 @@ export const SHOP_ITEMS = Object.freeze([
   { id: 'treat_cupcake',  cat: 'treat',     val: 'cupcake',  name: 'Złota Babeczka',     ico: '🧁', price: 8,   reqLvl: 1, mood: 20 },
   { id: 'treat_elixir',   cat: 'treat',     val: 'elixir',   name: 'Gwiazdkowy Koktajl', ico: '🍹', price: 12,  reqLvl: 1, mood: 32 }
 ]);
-
-// ============================================================================
-// 2. ŚCIEŻKA POZIOMÓW XP (TROPHY ROAD 1 → 50 — Sekcja 8.1)
-// ============================================================================
 
 export const LEVEL_MILESTONES = Object.freeze([
   { level: 2,  title: 'Wianek Sakury + 20 💎',          emeralds: 20,  unlockItem: 'hat_sakura' },
@@ -192,9 +189,6 @@ function syncCloudQuiet() {
   if (isCloudConfigured()) syncPetState().catch(() => {});
 }
 
-/**
- * Renderuje cały widok zakładki „🏰 Królestwo” (żywa scena + Studio 45 + Ścieżka XP 1–50).
- */
 export function renderKingdomView(container, callbacks = {}) {
   if (!container) return () => {};
   ensurePouStyles();
@@ -203,32 +197,35 @@ export function renderKingdomView(container, callbacks = {}) {
   let shopCat = 'hat';
   let toastMsg = '';
   let worldCtrl = null;
+  let cachedPet = evaluateBadges(loadPetState());
+
+  function refreshPetCache() {
+    cachedPet = evaluateBadges(loadPetState());
+    return cachedPet;
+  }
 
   function renderPanelOnly() {
     const panelHost = container.querySelector('#kl-pou-dynamic');
     if (!panelHost) return;
 
-    const pet = loadPetState();
+    const pet = refreshPetCache();
     const cfg = loadParentConfig();
     const xpInfo = getXpProgress(pet.xp);
     const totalStars = getTotalStars(pet);
     const daily = getDailyLimitStatus(pet, cfg);
-    const unclaimedCount = LEVEL_MILESTONES.filter((m) => pet.level >= m.level && !pet.claimedLevelRewards.includes(m.level)).length;
+    const unclaimedLevels = LEVEL_MILESTONES.filter((m) => pet.level >= m.level && !pet.claimedLevelRewards.includes(m.level)).length;
+    const readyMissions = countAvailableMissionRewards(pet);
 
-    // Aktualizacja paska przycisków Pory Dnia pod sceną
     container.querySelectorAll('[data-theme]').forEach((b) => {
       b.classList.toggle('active', b.dataset.theme === (pet.dayTimeTheme || 'sunset'));
     });
 
     let bodyHtml = '';
-
     if (subTab === 'studio') {
       const catItems = SHOP_ITEMS.filter((it) => it.cat === shopCat);
       bodyHtml = `
         <div class="kl-pou-row" style="margin-top:8px;">
-          ${SHOP_CATEGORIES.map((c) => `
-            <button type="button" class="kl-pou-pill ${shopCat === c.id ? 'active' : ''}" data-cat="${c.id}">${c.label}</button>
-          `).join('')}
+          ${SHOP_CATEGORIES.map((c) => `<button type="button" class="kl-pou-pill ${shopCat === c.id ? 'active' : ''}" data-cat="${c.id}">${c.label}</button>`).join('')}
         </div>
         <div class="kl-pou-shop">
           ${catItems.map((it) => {
@@ -237,7 +234,6 @@ export function renderKingdomView(container, callbacks = {}) {
             const equipped = !isTreat && isItemEquipped(pet, it);
             const lvlOk = pet.level >= it.reqLvl;
             const canAfford = pet.emeralds >= it.price;
-
             let btnHtml = '';
             if (isTreat) {
               btnHtml = `<button type="button" class="kl-pou-btn kl-pou-btn-gold" data-buy="${it.id}" ${canAfford ? '' : 'disabled'}>Nakarm (${it.price} 💎)</button>`;
@@ -245,11 +241,10 @@ export function renderKingdomView(container, callbacks = {}) {
               const toggleOff = ['hat', 'wings', 'hand', 'aura', 'companion', 'garden'].includes(it.cat) && equipped;
               btnHtml = `<button type="button" class="kl-pou-btn ${equipped ? '' : 'kl-pou-btn-gold'}" data-equip="${it.id}">${toggleOff ? 'Zdejmij' : (equipped ? '✓ Założone' : 'Załóż')}</button>`;
             } else if (!lvlOk) {
-              btnHtml = `<button type="button" class="kl-pou-btn" disabled>🔒 Wymaga Poz. ${it.reqLvl}</button>`;
+              btnHtml = `<button type="button" class="kl-pou-btn" disabled>🔒 Poz. ${it.reqLvl}</button>`;
             } else {
-              btnHtml = `<button type="button" class="kl-pou-btn kl-pou-btn-gold" data-buy="${it.id}" ${canAfford ? '' : 'disabled'}>Kup za ${it.price} 💎</button>`;
+              btnHtml = `<button type="button" class="kl-pou-btn kl-pou-btn-gold" data-buy="${it.id}" ${canAfford ? '' : 'disabled'}>Kup ${it.price} 💎</button>`;
             }
-
             return `
               <div class="kl-pou-item ${equipped ? 'equipped' : ''}">
                 <div class="kl-pou-item-ico">${it.ico}</div>
@@ -262,33 +257,26 @@ export function renderKingdomView(container, callbacks = {}) {
     } else if (subTab === 'road') {
       bodyHtml = `
         <p style="margin:6px 0 8px;font-size:0.86rem;color:#c7d4f2;">
-          Każda ukończona runda daje <strong>+30 XP</strong> + bonusy za trafienia i fuzję! Odbieraj darmowe nagrody aż do Poziomu 50:
+          Każda ukończona runda daje <strong>+30 XP</strong> + bonusy za trafienia i fuzję!
         </p>
         <div class="kl-pou-road">
           ${LEVEL_MILESTONES.map((m) => {
             const reached = pet.level >= m.level;
             const claimed = pet.claimedLevelRewards.includes(m.level);
-            const cls = claimed ? 'done' : (reached ? 'ready' : '');
             return `
-              <div class="kl-pou-mile ${cls}">
+              <div class="kl-pou-mile ${claimed ? 'done' : (reached ? 'ready' : '')}">
                 <div style="font-weight:900;color:#ffe39d;">Poziom ${m.level}</div>
                 <div style="font-size:0.85rem;color:#e6eeff;">${escapeHtml(m.title)}</div>
                 <div style="margin-top:auto;">
-                  ${claimed
-                    ? '<span style="font-size:0.8rem;color:#8cf2ad;font-weight:800;">✓ Odebrano</span>'
-                    : (reached
-                        ? `<button type="button" class="kl-pou-btn kl-pou-btn-gold" data-claim-lvl="${m.level}">🎁 Odbierz!</button>`
-                        : `<span style="font-size:0.78rem;color:#9eb0d8;">🔒 Jeszcze ${m.level - pet.level} poz.</span>`)}
+                  ${claimed ? '<span style="font-size:0.8rem;color:#8cf2ad;font-weight:800;">✓ Odebrano</span>'
+                    : (reached ? `<button type="button" class="kl-pou-btn kl-pou-btn-gold" data-claim-lvl="${m.level}">🎁 Odbierz!</button>`
+                      : `<span style="font-size:0.78rem;color:#9eb0d8;">🔒 Jeszcze ${m.level - pet.level} poz.</span>`)}
                 </div>
               </div>`;
           }).join('')}
         </div>`;
     } else {
-      bodyHtml = `
-        <div style="padding:14px 6px;font-size:0.9rem;color:#d2dcf4;line-height:1.5;">
-          🎁 <strong>10 Misji Dziennych, 3 Skrzynie Dnia, Skrzynie Gwiazdek Wysp oraz Album 40 Odznak</strong> pojawią się w kolejnym <strong>Kroku 4.3</strong>!
-          Wszystkie Twoje dzisiejsze rundy, przerwy 20-20-20 i głaskanie pupila już się liczą!
-        </div>`;
+      bodyHtml = '<div id="kl-missions-host"></div>';
     }
 
     panelHost.innerHTML = `
@@ -303,13 +291,11 @@ export function renderKingdomView(container, callbacks = {}) {
             <button type="button" id="kl-pou-savename" class="kl-pou-btn">✏️ Zmień</button>
           </div>
         </div>
-
         <div style="display:flex;justify-content:space-between;font-size:0.8rem;color:#c5d2ef;margin-top:8px;">
           <span><strong>Poziom ${xpInfo.level} / 50</strong> (${pet.xp} XP)</span>
           <span>${xpInfo.isMax ? 'MAX!' : `${xpInfo.currentXpInLevel} / ${xpInfo.neededForNext} XP do Poz. ${xpInfo.level + 1}`}</span>
         </div>
         <div class="kl-pou-xpbar"><div class="kl-pou-xpfill" style="width:${xpInfo.pct}%;"></div></div>
-
         <div class="kl-pou-stats">
           <div class="kl-pou-stat"><div class="kl-pou-stat-k">💎 Szmaragdy</div><div class="kl-pou-stat-v">${pet.emeralds}</div></div>
           <div class="kl-pou-stat"><div class="kl-pou-stat-k">⭐ Gwiazdki</div><div class="kl-pou-stat-v">${totalStars} / 720</div></div>
@@ -319,97 +305,27 @@ export function renderKingdomView(container, callbacks = {}) {
       </section>
 
       <section class="kl-pou-card">
-        <div class="kl-pou-row" style="justify-content:space-between;">
-          <div class="kl-pou-row">
-            <button type="button" class="kl-pou-pill ${subTab === 'studio' ? 'active' : ''}" data-sub="studio">👗 Studio & Sklep (${SHOP_ITEMS.length})</button>
-            <button type="button" class="kl-pou-pill ${subTab === 'road' ? 'active' : ''}" data-sub="road">🏆 Ścieżka XP 1–50 ${unclaimedCount > 0 ? `(${unclaimedCount} 🎁)` : ''}</button>
-            <button type="button" class="kl-pou-pill ${subTab === 'missions' ? 'active' : ''}" data-sub="missions">🎯 Misje & Odznaki</button>
-          </div>
+        <div class="kl-pou-row">
+          <button type="button" class="kl-pou-pill ${subTab === 'studio' ? 'active' : ''}" data-sub="studio">👗 Studio (${SHOP_ITEMS.length})</button>
+          <button type="button" class="kl-pou-pill ${subTab === 'road' ? 'active' : ''}" data-sub="road">🏆 Ścieżka XP ${unclaimedLevels > 0 ? `(${unclaimedLevels} 🎁)` : ''}</button>
+          <button type="button" class="kl-pou-pill ${subTab === 'missions' ? 'active' : ''}" data-sub="missions">🎯 Misje & Odznaki ${readyMissions > 0 ? `(${readyMissions} 🎁)` : ''}</button>
         </div>
         <div class="kl-pou-msg">${escapeHtml(toastMsg)}</div>
         ${bodyHtml}
       </section>`;
 
     bindPanelEvents(panelHost);
-  }
 
-  function bindPanelEvents(host) {
-    host.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => {
-      subTab = b.dataset.sub; toastMsg = ''; renderPanelOnly();
-    }));
-
-    host.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => {
-      shopCat = b.dataset.cat; toastMsg = ''; renderPanelOnly();
-    }));
-
-    host.querySelector('#kl-pou-savename')?.addEventListener('click', () => {
-      const val = String(host.querySelector('#kl-pou-name')?.value || '').trim();
-      if (!val) return;
-      const pet = loadPetState();
-      pet.petName = val.slice(0, 20);
-      savePetState(pet, true);
-      syncCloudQuiet();
-      toastMsg = `Zmieniono imię pupila na „${pet.petName}” ✨`;
-      renderPanelOnly();
-    });
-
-    host.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
-      const item = SHOP_ITEMS.find((x) => x.id === b.dataset.buy);
-      if (!item) return;
-      const pet = loadPetState();
-      if (pet.emeralds < item.price || pet.level < item.reqLvl) return;
-
-      pet.emeralds -= item.price;
-      if (item.cat === 'treat') {
-        pet.mood = Math.round(clamp(pet.mood + (item.mood || 15), 0, 100, 100));
-        pet.daily.petInteractionsToday = (pet.daily.petInteractionsToday || 0) + 1;
-        savePetState(pet, true);
-        worldCtrl?.triggerCelebration('feed');
-        toastMsg = `Mniam! ${pet.petName} uwielbia: ${item.name} (+${item.mood}% humoru)!`;
-      } else {
-        if (!pet.ownedItems.includes(item.id)) pet.ownedItems.push(item.id);
-        applyEquip(pet, item, false);
-        savePetState(pet, true);
-        worldCtrl?.triggerCelebration('levelup');
-        toastMsg = `Kupiono i założono: ${item.name}! 🎉`;
-      }
-      syncCloudQuiet();
-      callbacks.onStateChanged?.();
-      renderPanelOnly();
-    }));
-
-    host.querySelectorAll('[data-equip]').forEach((b) => b.addEventListener('click', () => {
-      const item = SHOP_ITEMS.find((x) => x.id === b.dataset.equip);
-      if (!item) return;
-      const pet = loadPetState();
-      applyEquip(pet, item, true);
-      savePetState(pet, true);
-      syncCloudQuiet();
-      toastMsg = `Zaktualizowano wygląd: ${item.name} ✨`;
-      renderPanelOnly();
-    }));
-
-    host.querySelectorAll('[data-claim-lvl]').forEach((b) => b.addEventListener('click', () => {
-      const lvl = Number(b.dataset.claimLvl);
-      const m = LEVEL_MILESTONES.find((x) => x.level === lvl);
-      if (!m) return;
-      const pet = loadPetState();
-      if (pet.level < m.level || pet.claimedLevelRewards.includes(m.level)) return;
-
-      pet.claimedLevelRewards.push(m.level);
-      pet.emeralds += m.emeralds;
-      if (m.unlockItem && !pet.ownedItems.includes(m.unlockItem)) {
-        pet.ownedItems.push(m.unlockItem);
-        const item = SHOP_ITEMS.find((x) => x.id === m.unlockItem);
-        if (item) applyEquip(pet, item, false);
-      }
-      savePetState(pet, true);
-      worldCtrl?.triggerCelebration('levelup');
-      syncCloudQuiet();
-      toastMsg = `🎁 Odebrano nagrodę Poziomu ${m.level}: ${m.title}!`;
-      callbacks.onStateChanged?.();
-      renderPanelOnly();
-    }));
+    if (subTab === 'missions') {
+      renderMissionsSection(panelHost.querySelector('#kl-missions-host'), {
+        onMessage: (msg) => { toastMsg = msg; },
+        onRewardClaimed: (anim) => {
+          worldCtrl?.triggerCelebration(anim || 'levelup');
+          callbacks.onStateChanged?.();
+          renderPanelOnly();
+        }
+      });
+    }
   }
 
   function applyEquip(pet, item, allowToggleOff) {
@@ -428,6 +344,77 @@ export function renderKingdomView(container, callbacks = {}) {
     }
   }
 
+  function bindPanelEvents(host) {
+    host.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => {
+      subTab = b.dataset.sub; toastMsg = ''; renderPanelOnly();
+    }));
+    host.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => {
+      shopCat = b.dataset.cat; toastMsg = ''; renderPanelOnly();
+    }));
+    host.querySelector('#kl-pou-savename')?.addEventListener('click', () => {
+      const val = String(host.querySelector('#kl-pou-name')?.value || '').trim();
+      if (!val) return;
+      const pet = loadPetState();
+      pet.petName = val.slice(0, 20);
+      savePetState(pet, true);
+      syncCloudQuiet();
+      toastMsg = `Zmieniono imię pupila na „${pet.petName}” ✨`;
+      renderPanelOnly();
+    });
+    host.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
+      const item = SHOP_ITEMS.find((x) => x.id === b.dataset.buy);
+      if (!item) return;
+      const pet = loadPetState();
+      if (pet.emeralds < item.price || pet.level < item.reqLvl) return;
+      pet.emeralds -= item.price;
+      if (item.cat === 'treat') {
+        pet.mood = Math.round(clamp(pet.mood + (item.mood || 15), 0, 100, 100));
+        pet.daily.petInteractionsToday = (pet.daily.petInteractionsToday || 0) + 1;
+        savePetState(pet, true);
+        worldCtrl?.triggerCelebration('feed');
+        toastMsg = `Mniam! ${pet.petName} uwielbia: ${item.name} (+${item.mood}% humoru)!`;
+      } else {
+        if (!pet.ownedItems.includes(item.id)) pet.ownedItems.push(item.id);
+        applyEquip(pet, item, false);
+        savePetState(pet, true);
+        worldCtrl?.triggerCelebration('levelup');
+        toastMsg = `Kupiono i założono: ${item.name}! 🎉`;
+      }
+      syncCloudQuiet();
+      callbacks.onStateChanged?.();
+      renderPanelOnly();
+    }));
+    host.querySelectorAll('[data-equip]').forEach((b) => b.addEventListener('click', () => {
+      const item = SHOP_ITEMS.find((x) => x.id === b.dataset.equip);
+      if (!item) return;
+      const pet = loadPetState();
+      applyEquip(pet, item, true);
+      savePetState(pet, true);
+      syncCloudQuiet();
+      toastMsg = `Zaktualizowano wygląd: ${item.name} ✨`;
+      renderPanelOnly();
+    }));
+    host.querySelectorAll('[data-claim-lvl]').forEach((b) => b.addEventListener('click', () => {
+      const m = LEVEL_MILESTONES.find((x) => x.level === Number(b.dataset.claimLvl));
+      if (!m) return;
+      const pet = loadPetState();
+      if (pet.level < m.level || pet.claimedLevelRewards.includes(m.level)) return;
+      pet.claimedLevelRewards.push(m.level);
+      pet.emeralds += m.emeralds;
+      if (m.unlockItem && !pet.ownedItems.includes(m.unlockItem)) {
+        pet.ownedItems.push(m.unlockItem);
+        const item = SHOP_ITEMS.find((x) => x.id === m.unlockItem);
+        if (item) applyEquip(pet, item, false);
+      }
+      savePetState(pet, true);
+      worldCtrl?.triggerCelebration('levelup');
+      syncCloudQuiet();
+      toastMsg = `🎁 Odebrano nagrodę Poziomu ${m.level}: ${m.title}!`;
+      callbacks.onStateChanged?.();
+      renderPanelOnly();
+    }));
+  }
+
   function petTheCompanion() {
     const pet = loadPetState();
     pet.mood = Math.round(clamp(pet.mood + 5, 0, 100, 100));
@@ -439,8 +426,7 @@ export function renderKingdomView(container, callbacks = {}) {
     renderPanelOnly();
   }
 
-  // Szkielet główny z żywym <canvas> u góry (montowany RAZ — płynna animacja przy zmianie zakładek!)
-  const initTheme = loadPetState().dayTimeTheme || 'sunset';
+  const initTheme = cachedPet.dayTimeTheme || 'sunset';
   container.innerHTML = `
     <div class="kl-pou-wrap">
       <section class="kl-pou-stage-card">
@@ -461,7 +447,7 @@ export function renderKingdomView(container, callbacks = {}) {
     </div>`;
 
   worldCtrl = mountWorldScene(container.querySelector('#kl-world-canvas'), {
-    getPetState: () => loadPetState(),
+    getPetState: () => cachedPet,
     onPetTap: () => petTheCompanion()
   });
 
@@ -472,14 +458,9 @@ export function renderKingdomView(container, callbacks = {}) {
     syncCloudQuiet();
     renderPanelOnly();
   }));
-
   container.querySelector('#kl-btn-pet')?.addEventListener('click', () => petTheCompanion());
   container.querySelector('#kl-btn-play-now')?.addEventListener('click', () => callbacks.onGoToGames?.());
 
   renderPanelOnly();
-
-  return function destroy() {
-    worldCtrl?.destroy();
-    worldCtrl = null;
-  };
+  return function destroy() { worldCtrl?.destroy(); worldCtrl = null; };
 }
