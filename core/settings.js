@@ -1,10 +1,9 @@
 /**
- * Królestwo Leny — Panel Ustawień Rodzica z PIN-em, Limitami, Alertami i Diagnostykiem
- * Krok 12.1 (v7.1) | Dodany wyłącznik dopasowania wyglądu Królestwa Pou do okularów (adaptivePouOptics)
+ * Królestwo Leny v8.0 — Panel Ustawień Rodzica z PIN-em, Limitami, Jakością 3D, Alertami i Diagnostykiem
+ * Krok 9 | Wybór Jakości 3D (Auto 3D / Wysoka 3D / Klasyczny 2D) bez wpływu na 33 gry medyczne
  */
 
 import {
-  clamp,
   getTodayKey,
   loadParentConfig,
   saveParentConfig,
@@ -32,6 +31,12 @@ import { openDiagnosticsModal } from './diagnostics.js';
 let parentUnlocked = false;
 export function isParentUnlocked() { return parentUnlocked; }
 export function lockParentPanel() { parentUnlocked = false; }
+
+const QUALITY_OPTIONS = Object.freeze([
+  { id: 'auto', label: '✨ Auto 3D' },
+  { id: 'high', label: '🚀 Wysoka 3D' },
+  { id: '2d',   label: '🎨 Klasyczny 2D' }
+]);
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -108,49 +113,49 @@ function ensureSettingsStyles() {
   const style = document.createElement('style');
   style.id = 'kl-set-styles';
   style.textContent = `
-    .kl-set-wrap { display:flex; flex-direction:column; gap:16px; max-width:920px; width:100%; min-width:0; margin:0 auto; padding:6px 0 28px; box-sizing:border-box; color:#f8f5ec; touch-action:manipulation; }
-    .kl-set-card { width:100%; max-width:100%; min-width:0; box-sizing:border-box; background:linear-gradient(155deg,rgba(22,31,58,.88),rgba(13,19,38,.92)); border:1.5px solid rgba(246,206,114,.36); border-radius:20px; padding:18px; box-shadow:0 14px 34px rgba(5,8,22,.42); backdrop-filter:blur(10px); }
+    .kl-set-wrap { display:flex; flex-direction:column; gap:14px; max-width:920px; width:100%; min-width:0; margin:0 auto; padding:4px 0 28px; box-sizing:border-box; color:#f8f5ec; touch-action:manipulation; }
+    .kl-set-card { width:100%; max-width:100%; min-width:0; box-sizing:border-box; background:linear-gradient(155deg,rgba(28,39,82,.94),rgba(15,22,48,.96)); border:2.5px solid #12172c; border-radius:20px; padding:17px; box-shadow:0 6px 0 #0d1226, 0 14px 30px rgba(5,8,22,.42); }
     .kl-set-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
-    .kl-set-title { margin:0; font-size:1.16rem; font-weight:800; color:#ffe39d; }
-    .kl-set-sub { margin:4px 0 0; font-size:0.88rem; color:#c5d1ec; line-height:1.45; }
-    .kl-set-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:11px 0; border-top:1px solid rgba(255,255,255,.08); }
+    .kl-set-title { margin:0; font-size:1.12rem; font-weight:900; color:#ffe680; text-shadow:0 1.5px 0 #11162a; }
+    .kl-set-sub { margin:4px 0 0; font-size:0.86rem; color:#c8d5f2; line-height:1.45; }
+    .kl-set-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:11px 0; border-top:1px solid rgba(255,255,255,.1); }
     .kl-set-row:first-of-type { border-top:none; padding-top:4px; }
     .kl-set-label { flex:1 1 240px; min-width:0; }
-    .kl-set-label strong { display:block; font-size:0.95rem; color:#fff6df; }
-    .kl-set-label span { display:block; font-size:0.82rem; color:#b7c4e4; margin-top:2px; line-height:1.38; }
-    .kl-set-ctrl { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
-    .kl-set-range { width:160px; accent-color:#f4c45c; cursor:pointer; }
-    .kl-set-num { min-width:58px; text-align:right; font-weight:800; color:#ffe39d; font-variant-numeric:tabular-nums; }
+    .kl-set-label strong { display:block; font-size:0.94rem; color:#fff7e2; }
+    .kl-set-label span { display:block; font-size:0.81rem; color:#bcc9eb; margin-top:2px; line-height:1.38; }
+    .kl-set-ctrl { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .kl-set-range { width:155px; accent-color:#ffd84d; cursor:pointer; }
+    .kl-set-num { min-width:56px; text-align:right; font-weight:900; color:#ffe680; font-variant-numeric:tabular-nums; }
     .kl-set-switch { position:relative; display:inline-flex; align-items:center; width:54px; height:30px; cursor:pointer; touch-action:manipulation; }
     .kl-set-switch input { opacity:0; width:0; height:0; }
-    .kl-set-track { position:absolute; inset:0; border-radius:999px; background:rgba(105,118,150,.45); border:1.5px solid rgba(255,255,255,.2); transition:background .18s; }
-    .kl-set-track::after { content:''; position:absolute; top:3px; left:3px; width:21px; height:21px; border-radius:50%; background:#fff9eb; transition:transform .18s; }
-    .kl-set-switch input:checked + .kl-set-track { background:linear-gradient(180deg,#f3c45f,#ce932a); border-color:#fff0be; }
+    .kl-set-track { position:absolute; inset:0; border-radius:999px; background:rgba(95,112,152,.5); border:2px solid #12172c; transition:background .18s; }
+    .kl-set-track::after { content:''; position:absolute; top:2px; left:2px; width:22px; height:22px; border-radius:50%; background:#fff9eb; transition:transform .18s; }
+    .kl-set-switch input:checked + .kl-set-track { background:linear-gradient(180deg,#ffe047,#e89012); }
     .kl-set-switch input:checked + .kl-set-track::after { transform:translateX(24px); }
-    .kl-set-btn { appearance:none; border:1.5px solid rgba(246,206,114,.45); background:linear-gradient(180deg,rgba(58,78,132,.9),rgba(33,47,88,.92)); color:#fff9ea; font-weight:700; font-size:0.86rem; padding:8px 13px; border-radius:12px; cursor:pointer; touch-action:manipulation; }
+    .kl-set-btn { appearance:none; border:2px solid #12172c; background:linear-gradient(180deg,#394f99,#213066); color:#fff9ea; font-weight:900; font-size:0.84rem; padding:8px 13px; border-radius:12px; cursor:pointer; touch-action:manipulation; box-shadow:0 3px 0 #101528; }
     .kl-set-btn:disabled { opacity:.5; cursor:not-allowed; }
-    .kl-set-btn-gold { background:linear-gradient(180deg,#f3c45f,#cc9129); color:#1c1304; border-color:#ffeaad; }
-    .kl-set-pill { padding:7px 12px; border-radius:999px; border:1.5px solid rgba(255,255,255,.18); background:rgba(12,18,36,.72); color:#d5def5; font-size:0.83rem; font-weight:700; cursor:pointer; touch-action:manipulation; }
-    .kl-set-pill.active { background:linear-gradient(180deg,#f6cc6d,#d3992e); color:#1b1204; border-color:#fff0bd; }
-    .kl-set-bar { width:100%; height:10px; border-radius:999px; background:rgba(255,255,255,.1); overflow:hidden; margin:6px 0 8px; }
-    .kl-set-bar-fill { height:100%; background:linear-gradient(90deg,#62d49a,#f5c65b); border-radius:999px; }
-    .kl-set-bar-fill-patch { height:100%; background:linear-gradient(90deg,#6dbbff,#f5d26b); border-radius:999px; }
-    .kl-set-warn { background:rgba(212,112,46,.16); border:1px solid rgba(255,179,97,.48); border-radius:14px; padding:10px 13px; font-size:0.85rem; color:#ffdfb8; line-height:1.42; margin-bottom:8px; }
-    .kl-set-info { background:rgba(82,145,220,.14); border:1px solid rgba(130,195,255,.38); border-radius:14px; padding:10px 13px; font-size:0.85rem; color:#d8eaff; line-height:1.42; margin-bottom:8px; }
-    .kl-set-med { background:rgba(12,18,38,.72); border:1px solid rgba(255,255,255,.14); border-radius:14px; padding:12px 14px; font-size:0.82rem; color:#b7c4e4; line-height:1.45; }
-    .kl-set-input { width:100%; box-sizing:border-box; background:rgba(9,14,30,.88); border:1.5px solid rgba(246,206,114,.35); border-radius:11px; color:#fff; padding:9px 11px; font-size:0.9rem; }
+    .kl-set-btn-gold { background:linear-gradient(180deg,#ffe047,#e89012); color:#1c1102; box-shadow:0 3px 0 #874104; }
+    .kl-set-pill { padding:7px 12px; border-radius:11px; border:2px solid #12172c; background:#19234a; color:#dbe5ff; font-size:0.82rem; font-weight:900; cursor:pointer; touch-action:manipulation; box-shadow:0 3px 0 #0e1326; }
+    .kl-set-pill.active { background:linear-gradient(180deg,#ffe047,#e89012); color:#1b1002; box-shadow:0 3px 0 #874104; }
+    .kl-set-bar { width:100%; height:10px; border-radius:999px; background:rgba(0,0,0,.35); border:1.5px solid #11162a; overflow:hidden; margin:6px 0 8px; }
+    .kl-set-bar-fill { height:100%; background:linear-gradient(90deg,#62e09a,#ffe047); border-radius:999px; }
+    .kl-set-bar-fill-patch { height:100%; background:linear-gradient(90deg,#52d2ff,#ffe047); border-radius:999px; }
+    .kl-set-warn { background:rgba(212,112,46,.2); border:2px solid #ffaa4c; border-radius:14px; padding:10px 13px; font-size:0.85rem; color:#ffe3bf; line-height:1.42; margin-bottom:8px; }
+    .kl-set-info { background:rgba(66,142,235,.18); border:2px solid #6ec2ff; border-radius:14px; padding:10px 13px; font-size:0.85rem; color:#dcedff; line-height:1.42; margin-bottom:8px; }
+    .kl-set-med { background:rgba(12,18,38,.78); border:1.5px solid rgba(255,255,255,.14); border-radius:14px; padding:12px 14px; font-size:0.82rem; color:#b7c4e4; line-height:1.45; }
+    .kl-set-input { width:100%; box-sizing:border-box; background:rgba(9,14,30,.9); border:2px solid rgba(246,206,114,.4); border-radius:11px; color:#fff; padding:9px 11px; font-size:0.9rem; }
     .kl-set-cloud-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:10px; margin:8px 0 10px; }
-    .kl-set-cloud-msg { min-height:20px; margin-top:8px; font-size:0.86rem; font-weight:700; color:#9bf3b4; line-height:1.4; }
+    .kl-set-cloud-msg { min-height:20px; margin-top:8px; font-size:0.86rem; font-weight:800; color:#9bf3b4; line-height:1.4; }
     .kl-set-cloud-msg.err { color:#ff9fa8; }
     .kl-pin-box { max-width:360px; margin:12px auto; text-align:center; }
     .kl-pin-dots { display:flex; justify-content:center; gap:14px; margin:16px 0; }
-    .kl-pin-dot { width:18px; height:18px; border-radius:50%; border:2px solid rgba(246,206,114,.65); background:rgba(10,16,34,.7); }
-    .kl-pin-dot.filled { background:#f5c65b; box-shadow:0 0 12px rgba(245,198,91,.55); }
+    .kl-pin-dot { width:18px; height:18px; border-radius:50%; border:2px solid rgba(246,206,114,.7); background:rgba(10,16,34,.75); }
+    .kl-pin-dot.filled { background:#ffe047; box-shadow:0 0 12px rgba(255,224,71,.65); }
     .kl-pin-pad { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:10px; }
-    .kl-pin-key { height:52px; border-radius:14px; border:1.5px solid rgba(246,206,114,.35); background:rgba(25,36,68,.88); color:#fff6df; font-size:1.2rem; font-weight:800; cursor:pointer; touch-action:manipulation; }
-    .kl-pin-err { min-height:20px; color:#ff9fa8; font-size:0.86rem; font-weight:700; margin-top:8px; }
-    .kl-pin-modal-bg { position:fixed; inset:0; z-index:9990; background:rgba(6,10,24,.78); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:16px; }
-    .kl-set-input-pin { width:110px; background:rgba(9,14,30,.88); border:1.5px solid rgba(246,206,114,.4); border-radius:10px; color:#fff; padding:8px 10px; font-size:1rem; text-align:center; letter-spacing:4px; }
+    .kl-pin-key { height:52px; border-radius:14px; border:2px solid #12172c; background:linear-gradient(180deg,#2c3c75,#1a254d); box-shadow:0 4px 0 #0e1326; color:#fff6df; font-size:1.2rem; font-weight:900; cursor:pointer; touch-action:manipulation; }
+    .kl-pin-err { min-height:20px; color:#ff9fa8; font-size:0.86rem; font-weight:800; margin-top:8px; }
+    .kl-pin-modal-bg { position:fixed; inset:0; z-index:9990; background:rgba(6,10,24,.82); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:16px; }
+    .kl-set-input-pin { width:110px; background:rgba(9,14,30,.9); border:2px solid rgba(246,206,114,.45); border-radius:10px; color:#fff; padding:8px 10px; font-size:1rem; text-align:center; letter-spacing:4px; }
   `;
   document.head.appendChild(style);
 }
@@ -227,7 +232,7 @@ export function renderSettingsView(container, callbacks = {}) {
       container.innerHTML = `<div class="kl-set-wrap"><section class="kl-set-card" id="kl-pin-host"></section></div>`;
       cleanupPin = mountPinPad(container.querySelector('#kl-pin-host'), {
         title: 'Panel Ustawień Rodzica',
-        subtitle: 'Wpisz 4-cyfrowy PIN, aby zarządzać limitami R/G + Taśmy, Chmurą i Diagnostykiem (domyślny: 1234).',
+        subtitle: 'Wpisz 4-cyfrowy PIN, aby zarządzać limitami R/G + Taśmy, Grafiką 3D, Chmurą i Diagnostykiem (domyślny: 1234).',
         onSuccess: () => render()
       });
       return;
@@ -253,7 +258,7 @@ export function renderSettingsView(container, callbacks = {}) {
         </section>
 
         <section class="kl-set-card">
-          <h3 class="kl-set-title" style="margin-bottom:6px;">⏱️ Higiena Wzroku: Osobne Limity (R/G + Matowa Taśma)</h3>
+          <h3 class="kl-set-title" style="margin-bottom:6px;">⏱️ Higiena Wzroku & Grafika 3D Lobby</h3>
           <div class="kl-set-row">
             <div class="kl-set-label">
               <strong>👓 Okulary R/G dziś: ${formatMinSec(daily.dichopticPlayedSec)} / ${daily.dichopticLimitMin} min</strong>
@@ -283,8 +288,11 @@ export function renderSettingsView(container, callbacks = {}) {
             <label class="kl-set-switch"><input id="kl-cfg-selfmode" type="checkbox" ${cfg.allowSelfModeSwitch ? 'checked' : ''}/><span class="kl-set-track"></span></label>
           </div>
           <div class="kl-set-row">
-            <div class="kl-set-label"><strong>Dopasuj wygląd Królestwa Pou do okularów (R/G / Taśma)</strong><span>Gdy wyłączysz, Królestwo Pou zawsze będzie w klasycznym pełnym kolorze (bez wpływu na gry i blokadę zwykłych okularów).</span></div>
-            <label class="kl-set-switch"><input id="kl-cfg-adaptive-pou" type="checkbox" ${cfg.adaptivePouOptics ? 'checked' : ''}/><span class="kl-set-track"></span></label>
+            <div class="kl-set-label">
+              <strong>🎮 Jakość 3D Świata (Lobby Mruczka i Gwiezdne Dropy)</strong>
+              <span>Dotyczy wyłącznie 3D Lobby i Dropów — wszystkie 33 gry medyczne zawsze działają w czystym Canvas 2D (60 fps)!</span>
+            </div>
+            <div class="kl-set-ctrl">${QUALITY_OPTIONS.map((q) => `<button type="button" class="kl-set-pill ${(cfg.quality3d || 'auto') === q.id ? 'active' : ''}" data-q3d="${q.id}">${q.label}</button>`).join('')}</div>
           </div>
         </section>
 
@@ -318,14 +326,14 @@ export function renderSettingsView(container, callbacks = {}) {
 
         <section class="kl-set-card">
           <h3 class="kl-set-title" style="margin-bottom:8px;">🛡️ Zabezpieczenia, Diagnostyk i Kopia</h3>
-          <div class="kl-set-row"><div class="kl-set-label"><strong>🔬 Diagnostyk Ekranu, FPS i Cache</strong><span>Sprawdź rozdzielczość, Karta 8,5 cm, FPS i wymuś odświeżenie cache na telefonie.</span></div><button type="button" id="kl-cfg-diag" class="kl-set-btn kl-set-btn-gold">🔬 Otwórz Diagnostyk</button></div>
+          <div class="kl-set-row"><div class="kl-set-label"><strong>🔬 Diagnostyk Ekranu, FPS i Cache</strong><span>Sprawdź rozdzielczość, Kartę 8,5 cm, FPS i wymuś odświeżenie cache na telefonie.</span></div><button type="button" id="kl-cfg-diag" class="kl-set-btn kl-set-btn-gold">🔬 Otwórz Diagnostyk</button></div>
           <div class="kl-set-row"><div class="kl-set-label"><strong>Zezwól na rotację ról L/P</strong><span>Domyślnie ZABLOKOWANA.</span></div><label class="kl-set-switch"><input id="kl-cfg-allow-rot" type="checkbox" ${cfg.allowRoleRotation ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
           ${cfg.allowRoleRotation ? `<div class="kl-set-row"><div class="kl-set-label"><strong>⚠️ Zamień role L ↔ P</strong></div><label class="kl-set-switch"><input id="kl-cfg-swapped" type="checkbox" ${cfg.rolesSwapped ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>` : ''}
           <div class="kl-set-row"><div class="kl-set-label"><strong>Tryb Testowy Rodzica</strong><span>Testy bez zapisywania statystyk Leny.</span></div><label class="kl-set-switch"><input id="kl-cfg-testmode" type="checkbox" ${cfg.testMode ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
           <div class="kl-set-row"><div class="kl-set-label"><strong>Odblokuj wszystkie 10 poziomów</strong></div><label class="kl-set-switch"><input id="kl-cfg-unlock-lvl" type="checkbox" ${cfg.unlockAllLevels ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
           <div class="kl-set-row"><div class="kl-set-label"><strong>Zmiana PIN-u Rodzica</strong></div><div class="kl-set-ctrl"><input id="kl-cfg-newpin" class="kl-set-input-pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••"/><button type="button" id="kl-cfg-savepin" class="kl-set-btn">Zmień PIN</button></div></div>
           <div class="kl-set-row"><div class="kl-set-label"><strong>Kopia zapasowa JSON</strong></div><button type="button" id="kl-cfg-export" class="kl-set-btn">💾 Pobierz JSON</button></div>
-          <div id="kl-set-feedback" style="min-height:20px;color:#9bf3b4;font-weight:700;font-size:0.86rem;margin-bottom:8px;">${escapeHtml(feedbackMsg)}</div>
+          <div id="kl-set-feedback" style="min-height:20px;color:#9bf3b4;font-weight:800;font-size:0.86rem;margin-bottom:8px;">${escapeHtml(feedbackMsg)}</div>
           <div class="kl-set-med"><strong>Informacja medyczna:</strong> Aplikacja edukacyjno-wspomagająca — nie stanowi wyrobu medycznego.</div>
         </section>
       </div>`;
@@ -360,8 +368,12 @@ export function renderSettingsView(container, callbacks = {}) {
     container.querySelector('#kl-cfg-add10p')?.addEventListener('click', () => { addBonusDailyMinutes(10, 'patch'); feedbackMsg = 'Dodano +10 min (Taśma).'; notifyChanged(); render(); });
     container.querySelectorAll('[data-break-sec]').forEach((b) => b.addEventListener('click', () => saveAndNotify({ breakIntervalSec: Number(b.dataset.breakSec) }, 'Zmieniono interwał 20-20-20.', true)));
     container.querySelectorAll('[data-round-sec]').forEach((b) => b.addEventListener('click', () => saveAndNotify({ roundDurationSec: Number(b.dataset.roundSec) }, 'Zmieniono czas rundy.', true)));
+    container.querySelectorAll('[data-q3d]').forEach((b) => b.addEventListener('click', () => {
+      const q = b.dataset.q3d;
+      const lbl = QUALITY_OPTIONS.find((x) => x.id === q)?.label || q;
+      saveAndNotify({ quality3d: q }, `Zmieniono grafikę Lobby i Dropów na: ${lbl}.`, true);
+    }));
     container.querySelector('#kl-cfg-selfmode')?.addEventListener('change', (e) => saveAndNotify({ allowSelfModeSwitch: e.target.checked }, 'Zaktualizowano przełączanie trybów.'));
-    container.querySelector('#kl-cfg-adaptive-pou')?.addEventListener('change', (e) => saveAndNotify({ adaptivePouOptics: e.target.checked }, e.target.checked ? 'Królestwo Pou dopasowuje się do okularów.' : 'Królestwo Pou zawsze w pełnym kolorze MAX.'));
     container.querySelector('#kl-cfg-scale-l')?.addEventListener('change', (e) => saveAndNotify({ scaleTargetContrast: e.target.checked }, 'Zaktualizowano skalowanie Oka L.', false, true));
     container.querySelector('#kl-cfg-autobal')?.addEventListener('change', (e) => saveAndNotify({ autoBalance: e.target.checked }, 'Zaktualizowano Auto-Balans R/G.', false, true));
     container.querySelector('#kl-cfg-4shape')?.addEventListener('change', (e) => saveAndNotify({ requireFourShapeTest: e.target.checked }, 'Zaktualizowano Test 4 Kształtów.'));
