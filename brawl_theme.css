@@ -1,0 +1,224 @@
+/* ==========================================================================
+   Królestwo Leny v10.0 — SUPERCELL PREMIUM THEME (Brawl Stars 1:1)
+   Krok 1 | Płynące wzorzyste tła, gruby tusz #090d1f, błysk 3D & wstążki NOWE
+   ZERO wpływu na wnętrze 33 gier (#game-stage) i czysty druk PDF A4!
+   Opcjonalna czcionka offline: wgraj lib/lilita-one.woff2 (działa super też bez niej!)
+   ========================================================================== */
+
+:root {
+  --sc-ink: #090d1f;
+  --sc-font: 'Arial Black', 'Segoe UI Black', 'Trebuchet MS', Impact, system-ui, sans-serif;
+  --sc-blue-1: #0753e0;
+  --sc-blue-2: #1c88ff;
+  --sc-mag-1: #7d0fa8;
+  --sc-mag-2: #d61fa4;
+  --sc-org-1: #e0610d;
+  --sc-org-2: #ffad26;
+  --sc-panel: #16265c;
+  --sc-panel-2: #0f1940;
+  --sc-gold-t: #fff05c;
+  --sc-gold-m: #ffbd1a;
+  --sc-gold-b: #e67608;
+  --sc-gold-sh: #873e03;
+  --sc-green-t: #63f56e;
+  --sc-green-b: #16a335;
+  --sc-green-sh: #0a591c;
+  --sc-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='%23090d1f' opacity='0.11'%3E%3Cpath d='M28 10l4 8.5 9 1.3-6.5 6.3 1.5 9-8-4.3-8 4.3 1.5-9L15 19.8l9-1.3z'/%3E%3Cpath d='M82 62l-3-10 8 4 5-8 5 8 8-4-3 10z'/%3E%3Ccircle cx='34' cy='86' r='8'/%3E%3Ccircle cx='25' cy='76' r='3.6'/%3E%3Ccircle cx='34' cy='73' r='3.6'/%3E%3Ccircle cx='43' cy='76' r='3.6'/%3E%3Cpath d='M86 12l9 9-9 12-9-12z'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+@keyframes scPatternDrift {
+  0%   { background-position: 0 0, 0 0; }
+  100% { background-position: 120px 120px, 0 0; }
+}
+
+@keyframes scRibbonWiggle {
+  0%, 100% { transform: rotate(8deg) scale(1); }
+  50%      { transform: rotate(6deg) scale(1.06); }
+}
+
+/* === Żywe wzorzyste tła Supercell (Electric Blue / Royal Magenta / Sunset Orange / Split 50/50!) === */
+html, body {
+  background-color: var(--sc-blue-1) !important;
+  background-image: var(--sc-pattern), radial-gradient(circle at 50% 24%, #2ca0ff 0%, #0d63f5 52%, #0738a8 100%) !important;
+  background-size: 120px 120px, 100% 100% !important;
+  background-attachment: fixed !important;
+  animation: scPatternDrift 18s linear infinite;
+}
+
+.sc-bg-magenta {
+  background-color: var(--sc-mag-1) !important;
+  background-image: var(--sc-pattern), radial-gradient(circle at 50% 35%, #ff47c2 0%, #b515a8 52%, #4a0870 100%) !important;
+  background-size: 120px 120px, 100% 100% !important;
+  animation: scPatternDrift 20s linear infinite;
+}
+
+.sc-bg-orange {
+  background-color: var(--sc-org-1) !important;
+  background-image: var(--sc-pattern), radial-gradient(circle at 50% 35%, #ffbe3b 0%, #f27c14 55%, #b53f06 100%) !important;
+  background-size: 120px 120px, 100% 100% !important;
+  animation: scPatternDrift 20s linear infinite;
+}
+
+.sc-bg-victory-split {
+  background-color: #0b6bff !important;
+  background-image: var(--sc-pattern), linear-gradient(108deg, #0b6bff 0 49.4%, #090d1f 49.4% 50.6%, #e6233d 50.6% 100%) !important;
+  background-size: 120px 120px, 100% 100% !important;
+  animation: scPatternDrift 16s linear infinite;
+}
+
+/* === Typografia z grubym obrysem Supercell === */
+.sc-txt, .bs-txt {
+  font-family: var(--sc-font) !important;
+  font-weight: 900 !important;
+  text-transform: uppercase;
+  color: #ffffff;
+  letter-spacing: 0.4px;
+  text-shadow:
+    -2px -2px 0 var(--sc-ink), 2px -2px 0 var(--sc-ink),
+    -2px  2px 0 var(--sc-ink), 2px  2px 0 var(--sc-ink),
+    0 3.5px 0 var(--sc-ink);
+}
+
+.sc-title-xl {
+  font-family: var(--sc-font);
+  font-weight: 900;
+  font-style: italic;
+  text-transform: uppercase;
+  color: #ffffff;
+  letter-spacing: 1px;
+  text-shadow:
+    -3px -3px 0 var(--sc-ink), 3px -3px 0 var(--sc-ink),
+    -3px  3px 0 var(--sc-ink), 3px  3px 0 var(--sc-ink),
+    0 6px 0 var(--sc-ink);
+}
+
+/* === Twarde panele 3D bez mętnego glassmorphismu === */
+.sc-panel, .card, .kl-hub-banner, .kl-goal-card, .kl-wcal-card, .kl-rw-card, .kl-rw-hero, .kl-coop-card, .kl-set-card, .kl-lock-card {
+  background: linear-gradient(180deg, #1a3378 0%, #101f4d 100%) !important;
+  border: 3.5px solid var(--sc-ink) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 6px 0 var(--sc-ink), inset 0 3px 0 rgba(255, 255, 255, 0.22) !important;
+  backdrop-filter: none !important;
+}
+
+.topbar {
+  background: linear-gradient(180deg, #102561 0%, #0b1842 100%) !important;
+  border-bottom: 4px solid var(--sc-ink) !important;
+  box-shadow: 0 5px 0 rgba(9, 13, 31, 0.55) !important;
+  backdrop-filter: none !important;
+}
+
+.topbar h1 {
+  font-family: var(--sc-font) !important;
+  font-size: 1.04rem !important;
+  text-transform: uppercase;
+  color: #ffffff !important;
+  text-shadow: -2px -2px 0 var(--sc-ink), 2px -2px 0 var(--sc-ink), -2px 2px 0 var(--sc-ink), 2px 2px 0 var(--sc-ink), 0 3px 0 var(--sc-ink) !important;
+}
+
+.ntab {
+  border: 3px solid var(--sc-ink) !important;
+  border-radius: 10px !important;
+  background: linear-gradient(180deg, #2b54b8 0%, #1a3378 100%) !important;
+  box-shadow: 0 4px 0 var(--sc-ink), inset 0 2.5px 0 rgba(255, 255, 255, 0.30) !important;
+  font-family: var(--sc-font) !important;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.ntab.active, #top-glasses-btn {
+  background: linear-gradient(180deg, var(--sc-gold-t) 0%, var(--sc-gold-m) 56%, var(--sc-gold-b) 100%) !important;
+  color: #1f1102 !important;
+  border: 3px solid var(--sc-ink) !important;
+  box-shadow: 0 4px 0 var(--sc-gold-sh), inset 0 3px 0 rgba(255, 255, 255, 0.65) !important;
+}
+
+/* === Karty gier i przedmiotów w stylu ekranu „BRAWLERS 4/41” === */
+.kl-gcard {
+  position: relative;
+  background: linear-gradient(180deg, #1b4299 0%, #112966 100%) !important;
+  border: 4px solid var(--sc-ink) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 7px 0 var(--sc-ink), inset 0 3px 0 rgba(255, 255, 255, 0.28) !important;
+}
+
+.kl-gcard.patch-card {
+  background: linear-gradient(180deg, #0b6fa6 0%, #093e69 100%) !important;
+}
+
+.kl-gcard-title {
+  font-family: var(--sc-font) !important;
+  text-transform: uppercase;
+  color: #ffffff !important;
+  text-shadow: -1.8px -1.8px 0 var(--sc-ink), 1.8px -1.8px 0 var(--sc-ink), -1.8px 1.8px 0 var(--sc-ink), 1.8px 1.8px 0 var(--sc-ink), 0 2.5px 0 var(--sc-ink) !important;
+}
+
+.kl-prev-box {
+  border: 3.5px solid var(--sc-ink) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 4px 0 rgba(9, 13, 31, 0.6);
+}
+
+/* === Komiksowe wstążki NOWE / HOT === */
+.sc-ribbon-new {
+  position: absolute; top: -8px; right: -8px; z-index: 4;
+  background: linear-gradient(180deg, #ffe84d, #ff9d12);
+  color: var(--sc-ink); border: 2.5px solid var(--sc-ink); border-radius: 6px;
+  padding: 2px 7px; font-family: var(--sc-font); font-size: 0.62rem; font-weight: 900;
+  text-transform: uppercase; box-shadow: 0 3px 0 var(--sc-ink);
+  animation: scRibbonWiggle 2.2s ease-in-out infinite;
+}
+
+.sc-ribbon-hot {
+  background: linear-gradient(180deg, #ff5e7e, #e11d48); color: #fff;
+}
+
+/* === Tła rzadkości (Brawler Cards) === */
+.sc-rar-common    { background: linear-gradient(180deg, #32d672 0%, #118a43 100%) !important; }
+.sc-rar-rare      { background: linear-gradient(180deg, #38bdf8 0%, #0369a1 100%) !important; }
+.sc-rar-epic      { background: linear-gradient(180deg, #c084fc 0%, #6b21a8 100%) !important; }
+.sc-rar-mythic    { background: linear-gradient(180deg, #fb7185 0%, #be123c 100%) !important; }
+.sc-rar-legendary { background: linear-gradient(180deg, #ffe84d 0%, #ea580c 100%) !important; }
+
+/* === Segmentowe paski statystyk (jak na screenie LOADED RICO) === */
+.sc-stat-row { display: flex; align-items: center; gap: 7px; width: 100%; }
+.sc-stat-lbl { font-family: var(--sc-font); font-size: 0.68rem; color: #fff; text-transform: uppercase; text-shadow: 0 1.5px 0 var(--sc-ink); width: 72px; text-align: left; }
+.sc-stat-segs { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.sc-stat-seg { height: 11px; border-radius: 3px; border: 2px solid var(--sc-ink); background: #0f172a; transform: skewX(-14deg); }
+.sc-stat-seg.on.red   { background: linear-gradient(180deg, #ff6b81, #e11d48); }
+.sc-stat-seg.on.green { background: linear-gradient(180deg, #63f56e, #16a335); }
+.sc-stat-seg.on.blue  { background: linear-gradient(180deg, #5ce1ff, #0284c7); }
+.sc-stat-seg.on.gold  { background: linear-gradient(180deg, #ffe84d, #ea580c); }
+
+/* === Przyciski akcji 3D Supercell === */
+.kl-play-btn, .sc-btn-green {
+  border: 3.5px solid var(--sc-ink) !important; border-radius: 12px !important;
+  background: linear-gradient(180deg, var(--sc-green-t) 0%, var(--sc-green-b) 100%) !important;
+  color: #ffffff !important; font-family: var(--sc-font) !important; text-transform: uppercase;
+  text-shadow: -1.5px -1.5px 0 var(--sc-ink), 1.5px -1.5px 0 var(--sc-ink), -1.5px 1.5px 0 var(--sc-ink), 1.5px 1.5px 0 var(--sc-ink), 0 2.5px 0 var(--sc-ink) !important;
+  box-shadow: 0 5px 0 var(--sc-green-sh), inset 0 3px 0 rgba(255, 255, 255, 0.45) !important;
+}
+
+.kl-play-btn.patch-btn, .sc-btn-blue {
+  background: linear-gradient(180deg, #52d4ff 0%, #1d64e8 100%) !important;
+  box-shadow: 0 5px 0 #0c3178, inset 0 3px 0 rgba(255, 255, 255, 0.48) !important;
+}
+
+.sc-btn-yellow {
+  border: 3.5px solid var(--sc-ink) !important; border-radius: 12px !important;
+  background: linear-gradient(180deg, var(--sc-gold-t) 0%, var(--sc-gold-m) 56%, var(--sc-gold-b) 100%) !important;
+  color: #ffffff !important; font-family: var(--sc-font) !important; text-transform: uppercase;
+  text-shadow: -2px -2px 0 var(--sc-ink), 2px -2px 0 var(--sc-ink), -2px 2px 0 var(--sc-ink), 2px 2px 0 var(--sc-ink), 0 3px 0 var(--sc-ink) !important;
+  box-shadow: 0 5px 0 var(--sc-gold-sh), inset 0 3.5px 0 rgba(255, 255, 255, 0.62) !important;
+}
+
+.sc-btn-yellow:active, .sc-btn-green:active, .sc-btn-blue:active { transform: translateY(3px) !important; }
+
+/* Ochrona czystości gier medycznych oraz wydruku PDF A4 */
+@media (prefers-reduced-motion: reduce) {
+  html, body, .sc-bg-magenta, .sc-bg-orange, .sc-bg-victory-split, .sc-ribbon-new { animation: none !important; }
+}
+@media print {
+  html, body { background: #fff !important; animation: none !important; }
+  .card, .kl-gcard, .sc-panel, .topbar, .ntab { background: #fff !important; color: #000 !important; box-shadow: none !important; border: 1px solid #999 !important; text-shadow: none !important; }
+}
