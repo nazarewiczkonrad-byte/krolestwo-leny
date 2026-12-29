@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v7.2: Mapa Skarbów Wysp + Turniej Weekendowy)
- * Krok 13.5 | 33 gry (24 R/G + 9 badawczych PL + 8 Akcji bez R/G) + pełnoekranowy True Pou
+ * Królestwo Leny — Główny router aplikacji (v7.20: Gwiezdne Dropy, Żywy Świat, 24+9 Gier)
+ * Krok 13.11b | 33 gry (24 R/G + 9 badawczych PL + 8 Akcji bez R/G) + pełnoekranowy True Pou
  */
 
 import {
@@ -61,7 +61,7 @@ import {
   loadGameModule
 } from './games/registry.js';
 
-export const APP_VERSION = 'v7.10';
+export const APP_VERSION = 'v7.20';
 const DUEL_GAME_IDS = new Set(['catcher', 'hockey', 'breaker', 'tictactoe']);
 const GYM_GAME_IDS = new Set(['catcher', 'starflight', 'hockey', 'breaker', 'fishing', 'racer', 'juggling', 'mole']);
 const $ = (id) => document.getElementById(id);
