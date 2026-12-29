@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Stan Świata, Pupila, Dropów, Sztuczek, Ogródka i Postępu (v8.0)
- * Krok 1 | Zero zmian SQL Supabase (całość serializowana w kolumnie jsonb)
+ * Królestwo Leny v8.2 — Stan Świata, Odłamki 7/7 do Dropów 3D, Kolekcja Kart HOLO & Zbalansowana Ekonomia
+ * Zero zmian SQL Supabase (całość zapisywana w istniejącej kolumnie jsonb)
  */
 
 import {
@@ -10,31 +10,25 @@ import {
   safeGet, safeSet, cloneDeep, loadParentConfig
 } from './storage_base.js';
 
+export const DROP_SHARDS_NEEDED = 7;
+
 const MAGIC_TREAT_IDS = Object.freeze(['rainbow_cupcake', 'star_cocktail', 'golden_berry']);
 const ROOM_THEMES = Object.freeze(['lavender', 'sakura', 'sky', 'mint', 'royal']);
 const EVENT_KINDS = Object.freeze(['glasses', 'tape', 'visit', 'other']);
 
 function minPositive(a, b) {
   const na = Number(a); const nb = Number(b);
-  const okA = Number.isFinite(na) && na > 0;
-  const okB = Number.isFinite(nb) && nb > 0;
+  const okA = Number.isFinite(na) && na > 0; const okB = Number.isFinite(nb) && nb > 0;
   if (okA && okB) return Math.min(na, nb);
   return okA ? na : (okB ? nb : null);
 }
 
-function createEmptyPlThresholds() {
-  const out = {};
-  for (const k of PL_KEYS) out[k] = null;
-  return out;
-}
+function createEmptyPlThresholds() { const out = {}; for (const k of PL_KEYS) out[k] = null; return out; }
 
 function sanitizePlThresholds(raw) {
   const out = createEmptyPlThresholds();
   if (!raw || typeof raw !== 'object') return out;
-  for (const k of PL_KEYS) {
-    const v = Number(raw[k]);
-    out[k] = Number.isFinite(v) && v > 0 ? Number(v.toFixed(2)) : null;
-  }
+  for (const k of PL_KEYS) { const v = Number(raw[k]); out[k] = Number.isFinite(v) && v > 0 ? Number(v.toFixed(2)) : null; }
   return out;
 }
 
@@ -93,8 +87,8 @@ function sanitizePendingDrops(raw) {
     if (!d || typeof d !== 'object' || !d.id) continue;
     out.push({
       id: String(d.id).slice(0, 50),
-      level: Math.round(clamp(d.level, 1, 10, 1)),
-      stars: Math.round(clamp(d.stars, 0, 3, 1)),
+      level: Math.round(clamp(d.level, 1, 10, 5)),
+      stars: Math.round(clamp(d.stars, 0, 3, 2)),
       isPlGame: Boolean(d.isPlGame),
       plLocks: Math.round(clamp(d.plLocks, 0, 5, 0)),
       therapyMode: d.therapyMode === 'patch' ? 'patch' : 'dichoptic',
@@ -152,24 +146,19 @@ function sanitizeClinicalEvents(raw) {
   return out.slice(-40);
 }
 
-function createEmptyAdventures() {
-  return { dichoptic: { completed: [], bonusClaimed: false }, patch: { completed: [], bonusClaimed: false } };
-}
-
+function createEmptyAdventures() { return { dichoptic: { completed: [], bonusClaimed: false }, patch: { completed: [], bonusClaimed: false } }; }
 function sanitizeAdventures(raw) {
   if (!raw || typeof raw !== 'object') return createEmptyAdventures();
   const cleanOne = (o) => ({ completed: Array.isArray(o?.completed) ? [...new Set(o.completed.map(String))] : [], bonusClaimed: Boolean(o?.bonusClaimed) });
   return { dichoptic: cleanOne(raw.dichoptic), patch: cleanOne(raw.patch) };
 }
 
-export function xpNeededForLevel(lvl) { return 75 + (Math.round(clamp(lvl, 1, STORAGE_LIMITS.MAX_PET_LEVEL, 1)) - 1) * 25; }
-
+export function xpNeededForLevel(lvl) { return 85 + (Math.round(clamp(lvl, 1, STORAGE_LIMITS.MAX_PET_LEVEL, 1)) - 1) * 30; }
 export function calcLevelFromXp(totalXp) {
   let rem = Math.max(0, Math.floor(Number(totalXp) || 0)); let lvl = 1;
   while (lvl < STORAGE_LIMITS.MAX_PET_LEVEL) { const need = xpNeededForLevel(lvl); if (rem < need) break; rem -= need; lvl += 1; }
   return lvl;
 }
-
 export function getXpProgress(totalXp) {
   let rem = Math.max(0, Math.floor(Number(totalXp) || 0)); let lvl = 1;
   while (lvl < STORAGE_LIMITS.MAX_PET_LEVEL) {
@@ -201,7 +190,8 @@ export function createDefaultPetState() {
     isSleeping: false, lastNeedsTickAt: Date.now(), freeAppleDate: null,
     magicTreats: { rainbow_cupcake: 0, star_cocktail: 0, golden_berry: 0 },
     weeklyCalendar: sanitizeWeeklyCalendar(null), familyCup: sanitizeFamilyCup(null), stickerAlbum: [],
-    pendingDrops: [], dropPityCount: 0, dropLegendPity: 0, totalDropsOpened: 0,
+    pendingDrops: [], dropShards: 0, cardsOwned: [],
+    dropPityCount: 0, dropLegendPity: 0, totalDropsOpened: 0,
     unlockedTricks: ['spin'], gardenPlant: sanitizeGardenPlant(null),
     roomDecors: sanitizeRoomDecors(null), puzzlePostcard: sanitizePuzzlePostcard(null),
     streakDays: 0, lastPlayedDate: null, totalPlaySec: 0, totalRounds: 0,
@@ -263,8 +253,7 @@ function sanitizePetState(raw) {
         patchCheckPassedAt: Math.max(0, Number(rawDaily.patchCheckPassedAt) || 0),
         surpriseDoneToday: Math.max(0, Math.floor(Number(rawDaily.surpriseDoneToday) || 0)),
         dropsEarnedToday: Math.max(0, Math.floor(Number(rawDaily.dropsEarnedToday) || 0)),
-        mysteryBoxReady: Boolean(rawDaily.mysteryBoxReady),
-        mysteryBoxOpened: Boolean(rawDaily.mysteryBoxOpened),
+        mysteryBoxReady: Boolean(rawDaily.mysteryBoxReady), mysteryBoxOpened: Boolean(rawDaily.mysteryBoxOpened),
         adventures: sanitizeAdventures(rawDaily.adventures),
         missionsClaimed: Array.isArray(rawDaily.missionsClaimed) ? [...new Set(rawDaily.missionsClaimed)] : [],
         chestsClaimed: Array.isArray(rawDaily.chestsClaimed) ? [...new Set(rawDaily.chestsClaimed)] : []
@@ -281,9 +270,10 @@ function sanitizePetState(raw) {
   const weeklyCalendar = sanitizeWeeklyCalendar(src.weeklyCalendar);
   const stickerAlbum = sanitizeStickerAlbum(src.stickerAlbum, weeklyCalendar);
   const tricks = Array.isArray(src.unlockedTricks) && src.unlockedTricks.length > 0
-    ? [...new Set(src.unlockedTricks.filter((t) => TRICK_IDS.includes(t)))]
-    : ['spin'];
+    ? [...new Set(src.unlockedTricks.filter((t) => TRICK_IDS.includes(t)))] : ['spin'];
   if (!tricks.includes('spin')) tricks.unshift('spin');
+  const cardsOwned = Array.isArray(src.cardsOwned)
+    ? [...new Set(src.cardsOwned.map((c) => String(c || '').slice(0, 40)).filter(Boolean))].slice(0, 60) : [];
 
   return {
     ...def, id: 'corka_8',
@@ -310,6 +300,8 @@ function sanitizePetState(raw) {
     magicTreats: sanitizeMagicTreats(src.magicTreats),
     weeklyCalendar, familyCup: sanitizeFamilyCup(src.familyCup), stickerAlbum,
     pendingDrops: sanitizePendingDrops(src.pendingDrops),
+    dropShards: Math.round(clamp(src.dropShards, 0, DROP_SHARDS_NEEDED - 1, 0)),
+    cardsOwned,
     dropPityCount: Math.max(0, Math.min(30, Math.floor(Number(src.dropPityCount) || 0))),
     dropLegendPity: Math.max(0, Math.min(30, Math.floor(Number(src.dropLegendPity) || 0))),
     totalDropsOpened: Math.max(0, Math.floor(Number(src.totalDropsOpened) || 0)),
@@ -339,7 +331,6 @@ function sanitizePetState(raw) {
 }
 
 export function loadPetState() { return sanitizePetState(safeGet(STORAGE_KEYS.PET_STATE, null)); }
-
 export function savePetState(nextState, bumpRevision = true) {
   const clean = sanitizePetState(nextState);
   if (bumpRevision) clean.revision += 1;
@@ -348,9 +339,35 @@ export function savePetState(nextState, bumpRevision = true) {
   return clean;
 }
 
+/**
+ * Dodaje Odłamki Gwiazd (1..N). Każde 7 odłamków wykuwa 1 pełny 3D Gwiezdny Drop!
+ */
+export function addDropShards(count = 1, meta = {}) {
+  const state = loadPetState();
+  const add = Math.max(0, Math.round(Number(count) || 0));
+  let totalShards = (state.dropShards || 0) + add;
+  let dropsForged = 0; let forgedDrop = null;
+  while (totalShards >= DROP_SHARDS_NEEDED && state.pendingDrops.length < 8) {
+    totalShards -= DROP_SHARDS_NEEDED;
+    forgedDrop = {
+      id: `drp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      level: Math.round(clamp(meta.level, 1, 10, 5)),
+      stars: Math.round(clamp(meta.stars, 0, 3, 2)),
+      isPlGame: Boolean(meta.isPlGame),
+      plLocks: Math.round(clamp(meta.plLocks, 0, 5, 0)),
+      therapyMode: meta.therapyMode === 'patch' ? 'patch' : 'dichoptic',
+      createdAt: Date.now()
+    };
+    state.pendingDrops.push(forgedDrop);
+    dropsForged += 1;
+  }
+  state.dropShards = Math.min(DROP_SHARDS_NEEDED - 1, totalShards);
+  const saved = savePetState(state, true);
+  return { pet: saved, shardsAdded: add, shardsAfter: saved.dropShards, dropsForged, forgedDrop };
+}
+
 export function mergePetStates(localRaw, remoteRaw) {
-  const local = sanitizePetState(localRaw);
-  const remote = sanitizePetState(remoteRaw);
+  const local = sanitizePetState(localRaw); const remote = sanitizePetState(remoteRaw);
   const newer = remote.revision > local.revision ? remote : local;
 
   const mergedStars = cloneDeep(local.stars);
@@ -362,8 +379,7 @@ export function mergePetStates(localRaw, remoteRaw) {
   for (const [gId, rec] of Object.entries(remote.bestScores)) {
     const prev = mergedBest[gId];
     mergedBest[gId] = !prev ? cloneDeep(rec) : {
-      score: Math.max(prev.score || 0, rec.score || 0),
-      accuracyPct: Math.max(prev.accuracyPct || 0, rec.accuracyPct || 0),
+      score: Math.max(prev.score || 0, rec.score || 0), accuracyPct: Math.max(prev.accuracyPct || 0, rec.accuracyPct || 0),
       maxCombo: Math.max(prev.maxCombo || 0, rec.maxCombo || 0),
       bestRtMs: prev.bestRtMs && rec.bestRtMs ? Math.min(prev.bestRtMs, rec.bestRtMs) : (prev.bestRtMs || rec.bestRtMs || null)
     };
@@ -373,7 +389,6 @@ export function mergePetStates(localRaw, remoteRaw) {
     dichoptic: { completed: [...new Set([...(a?.dichoptic?.completed || []), ...(b?.dichoptic?.completed || [])])], bonusClaimed: Boolean(a?.dichoptic?.bonusClaimed || b?.dichoptic?.bonusClaimed) },
     patch: { completed: [...new Set([...(a?.patch?.completed || []), ...(b?.patch?.completed || [])])], bonusClaimed: Boolean(a?.patch?.bonusClaimed || b?.patch?.bonusClaimed) }
   });
-
   const curWeek = getMondayWeekKey();
   const weeklyCalendar = (local.weeklyCalendar.weekKey === curWeek && remote.weeklyCalendar.weekKey === curWeek)
     ? { weekKey: curWeek, days: [...new Set([...local.weeklyCalendar.days, ...remote.weeklyCalendar.days])].sort((a, b) => a - b), chestClaimed: Boolean(local.weeklyCalendar.chestClaimed || remote.weeklyCalendar.chestClaimed) }
@@ -384,42 +399,27 @@ export function mergePetStates(localRaw, remoteRaw) {
 
   const albumMap = new Map();
   [...local.stickerAlbum, ...remote.stickerAlbum].forEach((st) => {
-    const prev = albumMap.get(st.date);
-    albumMap.set(st.date, prev ? { ...prev, holo: Boolean(prev.holo || st.holo) } : st);
+    const prev = albumMap.get(st.date); albumMap.set(st.date, prev ? { ...prev, holo: Boolean(prev.holo || st.holo) } : st);
   });
   const stickerAlbum = sanitizeStickerAlbum([...albumMap.values()], weeklyCalendar);
-
-  const maxXp = Math.max(local.xp, remote.xp);
-  const today = getTodayKey();
+  const maxXp = Math.max(local.xp, remote.xp); const today = getTodayKey();
   const daily = (local.daily.date === today && remote.daily.date === today)
     ? {
         ...newer.daily,
-        playSec: Math.max(local.daily.playSec, remote.daily.playSec),
-        patchPlaySec: Math.max(local.daily.patchPlaySec, remote.daily.patchPlaySec),
-        bonusLimitMin: Math.max(local.daily.bonusLimitMin, remote.daily.bonusLimitMin),
-        patchBonusLimitMin: Math.max(local.daily.patchBonusLimitMin, remote.daily.patchBonusLimitMin),
-        sinceBreakSec: Math.min(local.daily.sinceBreakSec, remote.daily.sinceBreakSec),
-        breaksCompleted: Math.max(local.daily.breaksCompleted, remote.daily.breaksCompleted),
-        roundsToday: Math.max(local.daily.roundsToday, remote.daily.roundsToday),
-        dichopticRoundsToday: Math.max(local.daily.dichopticRoundsToday, remote.daily.dichopticRoundsToday),
-        patchRoundsToday: Math.max(local.daily.patchRoundsToday, remote.daily.patchRoundsToday),
-        plRoundsToday: Math.max(local.daily.plRoundsToday, remote.daily.plRoundsToday),
+        playSec: Math.max(local.daily.playSec, remote.daily.playSec), patchPlaySec: Math.max(local.daily.patchPlaySec, remote.daily.patchPlaySec),
+        bonusLimitMin: Math.max(local.daily.bonusLimitMin, remote.daily.bonusLimitMin), patchBonusLimitMin: Math.max(local.daily.patchBonusLimitMin, remote.daily.patchBonusLimitMin),
+        sinceBreakSec: Math.min(local.daily.sinceBreakSec, remote.daily.sinceBreakSec), breaksCompleted: Math.max(local.daily.breaksCompleted, remote.daily.breaksCompleted),
+        roundsToday: Math.max(local.daily.roundsToday, remote.daily.roundsToday), dichopticRoundsToday: Math.max(local.daily.dichopticRoundsToday, remote.daily.dichopticRoundsToday),
+        patchRoundsToday: Math.max(local.daily.patchRoundsToday, remote.daily.patchRoundsToday), plRoundsToday: Math.max(local.daily.plRoundsToday, remote.daily.plRoundsToday),
         patchActionRoundsToday: Math.max(local.daily.patchActionRoundsToday, remote.daily.patchActionRoundsToday),
         gamesPlayedToday: [...new Set([...local.daily.gamesPlayedToday, ...remote.daily.gamesPlayedToday])],
-        fusionCaughtToday: Math.max(local.daily.fusionCaughtToday, remote.daily.fusionCaughtToday),
-        highAccRoundsToday: Math.max(local.daily.highAccRoundsToday, remote.daily.highAccRoundsToday),
-        starsEarnedToday: Math.max(local.daily.starsEarnedToday, remote.daily.starsEarnedToday),
-        petInteractionsToday: Math.max(local.daily.petInteractionsToday, remote.daily.petInteractionsToday),
-        fedToday: Math.max(local.daily.fedToday, remote.daily.fedToday),
-        washedToday: Math.max(local.daily.washedToday, remote.daily.washedToday),
-        sleptToday: Math.max(local.daily.sleptToday, remote.daily.sleptToday),
-        ballBouncesToday: Math.max(local.daily.ballBouncesToday, remote.daily.ballBouncesToday),
-        lowAttentionCountToday: Math.max(local.daily.lowAttentionCountToday, remote.daily.lowAttentionCountToday),
-        patchCheckPassedAt: Math.max(local.daily.patchCheckPassedAt, remote.daily.patchCheckPassedAt),
-        surpriseDoneToday: Math.max(local.daily.surpriseDoneToday, remote.daily.surpriseDoneToday),
-        dropsEarnedToday: Math.max(local.daily.dropsEarnedToday, remote.daily.dropsEarnedToday),
-        mysteryBoxReady: Boolean(local.daily.mysteryBoxReady || remote.daily.mysteryBoxReady),
-        mysteryBoxOpened: Boolean(local.daily.mysteryBoxOpened || remote.daily.mysteryBoxOpened),
+        fusionCaughtToday: Math.max(local.daily.fusionCaughtToday, remote.daily.fusionCaughtToday), highAccRoundsToday: Math.max(local.daily.highAccRoundsToday, remote.daily.highAccRoundsToday),
+        starsEarnedToday: Math.max(local.daily.starsEarnedToday, remote.daily.starsEarnedToday), petInteractionsToday: Math.max(local.daily.petInteractionsToday, remote.daily.petInteractionsToday),
+        fedToday: Math.max(local.daily.fedToday, remote.daily.fedToday), washedToday: Math.max(local.daily.washedToday, remote.daily.washedToday),
+        sleptToday: Math.max(local.daily.sleptToday, remote.daily.sleptToday), ballBouncesToday: Math.max(local.daily.ballBouncesToday, remote.daily.ballBouncesToday),
+        lowAttentionCountToday: Math.max(local.daily.lowAttentionCountToday, remote.daily.lowAttentionCountToday), patchCheckPassedAt: Math.max(local.daily.patchCheckPassedAt, remote.daily.patchCheckPassedAt),
+        surpriseDoneToday: Math.max(local.daily.surpriseDoneToday, remote.daily.surpriseDoneToday), dropsEarnedToday: Math.max(local.daily.dropsEarnedToday, remote.daily.dropsEarnedToday),
+        mysteryBoxReady: Boolean(local.daily.mysteryBoxReady || remote.daily.mysteryBoxReady), mysteryBoxOpened: Boolean(local.daily.mysteryBoxOpened || remote.daily.mysteryBoxOpened),
         adventures: mergeAdv(local.daily.adventures, remote.daily.adventures),
         missionsClaimed: [...new Set([...local.daily.missionsClaimed, ...remote.daily.missionsClaimed])],
         chestsClaimed: [...new Set([...local.daily.chestsClaimed, ...remote.daily.chestsClaimed])]
@@ -433,20 +433,14 @@ export function mergePetStates(localRaw, remoteRaw) {
 
   return sanitizePetState({
     ...newer, revision: Math.max(local.revision, remote.revision),
-    xp: maxXp, level: calcLevelFromXp(maxXp),
-    emeralds: Math.max(local.emeralds, remote.emeralds),
-    houseLevel: Math.max(local.houseLevel, remote.houseLevel),
-    streakDays: Math.max(local.streakDays, remote.streakDays),
-    totalPlaySec: Math.max(local.totalPlaySec, remote.totalPlaySec),
-    totalRounds: Math.max(local.totalRounds, remote.totalRounds),
+    xp: maxXp, level: calcLevelFromXp(maxXp), emeralds: Math.max(local.emeralds, remote.emeralds),
+    houseLevel: Math.max(local.houseLevel, remote.houseLevel), streakDays: Math.max(local.streakDays, remote.streakDays),
+    totalPlaySec: Math.max(local.totalPlaySec, remote.totalPlaySec), totalRounds: Math.max(local.totalRounds, remote.totalRounds),
     totalDropsOpened: Math.max(local.totalDropsOpened, remote.totalDropsOpened),
+    cardsOwned: [...new Set([...local.cardsOwned, ...remote.cardsOwned])],
     unlockedTricks: [...new Set([...local.unlockedTricks, ...remote.unlockedTricks])],
     roomDecors: { unlocked: [...new Set([...local.roomDecors.unlocked, ...remote.roomDecors.unlocked])], placed: newer.roomDecors.placed },
-    puzzlePostcard: {
-      index: Math.max(local.puzzlePostcard.index, remote.puzzlePostcard.index),
-      tiles: newer.puzzlePostcard.tiles,
-      completed: [...new Set([...local.puzzlePostcard.completed, ...remote.puzzlePostcard.completed])]
-    },
+    puzzlePostcard: { index: Math.max(local.puzzlePostcard.index, remote.puzzlePostcard.index), tiles: newer.puzzlePostcard.tiles, completed: [...new Set([...local.puzzlePostcard.completed, ...remote.puzzlePostcard.completed])] },
     weeklyCalendar, familyCup, stickerAlbum, daily, stars: mergedStars, bestScores: mergedBest,
     plBestThresholds: mergePl(local.plBestThresholds, remote.plBestThresholds),
     plBestByDevice: { PC: mergePl(local.plBestByDevice?.PC, remote.plBestByDevice?.PC), Dotyk: mergePl(local.plBestByDevice?.Dotyk, remote.plBestByDevice?.Dotyk) },
@@ -463,172 +457,114 @@ export function mergePetStates(localRaw, remoteRaw) {
 // --- Pomocniki gwiazdek, Dropów, Ogródka, Puzzli, Pucharu i Gimnastyki ---
 
 export function getGameStars(petState, gameId) {
-  const map = (petState?.stars && petState.stars[gameId]) || {};
-  let total = 0;
+  const map = (petState?.stars && petState.stars[gameId]) || {}; let total = 0;
   for (let l = 1; l <= 10; l += 1) total += Math.round(clamp(map[String(l)], 0, 3, 0));
   return { total, max: 30, levels: map };
 }
-
 export function getTotalStars(petState) {
-  if (!petState?.stars) return 0;
-  let sum = 0;
+  if (!petState?.stars) return 0; let sum = 0;
   for (const lvlMap of Object.values(petState.stars)) {
     if (!lvlMap || typeof lvlMap !== 'object') continue;
     for (let l = 1; l <= 10; l += 1) sum += Math.round(clamp(lvlMap[String(l)], 0, 3, 0));
   }
   return sum;
 }
-
 export function getMaxUnlockedLevel(petState, gameId, unlockAll = false) {
   if (unlockAll) return 10;
-  const map = (petState?.stars && petState.stars[gameId]) || {};
-  let unlocked = 3;
+  const map = (petState?.stars && petState.stars[gameId]) || {}; let unlocked = 3;
   for (let lvl = 3; lvl < 10; lvl += 1) if ((map[String(lvl)] || 0) >= 1) unlocked = Math.max(unlocked, lvl + 1);
   return Math.round(clamp(unlocked, 3, 10, 3));
 }
-
 export function getPlBestThreshold(petState, key, deviceType = null) {
   if (!PL_KEYS.includes(key)) return null;
   if (deviceType === 'PC' || deviceType === 'Dotyk') return petState?.plBestByDevice?.[deviceType]?.[key] ?? null;
   return petState?.plBestThresholds?.[key] ?? null;
 }
-
 export function addClinicalEvent({ date = getTodayKey(), label, kind = 'other' } = {}) {
-  const cleanLabel = String(label || '').trim().slice(0, 80);
-  if (!cleanLabel) return loadPetState();
+  const cleanLabel = String(label || '').trim().slice(0, 80); if (!cleanLabel) return loadPetState();
   const state = loadPetState();
-  state.clinicalEvents.push({
-    id: `ev_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    date: String(date).slice(0, 10), label: cleanLabel,
-    kind: EVENT_KINDS.includes(kind) ? kind : 'other'
-  });
+  state.clinicalEvents.push({ id: `ev_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, date: String(date).slice(0, 10), label: cleanLabel, kind: EVENT_KINDS.includes(kind) ? kind : 'other' });
   return savePetState(state, true);
 }
-
-export function deleteClinicalEvent(id) {
-  const state = loadPetState();
-  state.clinicalEvents = state.clinicalEvents.filter((e) => e.id !== id);
-  return savePetState(state, true);
-}
-
+export function deleteClinicalEvent(id) { const s = loadPetState(); s.clinicalEvents = s.clinicalEvents.filter((e) => e.id !== id); return savePetState(s, true); }
 export function recordAdventureStepDone(therapyMode, gameId) {
-  const mode = therapyMode === 'patch' ? 'patch' : 'dichoptic';
-  const state = loadPetState();
+  const mode = therapyMode === 'patch' ? 'patch' : 'dichoptic'; const state = loadPetState();
   if (!state.daily.adventures) state.daily.adventures = createEmptyAdventures();
-  if (!state.daily.adventures[mode].completed.includes(gameId)) {
-    state.daily.adventures[mode].completed.push(gameId);
-    return savePetState(state, true);
-  }
+  if (!state.daily.adventures[mode].completed.includes(gameId)) { state.daily.adventures[mode].completed.push(gameId); return savePetState(state, true); }
   return state;
 }
-
 export function claimAdventureBonus(therapyMode) {
-  const mode = therapyMode === 'patch' ? 'patch' : 'dichoptic';
-  const state = loadPetState();
-  const adv = state.daily.adventures?.[mode];
-  if (!adv || adv.bonusClaimed) return null;
-  adv.bonusClaimed = true;
-  state.xp += 40; state.level = calcLevelFromXp(state.xp); state.emeralds += 25;
-  return savePetState(state, true);
+  const mode = therapyMode === 'patch' ? 'patch' : 'dichoptic'; const state = loadPetState();
+  const adv = state.daily.adventures?.[mode]; if (!adv || adv.bonusClaimed) return null;
+  adv.bonusClaimed = true; state.xp += 35; state.level = calcLevelFromXp(state.xp); state.emeralds += 20;
+  savePetState(state, true);
+  return addDropShards(2, { level: 6, stars: 2, therapyMode: mode }).pet;
 }
-
-export function grantSurpriseBonus() {
-  const state = loadPetState();
-  state.emeralds += 5;
-  state.daily.surpriseDoneToday = (state.daily.surpriseDoneToday || 0) + 1;
-  return savePetState(state, true);
-}
-
+export function grantSurpriseBonus() { const s = loadPetState(); s.emeralds += 5; s.daily.surpriseDoneToday = (s.daily.surpriseDoneToday || 0) + 1; return savePetState(s, true); }
 export function applyGymWeightLoss(kg = 1) {
-  const state = loadPetState();
-  const drop = Math.max(1, Math.round(Number(kg) || 1));
-  const beforeKg = state.weightKg || 4;
-  state.weightKg = Math.max(3, beforeKg - drop);
-  state.chubbiness = Math.round(clamp((state.chubbiness ?? 28) - 18 * drop, 10, 100, 18));
-  state.mood = Math.min(100, state.mood + 6);
-  const saved = savePetState(state, true);
-  return { pet: saved, beforeKg, afterKg: saved.weightKg, lostKg: Math.max(0, beforeKg - saved.weightKg) };
+  const state = loadPetState(); const drop = Math.max(1, Math.round(Number(kg) || 1)); const beforeKg = state.weightKg || 4;
+  state.weightKg = Math.max(3, beforeKg - drop); state.chubbiness = Math.round(clamp((state.chubbiness ?? 28) - 18 * drop, 10, 100, 18)); state.mood = Math.min(100, state.mood + 6);
+  const saved = savePetState(state, true); return { pet: saved, beforeKg, afterKg: saved.weightKg, lostKg: Math.max(0, beforeKg - saved.weightKg) };
 }
-
 export function recordFamilyCupResult(winner = 'lena') {
   const state = loadPetState();
-  if (winner === 'lena') {
-    state.familyCup.lenaWins += 1;
-    const stk = state.stickerAlbum.find((s) => s.date === getTodayKey());
-    if (stk) stk.holo = true;
-  } else if (winner === 'parent') {
-    state.familyCup.parentWins += 1;
-  }
+  if (winner === 'lena') { state.familyCup.lenaWins += 1; const stk = state.stickerAlbum.find((s) => s.date === getTodayKey()); if (stk) stk.holo = true; }
+  else if (winner === 'parent') state.familyCup.parentWins += 1;
   return savePetState(state, true);
 }
-
 export function waterGardenPlant() {
-  const state = loadPetState();
-  if ((state.gardenPlant?.waterDrops || 0) <= 0) return null;
-  state.gardenPlant.waterDrops -= 1;
-  let bloomedSpecies = null;
+  const state = loadPetState(); if ((state.gardenPlant?.waterDrops || 0) <= 0) return null;
+  state.gardenPlant.waterDrops -= 1; let bloomedSpecies = null;
   if (state.gardenPlant.stage >= 3) {
-    bloomedSpecies = state.gardenPlant.species;
-    state.gardenPlant.blooms.push(bloomedSpecies);
+    bloomedSpecies = state.gardenPlant.species; state.gardenPlant.blooms.push(bloomedSpecies);
     state.gardenPlant.species = PLANT_SPECIES[(PLANT_SPECIES.indexOf(bloomedSpecies) + 1) % PLANT_SPECIES.length];
-    state.gardenPlant.stage = 0;
-    state.emeralds += 25; state.xp += 20; state.level = calcLevelFromXp(state.xp);
-  } else {
-    state.gardenPlant.stage += 1; state.xp += 5; state.level = calcLevelFromXp(state.xp);
+    state.gardenPlant.stage = 0; state.emeralds += 25; state.xp += 20; state.level = calcLevelFromXp(state.xp);
+    savePetState(state, true);
+    const sh = addDropShards(2, { level: 6, stars: 3 });
+    return { pet: sh.pet, bloomedSpecies, shardsRes: sh };
   }
+  state.gardenPlant.stage += 1; state.xp += 5; state.level = calcLevelFromXp(state.xp);
   return { pet: savePetState(state, true), bloomedSpecies };
 }
-
 export function claimPuzzlePostcard() {
-  const state = loadPetState();
-  if ((state.puzzlePostcard?.tiles || 0) < 9) return null;
+  const state = loadPetState(); if ((state.puzzlePostcard?.tiles || 0) < 9) return null;
   const finishedId = POSTCARD_IDS[state.puzzlePostcard.index % POSTCARD_IDS.length];
   if (!state.puzzlePostcard.completed.includes(finishedId)) state.puzzlePostcard.completed.push(finishedId);
-  state.puzzlePostcard.tiles = 0;
-  state.puzzlePostcard.index = (state.puzzlePostcard.index + 1) % POSTCARD_IDS.length;
+  state.puzzlePostcard.tiles = 0; state.puzzlePostcard.index = (state.puzzlePostcard.index + 1) % POSTCARD_IDS.length;
   state.emeralds += 35; state.xp += 25; state.level = calcLevelFromXp(state.xp);
-  return { pet: savePetState(state, true), finishedId };
+  savePetState(state, true);
+  const sh = addDropShards(3, { level: 7, stars: 3 });
+  return { pet: sh.pet, finishedId, shardsRes: sh };
 }
-
 export function saveRoomDecorPos(decorId, room, xPct, yPct) {
-  const state = loadPetState();
-  if (!state.roomDecors.unlocked.includes(decorId)) return state;
+  const state = loadPetState(); if (!state.roomDecors.unlocked.includes(decorId)) return state;
   const list = state.roomDecors.placed.filter((p) => !(p.id === decorId && p.room === room));
   list.push({ id: decorId, room, xPct: Math.round(clamp(xPct, 10, 90, 50)), yPct: Math.round(clamp(yPct, 24, 78, 66)) });
-  state.roomDecors.placed = list;
-  return savePetState(state, true);
+  state.roomDecors.placed = list; return savePetState(state, true);
 }
-
 export function consumePendingDrop(dropId = null) {
-  const state = loadPetState();
-  if (!state.pendingDrops.length) return null;
+  const state = loadPetState(); if (!state.pendingDrops.length) return null;
   const idx = dropId ? state.pendingDrops.findIndex((d) => d.id === dropId) : 0;
   const [drop] = state.pendingDrops.splice(idx >= 0 ? idx : 0, 1);
-  savePetState(state, true);
-  return drop || null;
+  savePetState(state, true); return drop || null;
 }
-
 export function openDailyMysteryBox() {
-  const state = loadPetState();
-  if (!state.daily.mysteryBoxReady || state.daily.mysteryBoxOpened) return null;
+  const state = loadPetState(); if (!state.daily.mysteryBoxReady || state.daily.mysteryBoxOpened) return null;
   const pickId = MAGIC_TREAT_IDS[Math.floor(Math.random() * MAGIC_TREAT_IDS.length)];
-  const emeraldsGain = 18 + Math.floor(Math.random() * 13);
-  const xpGain = 20;
-  state.daily.mysteryBoxOpened = true;
-  state.magicTreats[pickId] = (state.magicTreats[pickId] || 0) + 1;
+  const emeraldsGain = 15 + Math.floor(Math.random() * 10); const xpGain = 18;
+  state.daily.mysteryBoxOpened = true; state.magicTreats[pickId] = (state.magicTreats[pickId] || 0) + 1;
   state.emeralds += emeraldsGain; state.xp += xpGain; state.level = calcLevelFromXp(state.xp);
-  return { pet: savePetState(state, true), treatId: pickId, emeraldsGain, xpGain };
+  savePetState(state, true);
+  const sh = addDropShards(1, { level: 5, stars: 2 });
+  return { pet: sh.pet, treatId: pickId, emeraldsGain, xpGain, shardsRes: sh };
 }
-
 export function claimWeeklyStickerChest() {
-  const state = loadPetState();
-  const cal = state.weeklyCalendar;
+  const state = loadPetState(); const cal = state.weeklyCalendar;
   if (!cal || cal.chestClaimed || cal.days.length < 5) return null;
-  cal.chestClaimed = true;
-  state.emeralds += 80; state.xp += 60; state.level = calcLevelFromXp(state.xp);
+  cal.chestClaimed = true; state.emeralds += 45; state.xp += 50; state.level = calcLevelFromXp(state.xp);
   state.magicTreats.rainbow_cupcake = (state.magicTreats.rainbow_cupcake || 0) + 1;
-  state.magicTreats.star_cocktail = (state.magicTreats.star_cocktail || 0) + 1;
-  return savePetState(state, true);
+  savePetState(state, true);
+  return addDropShards(DROP_SHARDS_NEEDED, { level: 8, stars: 3 }).pet;
 }
 
 export function getDailyLimitStatus(petState = loadPetState(), parentConfig = loadParentConfig(), therapyMode = 'dichoptic') {
@@ -645,8 +581,7 @@ export function getDailyLimitStatus(petState = loadPetState(), parentConfig = lo
   const sinceBreakSec = Math.max(0, petState.daily?.sinceBreakSec || 0);
   const breakIntervalSec = parentConfig.breakIntervalSec || 300;
   return {
-    therapyMode: isPatch ? 'patch' : 'dichoptic',
-    playedSec: activePlayed, limitSec: activeLimitSec, totalLimitMin: activeLimitMin,
+    therapyMode: isPatch ? 'patch' : 'dichoptic', playedSec: activePlayed, limitSec: activeLimitSec, totalLimitMin: activeLimitMin,
     remainingSec: Math.max(0, activeLimitSec - activePlayed),
     pct: activeLimitSec > 0 ? Math.min(100, Math.round((activePlayed / activeLimitSec) * 100)) : 100,
     reached: activePlayed >= activeLimitSec,
@@ -662,9 +597,7 @@ export function getDailyLimitStatus(petState = loadPetState(), parentConfig = lo
 }
 
 export function recordCompletedRoundProgress(summary) {
-  const state = loadPetState();
-  const today = getTodayKey();
-  const yesterday = getYesterdayKey();
+  const state = loadPetState(); const today = getTodayKey(); const yesterday = getYesterdayKey();
   const gameId = String(summary.gameId || 'unknown');
   const therapyMode = summary.therapyMode === 'patch' ? 'patch' : 'dichoptic';
   const isPl = Boolean(summary.isPlGame);
@@ -677,16 +610,13 @@ export function recordCompletedRoundProgress(summary) {
   const lowAttention = summary.dataQuality === 'low_attention';
   const plLocks = Math.round(clamp(summary.plLocks, 0, 5, 0));
 
-  const xpGain = lowAttention ? 15 : (30 + Math.min(40, Math.floor(hits * 0.8)) + fusionHits * 5 + starsEarned * 5);
-  const emeraldGain = lowAttention ? 5 : (10 + starsEarned * 6 + fusionHits * 2);
+  const xpGain = lowAttention ? 12 : (24 + Math.min(30, Math.floor(hits * 0.6)) + fusionHits * 4 + starsEarned * 4);
+  const emeraldGain = lowAttention ? 4 : (6 + starsEarned * 4 + Math.min(8, fusionHits));
 
   const levelBefore = state.level;
-  state.xp += xpGain; state.level = calcLevelFromXp(state.xp);
-  state.emeralds += emeraldGain;
-  state.mood = Math.min(100, state.mood + 6);
-  state.chubbiness = Math.round(clamp(state.chubbiness - 8, 0, 100, 28));
-  state.energy = Math.round(clamp(state.energy - 6, 25, 100, 90));
-  state.isSleeping = false;
+  state.xp += xpGain; state.level = calcLevelFromXp(state.xp); state.emeralds += emeraldGain;
+  state.mood = Math.min(100, state.mood + 6); state.chubbiness = Math.round(clamp(state.chubbiness - 8, 0, 100, 28));
+  state.energy = Math.round(clamp(state.energy - 6, 25, 100, 90)); state.isSleeping = false;
   state.totalPlaySec += durationSec; state.totalRounds += 1;
   if (state.totalRounds % 2 === 0) {
     if (state.dirtSpots < 4) state.dirtSpots += 1;
@@ -695,55 +625,49 @@ export function recordCompletedRoundProgress(summary) {
   }
   state.lastNeedsTickAt = Date.now();
 
-  if (state.lastPlayedDate !== today) {
-    state.streakDays = state.lastPlayedDate === yesterday ? state.streakDays + 1 : 1;
-    state.lastPlayedDate = today;
-  }
+  if (state.lastPlayedDate !== today) { state.streakDays = state.lastPlayedDate === yesterday ? state.streakDays + 1 : 1; state.lastPlayedDate = today; }
   const dayIdx = getWeekdayIndexMon0();
-  if (!state.weeklyCalendar.days.includes(dayIdx)) {
-    state.weeklyCalendar.days.push(dayIdx); state.weeklyCalendar.days.sort((a, b) => a - b);
-  }
+  if (!state.weeklyCalendar.days.includes(dayIdx)) { state.weeklyCalendar.days.push(dayIdx); state.weeklyCalendar.days.sort((a, b) => a - b); }
   const existingStk = state.stickerAlbum.find((st) => st.date === today);
   const makeHolo = starsEarned >= 3 || state.weeklyCalendar.days.length >= 5;
-  if (!existingStk) {
-    state.stickerAlbum.push({ date: today, ico: WEEK_STICKERS[dayIdx] || '⭐', mode: therapyMode, holo: makeHolo });
-    state.stickerAlbum = state.stickerAlbum.slice(-120);
-  } else if (makeHolo) existingStk.holo = true;
+  if (!existingStk) { state.stickerAlbum.push({ date: today, ico: WEEK_STICKERS[dayIdx] || '⭐', mode: therapyMode, holo: makeHolo }); state.stickerAlbum = state.stickerAlbum.slice(-120); }
+  else if (makeHolo) existingStk.holo = true;
 
-  const boxJustUnlocked = !state.daily.mysteryBoxReady;
-  state.daily.mysteryBoxReady = true;
-
+  const boxJustUnlocked = !state.daily.mysteryBoxReady; state.daily.mysteryBoxReady = true;
   if (!lowAttention) {
     state.gardenPlant.waterDrops = Math.min(30, (state.gardenPlant.waterDrops || 0) + 1);
     if ((state.puzzlePostcard.tiles || 0) < 9) state.puzzlePostcard.tiles += 1;
   }
 
-  let queuedDrop = null;
-  if (!lowAttention && (state.daily.dropsEarnedToday || 0) < 8 && state.pendingDrops.length < 8) {
-    queuedDrop = {
-      id: `drp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      level, stars: starsEarned, isPlGame: isPl, plLocks, therapyMode, createdAt: Date.now()
-    };
-    state.pendingDrops.push(queuedDrop);
-    state.daily.dropsEarnedToday = (state.daily.dropsEarnedToday || 0) + 1;
+  // System Odłamków 7/7: za każdą uważną rundę +1 odłamek (za 3⭐ na Poz. 5+ lub 5 kłódek PL: +2 odłamki!)
+  let shardsGain = 0; let queuedDrop = null;
+  if (!lowAttention) {
+    shardsGain = ((starsEarned >= 3 && level >= 5) || plLocks >= 5) ? 2 : 1;
+    let shTotal = (state.dropShards || 0) + shardsGain;
+    if (shTotal >= DROP_SHARDS_NEEDED && state.pendingDrops.length < 8) {
+      shTotal -= DROP_SHARDS_NEEDED;
+      queuedDrop = {
+        id: `drp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        level, stars: starsEarned, isPlGame: isPl, plLocks, therapyMode, createdAt: Date.now()
+      };
+      state.pendingDrops.push(queuedDrop);
+      state.daily.dropsEarnedToday = (state.daily.dropsEarnedToday || 0) + 1;
+    }
+    state.dropShards = Math.min(DROP_SHARDS_NEEDED - 1, shTotal);
   }
 
   state.daily.playSec += durationSec; state.daily.sinceBreakSec += durationSec; state.daily.roundsToday += 1;
-  if (therapyMode === 'patch') {
-    state.daily.patchPlaySec += durationSec; state.daily.patchRoundsToday += 1;
-    if (isPl) state.daily.plRoundsToday += 1; else state.daily.patchActionRoundsToday += 1;
-  } else state.daily.dichopticRoundsToday += 1;
+  if (therapyMode === 'patch') { state.daily.patchPlaySec += durationSec; state.daily.patchRoundsToday += 1; if (isPl) state.daily.plRoundsToday += 1; else state.daily.patchActionRoundsToday += 1; }
+  else state.daily.dichopticRoundsToday += 1;
   if (lowAttention) state.daily.lowAttentionCountToday = (state.daily.lowAttentionCountToday || 0) + 1;
   if (!state.daily.gamesPlayedToday.includes(gameId)) state.daily.gamesPlayedToday.push(gameId);
   state.daily.fusionCaughtToday += fusionHits;
   if (accuracyPct >= 80 && !lowAttention) state.daily.highAccRoundsToday += 1;
-
   if (!state.daily.adventures) state.daily.adventures = createEmptyAdventures();
   if (!state.daily.adventures[therapyMode].completed.includes(gameId)) state.daily.adventures[therapyMode].completed.push(gameId);
 
   let improvedPlThreshold = false;
-  const plKey = summary.plKey || null;
-  const plVal = Number(summary.plThresholdValue);
+  const plKey = summary.plKey || null; const plVal = Number(summary.plThresholdValue);
   const dev = summary.deviceType === 'Dotyk' ? 'Dotyk' : 'PC';
   if (isPl && plKey && PL_KEYS.includes(plKey) && Number.isFinite(plVal) && plVal > 0 && !lowAttention) {
     const cleanVal = Number(plVal.toFixed(2));
@@ -763,8 +687,7 @@ export function recordCompletedRoundProgress(summary) {
     const prevBest = state.bestScores[starKey] || { score: 0, accuracyPct: 0, maxCombo: 0, bestRtMs: null };
     const rtMs = Number(summary.medianReactionMs || summary.avgReactionMs) || null;
     state.bestScores[starKey] = {
-      score: Math.max(prevBest.score || 0, Number(summary.score) || 0),
-      accuracyPct: Math.max(prevBest.accuracyPct || 0, accuracyPct),
+      score: Math.max(prevBest.score || 0, Number(summary.score) || 0), accuracyPct: Math.max(prevBest.accuracyPct || 0, accuracyPct),
       maxCombo: Math.max(prevBest.maxCombo || 0, Number(summary.maxCombo) || 0),
       bestRtMs: prevBest.bestRtMs && rtMs ? Math.min(prevBest.bestRtMs, rtMs) : (prevBest.bestRtMs || rtMs)
     };
@@ -774,22 +697,18 @@ export function recordCompletedRoundProgress(summary) {
   return {
     petState: saved, xpGain, emeraldGain, levelBefore, levelAfter: saved.level,
     leveledUp: saved.level > levelBefore, starsEarned, newStarsDelta,
-    improvedPlThreshold, lowAttention, boxJustUnlocked, queuedDrop
+    improvedPlThreshold, lowAttention, boxJustUnlocked, queuedDrop,
+    shardsGain, shardsAfter: saved.dropShards
   };
 }
 
 export function recordBreak202020() {
-  const state = loadPetState();
-  state.daily.sinceBreakSec = 0; state.daily.breaksCompleted += 1;
+  const state = loadPetState(); state.daily.sinceBreakSec = 0; state.daily.breaksCompleted += 1;
   state.xp += 10; state.level = calcLevelFromXp(state.xp); state.emeralds += 5;
-  state.energy = Math.round(clamp(state.energy + 25, 25, 100, 100));
-  state.mood = Math.round(clamp(state.mood + 5, 40, 100, 100));
-  state.lastNeedsTickAt = Date.now();
-  return savePetState(state, true);
+  state.energy = Math.round(clamp(state.energy + 25, 25, 100, 100)); state.mood = Math.round(clamp(state.mood + 5, 40, 100, 100));
+  state.lastNeedsTickAt = Date.now(); return savePetState(state, true);
 }
-
 export function recordPatchSelfCheck() { const s = loadPetState(); s.daily.patchCheckPassedAt = Date.now(); return savePetState(s, false); }
-
 export function addBonusDailyMinutes(minutes = 10, therapyMode = 'dichoptic') {
   const state = loadPetState();
   if (therapyMode === 'patch') state.daily.patchBonusLimitMin = Math.round(clamp((state.daily.patchBonusLimitMin || 0) + minutes, 0, 45, 0));
