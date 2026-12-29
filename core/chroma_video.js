@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v11.2 — Silnik WebGL Chroma-Key dla żywych pętli wideo (green / magenta)
- * 60 fps | Dominancja kanału + miękki edge + despill włosów | 100% muted | Bezpieczny fallback
+ * Królestwo Leny v11.3 — Silnik WebGL Chroma-Key dla żywych pętli wideo (green / magenta)
+ * 60 fps | Dominancja kanału + despill + miękki edgeMask (zero ostrej ramki!) | 100% muted
  */
 
 const VERT_SRC = `
@@ -13,7 +13,7 @@ const VERT_SRC = `
   }
 `;
 
-// Wycinanie po dominancji kanału + despill (dużo czystsze przy kompresji H.264 niż odległość RGB!)
+// Wycinanie po dominancji kanału + despill + łagodne wygaszenie samej krawędzi klatki (zero ramki!)
 const FRAG_GREEN = `
   precision mediump float;
   uniform sampler2D u_tex;
@@ -25,10 +25,11 @@ const FRAG_GREEN = `
     float maxRB = max(c.r, c.b);
     float spill = c.g - maxRB;
     float alpha = 1.0 - smoothstep(u_keyLow, u_keyHigh, spill);
-    // Despill krawędzi włosów i policzków
     float cleanG = min(c.g, mix(c.g, maxRB * 0.96, smoothstep(0.02, 0.16, spill)));
-    vec3 col = vec3(c.r, cleanG, c.b);
-    gl_FragColor = vec4(col * alpha, alpha);
+    vec2 e = min(v_uv, 1.0 - v_uv);
+    float edgeMask = smoothstep(0.0, 0.022, e.x) * smoothstep(0.0, 0.022, e.y);
+    alpha *= edgeMask;
+    gl_FragColor = vec4(vec3(c.r, cleanG, c.b) * alpha, alpha);
   }
 `;
 
@@ -45,8 +46,10 @@ const FRAG_MAGENTA = `
     float alpha = 1.0 - smoothstep(u_keyLow, u_keyHigh, spill);
     float cleanR = mix(c.r, min(c.r, c.g * 1.08), smoothstep(0.04, 0.18, spill));
     float cleanB = mix(c.b, min(c.b, c.g * 1.08), smoothstep(0.04, 0.18, spill));
-    vec3 col = vec3(cleanR, c.g, cleanB);
-    gl_FragColor = vec4(col * alpha, alpha);
+    vec2 e = min(v_uv, 1.0 - v_uv);
+    float edgeMask = smoothstep(0.0, 0.022, e.x) * smoothstep(0.0, 0.022, e.y);
+    alpha *= edgeMask;
+    gl_FragColor = vec4(vec3(cleanR, c.g, cleanB) * alpha, alpha);
   }
 `;
 
@@ -80,7 +83,6 @@ function makeProgram(gl, fragSrc) {
 
 /**
  * Tworzy odtwarzacz Chroma-Key na podanym elemencie <canvas>.
- * Zwraca { start(), pause(), play(), setVisible(bool), drawToCtx(ctx,x,y,w,h), isReady(), destroy() }.
  */
 export function createChromaVideoLayer(canvas, {
   src,
@@ -138,12 +140,9 @@ export function createChromaVideoLayer(canvas, {
   gl.enableVertexAttribArray(locUv);
   gl.vertexAttribPointer(locUv, 2, gl.FLOAT, false, 16, 8);
 
-  const locTex = gl.getUniformLocation(prog, 'u_tex');
-  const locLow = gl.getUniformLocation(prog, 'u_keyLow');
-  const locHigh = gl.getUniformLocation(prog, 'u_keyHigh');
-  gl.uniform1i(locTex, 0);
-  gl.uniform1f(locLow, keyLow);
-  gl.uniform1f(locHigh, keyHigh);
+  gl.uniform1i(gl.getUniformLocation(prog, 'u_tex'), 0);
+  gl.uniform1f(gl.getUniformLocation(prog, 'u_keyLow'), keyLow);
+  gl.uniform1f(gl.getUniformLocation(prog, 'u_keyHigh'), keyHigh);
 
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -173,7 +172,6 @@ export function createChromaVideoLayer(canvas, {
     const vw = video.videoWidth || 0;
     const vh = video.videoHeight || 0;
     if (!vw || !vh) return;
-    // Maks. 720px po dłuższym boku — idealna ostrość i ultra-płynne 60 fps na telefonie
     const maxDim = 720;
     const scale = Math.min(1, maxDim / Math.max(vw, vh));
     const cw = Math.max(2, Math.round(vw * scale));
@@ -181,6 +179,18 @@ export function createChromaVideoLayer(canvas, {
     if (canvas.width !== cw || canvas.height !== ch) {
       canvas.width = cw;
       canvas.height = ch;
+    }
+    // Ustawienie CSS aspectRatio gwarantuje zero zniekształceń i zero ucinania!
+    const ar = vw / vh;
+    canvas.style.aspectRatio = `${vw} / ${vh}`;
+    if (ar >= 1) {
+      // Kadr poziomy / kwadratowy — dopasuj szerokość proporcjonalnie
+      canvas.style.width = `${Math.round(ar * 100)}%`;
+      canvas.style.height = '100%';
+    } else {
+      // Kadr pionowy (9:16) — pełna wysokość, szerokość proporcjonalna
+      canvas.style.width = 'auto';
+      canvas.style.height = '100%';
     }
     gl.viewport(0, 0, canvas.width, canvas.height);
   };
