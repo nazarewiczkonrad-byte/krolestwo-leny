@@ -1,11 +1,11 @@
 /**
- * Królestwo Leny v9.00 — Pełnoekranowe 3D Lobby Brawl Stars (Fotobudka, Kociołek, Karta Bohaterki, Sezon & Szafa 2-Poziomowa)
- * Krok 10A | Pełna integracja wszystkich funkcji v9.00 bez dubli UI
+ * Królestwo Leny v10.0 — Lobby 3D „Melodie Stadium” 1:1 (Ikony SVG, Starr Drop nad GRAJ, Kociołek, Fotobudka & Szafa)
+ * Krok 2 | Zero emoji w głównych przyciskach, czysta góra bez dubli, płynny Count-Up & Skin Showcase
  */
 
 import {
   loadPetState, savePetState, openDailyMysteryBox, loadUiState,
-  waterGardenPlant, saveRoomDecorPos, ROOM_DECOR_IDS
+  waterGardenPlant, saveRoomDecorPos, ROOM_DECOR_IDS, DROP_SHARDS_NEEDED
 } from './storage.js';
 import {
   FOOD_CATALOG, MAGIC_TREATS, getMagicTreatById, getFoodEffectivePrice,
@@ -18,6 +18,7 @@ import { openAlchemyModal } from './alchemy.js';
 import { openPhotoBoothModal } from './photobooth.js';
 import { getActivePlayerCard, openPlayerCardEditor } from './playercard.js';
 import { getCurrentSeasonInfo, getSeasonProgress } from './season.js';
+import { brawlIcon } from './brawl_icons.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { openModeChoiceModal } from './modegate.js';
 import { hapticTap, hapticPou, hapticPurr, hapticChest } from './haptics.js';
@@ -28,9 +29,6 @@ function escapeHtml(str) {
 }
 
 const DAY_CYCLE = Object.freeze(['sunset', 'day', 'night']);
-const DAY_ICONS = Object.freeze({ sunset: '🌅', day: '☀️', night: '🌌' });
-const GLASSES_ICONS = Object.freeze({ dichoptic: '👓', patch: '🩹', normal: '🤓' });
-
 const TRICK_BTNS = Object.freeze([
   { id: 'spin', ico: '🌀', label: 'Obrót' }, { id: 'flip', ico: '🤸', label: 'Fikołek' },
   { id: 'dance', ico: '💃', label: 'Taniec' }, { id: 'wink_heart', ico: '😉', label: 'Serduszko' },
@@ -136,7 +134,7 @@ export function getMasterTitle(level) {
 function needColor(v) { return v >= 65 ? '#4ade80' : (v >= 40 ? '#facc15' : '#fb7185'); }
 function getAgilityBadge(pet) {
   const p = Math.max(0, (pet?.weightKg || 4) - 4);
-  return p === 0 ? { text: '⚡ Zwinny', chubby: false } : { text: `🎈 Pączuś ×${p}`, chubby: true };
+  return p === 0 ? { text: 'ZWINNY', ico: 'bolt', chubby: false } : { text: `PĄCZUŚ ×${p}`, ico: 'heart', chubby: true };
 }
 function isItemEquipped(pet, item) {
   if (item.cat === 'wallpaper') return pet.roomTheme === item.val;
@@ -167,8 +165,21 @@ function countCatOwned(pet, catId) {
 }
 function syncCloudQuiet() { if (isCloudConfigured()) syncPetState().catch(() => {}); }
 
+function ensureDropBadgeStyles() {
+  if (document.getElementById('kl-drop-perch-styles')) return;
+  const s = document.createElement('style'); s.id = 'kl-drop-perch-styles';
+  s.textContent = `
+    .sc-play-wrap { position:relative; display:inline-flex; flex-direction:column; align-items:flex-end; }
+    .sc-drop-perch { appearance:none; position:relative; margin-bottom:-8px; margin-right:6px; z-index:8; display:inline-flex; align-items:center; gap:5px; padding:3px 10px 3px 6px; border-radius:999px; border:2.5px solid #090d1f; background:linear-gradient(180deg,#1a2654,#0e1433); box-shadow:0 3px 0 #090d1f; color:#ffe866; font-family:var(--sc-font,system-ui); font-size:0.66rem; font-weight:900; text-transform:uppercase; cursor:pointer; transform:skewX(-7deg); }
+    .sc-drop-perch.ready { background:linear-gradient(180deg,#ff6ad5,#a818c7); color:#fff; animation:bsBobDrop 1.4s ease-in-out infinite; }
+    .sc-svg-ic { display:inline-flex; align-items:center; justify-content:center; }
+  `;
+  document.head.appendChild(s);
+}
+
 export function renderKingdomView(container, callbacks = {}) {
   if (!container) return () => {};
+  ensureDropBadgeStyles();
   let room = 'play'; let drawerOpen = false; let shopCat = null;
   let worldCtrl = null; let sleepInterval = null;
   let cachedPet = applyLazyNeedsDecay(loadPetState());
@@ -180,10 +191,8 @@ export function renderKingdomView(container, callbacks = {}) {
 
   function handleWaterPlant() {
     const res = waterGardenPlant(); if (!res) return;
-    if (res.bloomedSpecies) {
-      hapticChest(); worldCtrl?.triggerPlantBloom();
-      flyTokensToTarget({ toEl: container.querySelector('#bs-emeralds'), icon: '💎', count: 6 });
-    } else { hapticPou(); worldCtrl?.triggerCelebration('clean', '💧'); }
+    if (res.bloomedSpecies) { hapticChest(); worldCtrl?.triggerPlantBloom(); flyTokensToTarget({ toEl: container.querySelector('#bs-emeralds'), icon: '💎', count: 6 }); }
+    else { hapticPou(); worldCtrl?.triggerCelebration('clean', '💧'); }
     syncCloudQuiet(); callbacks.onStateChanged?.(); renderHud();
   }
 
@@ -194,51 +203,54 @@ export function renderKingdomView(container, callbacks = {}) {
     if (lobby) { lobby.classList.toggle('drawer-open', drawerOpen); lobby.classList.toggle('is2d', !worldCtrl?.is3D?.()); }
     worldCtrl?.setDrawerOpen(drawerOpen);
 
-    // 1. Góra: Karta Bohaterki (Avatar + Ramka!) + Potrzeby + Zasoby z płynnym Count-Up
+    // 1. Góra: Karta Bohaterki + Potrzeby (ikony SVG) + Zasoby (ikony SVG, okulary bez napisu!)
     const card = getActivePlayerCard(pet);
-    const profBtn = container.querySelector('#bs-profile');
-    profBtn.style.borderColor = card.frameObj.bd;
+    container.querySelector('#bs-profile').style.borderColor = card.frameObj.bd;
     container.querySelector('#bs-prof-av').textContent = card.avatar;
     container.querySelector('#bs-prof-name').textContent = `LENA • ${pet.petName}`;
-    container.querySelector('#bs-prof-sub').textContent = `⭐ POZ. ${pet.level} • 🏆 ${card.totalStars}`;
+    container.querySelector('#bs-prof-sub').innerHTML = `${brawlIcon('star', 13)} POZ. ${pet.level} &bull; ${brawlIcon('trophy', 13)} ${card.totalStars}`;
 
-    const emEl = container.querySelector('#bs-emeralds');
+    const emNum = container.querySelector('#bs-em-num');
     if (pet.emeralds !== displayedEmeralds) {
-      animateCountUp(emEl, displayedEmeralds, pet.emeralds, { prefix: '💎 ' });
+      animateCountUp(emNum, displayedEmeralds, pet.emeralds);
       displayedEmeralds = pet.emeralds;
-    } else {
-      emEl.textContent = `💎 ${pet.emeralds}`;
-    }
+    } else emNum.textContent = String(pet.emeralds);
 
     const ag = getAgilityBadge(pet);
     const agBtn = container.querySelector('#bs-agility');
-    agBtn.classList.toggle('chub', ag.chubby); agBtn.querySelector('span').textContent = ag.text;
-    container.querySelector('#bs-glasses span').textContent = GLASSES_ICONS[gMode] || '👓';
+    agBtn.classList.toggle('chub', ag.chubby);
+    agBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${brawlIcon(ag.ico, 17)} ${ag.text}</span>`;
+
+    const glName = gMode === 'patch' ? 'patch' : (gMode === 'normal' ? 'glasses_normal' : 'glasses');
+    container.querySelector('#bs-glasses span').innerHTML = brawlIcon(glName, 25);
 
     const needsEl = container.querySelector('#bs-needs');
     const needs = [
-      { r: 'play', ico: '💛', val: pet.mood },
-      { r: 'kitchen', ico: '🍎', val: pet.hunger },
-      { r: 'bath', ico: (pet.poopCount || 0) > 0 ? '💩' : '🫧', val: pet.hygiene },
-      { r: 'sleep', ico: '⚡', val: Math.round(pet.energy) }
+      { r: 'play', ico: 'heart', val: pet.mood },
+      { r: 'kitchen', ico: 'apple', val: pet.hunger },
+      { r: 'bath', ico: 'bubble', val: pet.hygiene, warn: (pet.poopCount || 0) > 0 },
+      { r: 'sleep', ico: 'bolt', val: Math.round(pet.energy) }
     ];
     needsEl.innerHTML = needs.map((n) => `
       <button type="button" class="bs-need-btn ${room === n.r ? 'active' : ''}" data-room="${n.r}">
-        <span>${n.ico}</span><div class="bs-need-bar"><div class="bs-need-fill" style="width:${n.val}%;background:${needColor(n.val)};"></div></div>
+        ${n.warn ? '<span class="bs-tag-ribbon red" style="top:-3px;right:-3px;padding:0 3px;">!</span>' : ''}
+        <span style="transform:skewX(6deg);">${brawlIcon(n.ico, 20)}</span>
+        <div class="bs-need-bar"><div class="bs-need-fill" style="width:${n.val}%;background:${needColor(n.val)};"></div></div>
       </button>`).join('');
     needsEl.querySelectorAll('[data-room]').forEach((b) => b.addEventListener('click', () => { hapticTap(); room = b.dataset.room; drawerOpen = false; renderHud(); }));
 
-    // 2. Lewa krawędź: Szafa, Nagrody, Kociołek 🧪, Podlej/Niebo
+    // 2. Lewa krawędź (100% autorskie ikony SVG Supercell!)
     const waterDrops = pet.gardenPlant?.waterDrops || 0;
     const canBuyAny = SHOP_ITEMS.some((it) => !pet.ownedItems.includes(it.id) && pet.level >= it.reqLvl && pet.emeralds >= it.price);
+    const skyIcon = (pet.dayTimeTheme || 'sunset') === 'day' ? 'sun' : ((pet.dayTimeTheme || 'sunset') === 'night' ? 'star' : 'moon');
     const leftSide = container.querySelector('#bs-side-left');
     leftSide.innerHTML = `
-      <button type="button" class="bs-tile purple" id="bs-btn-shop">${canBuyAny ? '<span class="bs-tag-ribbon">NOWE</span>' : ''}<span class="bs-tile-ico">👗</span><span class="bs-tile-lbl bs-txt">SZAFA</span></button>
-      <button type="button" class="bs-tile blue" id="bs-btn-rewards"><span class="bs-tile-ico">🎁</span><span class="bs-tile-lbl bs-txt">NAGRODY</span></button>
-      <button type="button" class="bs-tile" id="bs-btn-alchemy"><span class="bs-tile-ico">🧪</span><span class="bs-tile-lbl bs-txt">ELIKSIR</span></button>
+      <button type="button" class="bs-tile purple" id="bs-btn-shop">${canBuyAny ? '<span class="sc-ribbon-new">NOWE</span>' : ''}<span class="bs-tile-ico">${brawlIcon('wardrobe', 28)}</span><span class="bs-tile-lbl bs-txt">SZAFA</span></button>
+      <button type="button" class="bs-tile blue" id="bs-btn-rewards"><span class="bs-tile-ico">${brawlIcon('chest', 28)}</span><span class="bs-tile-lbl bs-txt">NAGRODY</span></button>
+      <button type="button" class="bs-tile" id="bs-btn-alchemy"><span class="bs-tile-ico">${brawlIcon('potion', 28)}</span><span class="bs-tile-lbl bs-txt">ELIKSIR</span></button>
       ${room === 'play' && waterDrops > 0
-        ? `<button type="button" class="bs-tile green" id="bs-btn-water"><span class="bs-tag-ribbon red">${waterDrops}</span><span class="bs-tile-ico">💧</span><span class="bs-tile-lbl bs-txt">PODLEJ</span></button>`
-        : `<button type="button" class="bs-tile" id="bs-btn-day"><span class="bs-tile-ico">${DAY_ICONS[pet.dayTimeTheme || 'sunset'] || '🌅'}</span><span class="bs-tile-lbl bs-txt">NIEBO</span></button>`}`;
+        ? `<button type="button" class="bs-tile green" id="bs-btn-water"><span class="sc-ribbon-new sc-ribbon-hot">${waterDrops}</span><span class="bs-tile-ico">${brawlIcon('water', 28)}</span><span class="bs-tile-lbl bs-txt">PODLEJ</span></button>`
+        : `<button type="button" class="bs-tile" id="bs-btn-day"><span class="bs-tile-ico">${brawlIcon(skyIcon, 28)}</span><span class="bs-tile-lbl bs-txt">ARENA</span></button>`}`;
     leftSide.querySelector('#bs-btn-shop')?.addEventListener('click', () => { hapticTap(); shopCat = null; drawerOpen = true; renderHud(); });
     leftSide.querySelector('#bs-btn-rewards')?.addEventListener('click', () => goRewards('tasks'));
     leftSide.querySelector('#bs-btn-alchemy')?.addEventListener('click', () => {
@@ -254,32 +266,28 @@ export function renderKingdomView(container, callbacks = {}) {
       savePetState(p, true); syncCloudQuiet(); renderHud();
     });
 
-    // 3. Prawa krawędź: Dropy 3D, Fotobudka 📸, Ruch, Sztuczki 3D
+    // 3. Prawa krawędź: Fotobudka, Ruch, Sztuczki 3D
     const nDrops = pet.pendingDrops?.length || 0;
+    const shards = pet.dropShards || 0;
     const unlockedTricks = pet.unlockedTricks || ['spin'];
     const rightSide = container.querySelector('#bs-side-right');
     rightSide.innerHTML = `
-      ${nDrops > 0 ? `<button type="button" class="bs-tile drop" id="bs-btn-drop"><span class="bs-tag-ribbon red">×${nDrops}</span><span class="bs-tile-ico">🌟</span><span class="bs-tile-lbl bs-txt">DROP 3D</span></button>` : ''}
-      <button type="button" class="bs-tile blue" id="bs-btn-photo"><span class="bs-tile-ico">📸</span><span class="bs-tile-lbl bs-txt">FOTKA</span></button>
-      <button type="button" class="bs-tile green" id="bs-btn-gym">${ag.chubby ? '<span class="bs-tag-ribbon red">+⚡</span>' : ''}<span class="bs-tile-ico">🤸</span><span class="bs-tile-lbl bs-txt">RUCH</span></button>
+      <button type="button" class="bs-tile blue" id="bs-btn-photo"><span class="bs-tile-ico">${brawlIcon('camera', 28)}</span><span class="bs-tile-lbl bs-txt">FOTKA</span></button>
+      <button type="button" class="bs-tile green" id="bs-btn-gym">${ag.chubby ? '<span class="sc-ribbon-new sc-ribbon-hot">+⚡</span>' : ''}<span class="bs-tile-ico">${brawlIcon('gym', 28)}</span><span class="bs-tile-lbl bs-txt">RUCH</span></button>
       <div class="bs-tricks-col">${TRICK_BTNS.filter((t) => unlockedTricks.includes(t.id)).map((t) => `<button type="button" class="bs-trick-mini" data-trick="${t.id}" title="${t.label}">${t.ico}</button>`).join('')}</div>`;
-    rightSide.querySelector('#bs-btn-drop')?.addEventListener('click', () => { hapticTap(); openStarDropModal({ onComplete: () => { callbacks.onStateChanged?.(); renderHud(); } }); });
     rightSide.querySelector('#bs-btn-photo')?.addEventListener('click', () => {
       hapticTap();
-      openPhotoBoothModal({
-        captureFn: () => worldCtrl?.captureSnapshotDataUrl?.(),
-        triggerPoseFn: () => worldCtrl?.triggerTrick('wink_heart')
-      });
+      openPhotoBoothModal({ captureFn: () => worldCtrl?.captureSnapshotDataUrl?.(), triggerPoseFn: () => worldCtrl?.triggerTrick('wink_heart') });
     });
     rightSide.querySelector('#bs-btn-gym')?.addEventListener('click', launchGym);
     rightSide.querySelectorAll('[data-trick]').forEach((b) => b.addEventListener('click', () => { hapticTap(); worldCtrl?.triggerTrick(b.dataset.trick); }));
 
-    // 4. Dolna belka: Pasek Karnetu Sezonu (lub Jedzenie / SPA / Sen) + wielki przycisk GRAJ
+    // 4. Dolna belka: Pasek Karnetu Sezonu + Ikonka Gwiezdnego Dropu siedząca nad wielkim przyciskiem GRAJ (Screen 4!)
     const botLeft = container.querySelector('#bs-bot-left');
     const prevFoodScroll = botLeft.querySelector('.bs-scroll-food')?.scrollLeft || 0;
     if (room === 'kitchen') {
       const mHtml = MAGIC_TREATS.filter((mt) => (pet.magicTreats?.[mt.id] || 0) > 0).map((mt) => `<button type="button" class="bs-food-btn magic" data-fid="magic_${mt.id}" data-fico="${mt.badge}"><span style="font-size:1.35rem;line-height:1;">${mt.badge}</span><span style="font-size:0.58rem;font-weight:900;color:#ffd2f5;">×${pet.magicTreats[mt.id]}</span></button>`).join('');
-      const fHtml = FOOD_CATALOG.map((f) => { const pr = getFoodEffectivePrice(f, pet); return `<button type="button" class="bs-food-btn ${pr === 0 ? 'free' : ''}" data-fid="${f.id}" data-fico="${f.ico}" ${pet.emeralds < pr ? 'disabled' : ''}><span style="font-size:1.35rem;line-height:1;">${f.ico}</span><span style="font-size:0.58rem;font-weight:900;color:#ffe478;">${pr === 0 ? '★' : `💎${pr}`}</span></button>`; }).join('');
+      const fHtml = FOOD_CATALOG.map((f) => { const pr = getFoodEffectivePrice(f, pet); return `<button type="button" class="bs-food-btn ${pr === 0 ? 'free' : ''}" data-fid="${f.id}" data-fico="${f.ico}" ${pet.emeralds < pr ? 'disabled' : ''}><span style="font-size:1.35rem;line-height:1;">${f.ico}</span><span style="font-size:0.58rem;font-weight:900;color:#ffe478;">${pr === 0 ? '★' : `${pr}`}</span></button>`; }).join('');
       botLeft.innerHTML = `<div class="bs-scroll-food">${mHtml}${fHtml}</div>`;
       const sf = botLeft.querySelector('.bs-scroll-food'); if (sf) sf.scrollLeft = prevFoodScroll;
       botLeft.querySelectorAll('[data-fid]').forEach((btn) => btn.addEventListener('click', () => {
@@ -287,22 +295,27 @@ export function renderKingdomView(container, callbacks = {}) {
         if (res.ok) { if (res.isMagic) hapticChest(); else hapticPou(); worldCtrl?.feedAnimated(btn.dataset.fid, btn.dataset.fico, false, Boolean(res.overfed)); syncCloudQuiet(); renderHud(); }
       }));
     } else if (room === 'bath') {
-      botLeft.innerHTML = `<button type="button" class="bs-act-btn" id="bs-bath-soap"><span style="font-size:1.3rem;">🧽</span><span class="bs-txt" style="font-size:0.78rem;">NAMYDL</span></button><button type="button" class="bs-act-btn gold" id="bs-bath-shower"><span style="font-size:1.3rem;">🚿</span><span class="bs-txt" style="font-size:0.78rem;">PRYSZNIC</span></button>`;
+      botLeft.innerHTML = `<button type="button" class="bs-act-btn" id="bs-bath-soap">${brawlIcon('bubble', 22)}<span class="bs-txt" style="font-size:0.78rem;">NAMYDL</span></button><button type="button" class="bs-act-btn gold" id="bs-bath-shower">${brawlIcon('water', 22)}<span class="bs-txt" style="font-size:0.78rem;">PRYSZNIC</span></button>`;
       botLeft.querySelector('#bs-bath-soap')?.addEventListener('click', () => { hapticPou(); worldCtrl?.addSoapQuick(); });
       botLeft.querySelector('#bs-bath-shower')?.addEventListener('click', () => { hapticTap(); worldCtrl?.startShower(); });
     } else if (room === 'sleep') {
-      botLeft.innerHTML = `<button type="button" class="bs-act-btn ${pet.isSleeping ? 'gold' : ''}" id="bs-sleep-lamp"><span style="font-size:1.3rem;">${pet.isSleeping ? '☀️' : '🌙'}</span><span class="bs-txt" style="font-size:0.78rem;">${pet.isSleeping ? 'OBUDŹ' : 'DO SNU'}</span></button>`;
+      botLeft.innerHTML = `<button type="button" class="bs-act-btn ${pet.isSleeping ? 'gold' : ''}" id="bs-sleep-lamp">${brawlIcon(pet.isSleeping ? 'sun' : 'moon', 22)}<span class="bs-txt" style="font-size:0.78rem;">${pet.isSleeping ? 'OBUDŹ' : 'DO SNU'}</span></button>`;
       botLeft.querySelector('#bs-sleep-lamp')?.addEventListener('click', () => { hapticTap(); togglePetSleep(); syncCloudQuiet(); renderHud(); });
     } else {
-      const seaInfo = getCurrentSeasonInfo();
       const seaProg = getSeasonProgress(pet);
-      botLeft.innerHTML = `<button type="button" class="bs-pass-card" id="bs-season-pass"><div style="display:flex;justify-content:space-between;gap:8px;font-size:0.68rem;font-weight:900;color:#ffe680;"><span>${seaInfo.ico} SEZON ${seaProg.tier}/20</span><span>${seaProg.unclaimedCount > 0 ? `🎁 ×${seaProg.unclaimedCount}` : `${seaProg.pct}%`}</span></div><div class="bs-pass-bar"><div class="bs-pass-fill" style="width:${seaProg.pct}%;"></div></div></button>`;
+      botLeft.innerHTML = `<button type="button" class="bs-pass-card" id="bs-season-pass"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:0.68rem;font-weight:900;color:#ffe680;"><span style="display:inline-flex;align-items:center;gap:4px;">${brawlIcon('ticket', 18)} SEZON ${seaProg.tier}/20</span><span>${seaProg.unclaimedCount > 0 ? `×${seaProg.unclaimedCount}!` : `${seaProg.pct}%`}</span></div><div class="bs-pass-bar"><div class="bs-pass-fill" style="width:${seaProg.pct}%;"></div></div></button>`;
       botLeft.querySelector('#bs-season-pass')?.addEventListener('click', () => goRewards('season'));
+    }
+
+    const perchBtn = container.querySelector('#bs-drop-perch');
+    if (perchBtn) {
+      perchBtn.classList.toggle('ready', nDrops > 0);
+      perchBtn.innerHTML = `${brawlIcon('drop', 20)}<span>${nDrops > 0 ? `DROP ×${nDrops}!` : `${shards}/${DROP_SHARDS_NEEDED}`}</span>`;
     }
 
     const playBtn = container.querySelector('#bs-play-btn');
     playBtn.classList.toggle('locked', gMode === 'normal');
-    playBtn.innerHTML = `<span class="bs-txt">${gMode === 'normal' ? '🔒 GRAJ' : 'GRAJ'}</span>`;
+    playBtn.innerHTML = `<span class="bs-txt" style="display:inline-flex;align-items:center;gap:6px;">${gMode === 'normal' ? brawlIcon('lock', 22) : ''} GRAJ</span>`;
     renderDrawer();
   }
 
@@ -316,18 +329,9 @@ export function renderKingdomView(container, callbacks = {}) {
         const cnt = countCatOwned(pet, c.id);
         return `<button type="button" class="bs-cat-card" data-open-cat="${c.id}"><span class="bs-cat-ico">${c.ico}</span><span class="bs-cat-lbl">${c.name}</span><span class="bs-cat-cnt">${cnt.own}/${cnt.tot}</span></button>`;
       }).join('');
-      dr.innerHTML = `
-        <div class="bs-dhead">
-          <div style="display:flex;gap:5px;align-items:center;"><input id="bs-name-inp" class="bs-name-inp" maxlength="20" value="${escapeHtml(pet.petName)}"/><button type="button" class="bs-dback" id="bs-savename">✓</button></div>
-          <span style="font-size:0.8rem;font-weight:900;color:#ffe680;">💎 ${pet.emeralds}</span>
-          <button type="button" class="bs-ico-sq" id="bs-dclose" style="width:34px;height:32px;font-size:0.95rem;"><span>✕</span></button>
-        </div>
-        <div class="bs-cat-grid">${catCardsHtml}</div>`;
+      dr.innerHTML = `<div class="bs-dhead"><div style="display:flex;gap:5px;align-items:center;"><input id="bs-name-inp" class="bs-name-inp" maxlength="20" value="${escapeHtml(pet.petName)}"/><button type="button" class="bs-dback" id="bs-savename">✓</button></div><span style="display:inline-flex;align-items:center;gap:4px;font-size:0.8rem;font-weight:900;color:#ffe680;">${brawlIcon('gem', 16)} ${pet.emeralds}</span><button type="button" class="bs-ico-sq" id="bs-dclose" style="width:34px;height:32px;font-size:0.95rem;"><span>✕</span></button></div><div class="bs-cat-grid">${catCardsHtml}</div>`;
       dr.querySelector('#bs-dclose')?.addEventListener('click', () => { hapticTap(); drawerOpen = false; renderHud(); });
-      dr.querySelector('#bs-savename')?.addEventListener('click', () => {
-        const v = String(dr.querySelector('#bs-name-inp')?.value || '').trim(); if (!v) return;
-        hapticTap(); const p = loadPetState(); p.petName = v.slice(0, 20); savePetState(p, true); syncCloudQuiet(); renderHud();
-      });
+      dr.querySelector('#bs-savename')?.addEventListener('click', () => { const v = String(dr.querySelector('#bs-name-inp')?.value || '').trim(); if (!v) return; hapticTap(); const p = loadPetState(); p.petName = v.slice(0, 20); savePetState(p, true); syncCloudQuiet(); renderHud(); });
       dr.querySelectorAll('[data-open-cat]').forEach((b) => b.addEventListener('click', () => { hapticTap(); shopCat = b.dataset.openCat; renderDrawer(); }));
       return;
     }
@@ -346,20 +350,19 @@ export function renderKingdomView(container, callbacks = {}) {
           return `<button type="button" class="bs-item rar-${it.rarity} ${eq ? 'eq' : ''}" data-item="${it.id}" ${(locked || poor) ? 'disabled' : ''}><span style="font-size:1.65rem;">${it.ico}</span><span style="font-size:0.7rem;font-weight:900;color:#fff;">${escapeHtml(it.name)}</span><span style="font-size:0.66rem;font-weight:900;color:${eq ? '#4ade80' : (locked ? '#9eb0d8' : '#ffe466')};">${statusTxt}</span></button>`;
         }).join('');
 
-    dr.innerHTML = `<div class="bs-dhead"><button type="button" class="bs-dback" id="bs-cat-back">◀ Kategorie</button><strong style="font-size:0.86rem;color:#ffe680;">${catMeta.ico} ${catMeta.name} • 💎 ${pet.emeralds}</strong><button type="button" class="bs-ico-sq" id="bs-dclose" style="width:34px;height:32px;font-size:0.95rem;"><span>✕</span></button></div><div class="bs-items">${itemsHtml}</div>`;
+    dr.innerHTML = `<div class="bs-dhead"><button type="button" class="bs-dback" id="bs-cat-back">◀ Kategorie</button><strong style="font-size:0.86rem;color:#ffe680;">${catMeta.ico} ${catMeta.name}</strong><button type="button" class="bs-ico-sq" id="bs-dclose" style="width:34px;height:32px;font-size:0.95rem;"><span>✕</span></button></div><div class="bs-items">${itemsHtml}</div>`;
     dr.querySelector('#bs-cat-back')?.addEventListener('click', () => { hapticTap(); shopCat = null; renderDrawer(); });
     dr.querySelector('#bs-dclose')?.addEventListener('click', () => { hapticTap(); drawerOpen = false; shopCat = null; renderHud(); });
     dr.querySelectorAll('[data-decor]').forEach((b) => b.addEventListener('click', () => {
-      const id = b.dataset.decor; const m = DECOR_META[id]; if (!m) return;
-      const p = loadPetState();
+      const id = b.dataset.decor; const m = DECOR_META[id]; if (!m) return; const p = loadPetState();
       if (!p.roomDecors.unlocked.includes(id)) { if (p.emeralds < m.price) return; hapticChest(); p.emeralds -= m.price; p.roomDecors.unlocked.push(id); savePetState(p, true); saveRoomDecorPos(id, room, 24, 66); }
       else if (p.roomDecors.placed.some((x) => x.id === id && x.room === room)) { hapticTap(); p.roomDecors.placed = p.roomDecors.placed.filter((x) => !(x.id === id && x.room === room)); savePetState(p, true); }
       else { hapticTap(); saveRoomDecorPos(id, room, 24, 66); }
       syncCloudQuiet(); callbacks.onStateChanged?.(); renderHud();
     }));
     dr.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => {
-      const it = SHOP_ITEMS.find((x) => x.id === b.dataset.item); if (!it) return;
-      const p = loadPetState(); const owned = it.price === 0 || p.ownedItems.includes(it.id);
+      const it = SHOP_ITEMS.find((x) => x.id === b.dataset.item); if (!it) return; const p = loadPetState();
+      const owned = it.price === 0 || p.ownedItems.includes(it.id);
       if (owned) { hapticTap(); applyEquip(p, it, true); savePetState(p, true); worldCtrl?.triggerSkinShowcase(); syncCloudQuiet(); }
       else if (p.level >= it.reqLvl && p.emeralds >= it.price) { hapticChest(); p.emeralds -= it.price; if (!p.ownedItems.includes(it.id)) p.ownedItems.push(it.id); applyEquip(p, it, false); savePetState(p, true); worldCtrl?.triggerSkinShowcase(); syncCloudQuiet(); callbacks.onStateChanged?.(); }
       renderHud();
@@ -371,21 +374,26 @@ export function renderKingdomView(container, callbacks = {}) {
       <div id="kl-world-host" class="bs-canvas-host"></div>
       <div class="bs-top">
         <div class="bs-top-l">
-          <button type="button" class="bs-profile" id="bs-profile"><div class="bs-prof-av" id="bs-prof-av">🐾</div><div class="bs-prof-meta"><span class="bs-prof-name bs-txt" id="bs-prof-name">LENA</span><span class="bs-prof-sub" id="bs-prof-sub">⭐ POZ. 1</span></div></button>
+          <button type="button" class="bs-profile" id="bs-profile"><div class="bs-prof-av" id="bs-prof-av">🐾</div><div class="bs-prof-meta"><span class="bs-prof-name bs-txt" id="bs-prof-name">LENA</span><span class="bs-prof-sub" id="bs-prof-sub" style="display:inline-flex;align-items:center;gap:4px;"></span></div></button>
           <div class="bs-needs" id="bs-needs"></div>
         </div>
         <div class="bs-top-r">
-          <button type="button" class="bs-res" id="bs-agility"><span>⚡ Zwinny</span></button>
-          <div class="bs-res"><span id="bs-emeralds">💎 0</span></div>
-          <button type="button" class="bs-ico-sq gold" id="bs-glasses" aria-label="Okulary"><span>👓</span></button>
-          <button type="button" class="bs-ico-sq" id="bs-parent-btn" aria-label="Rodzic"><span>🔒</span></button>
+          <button type="button" class="bs-res" id="bs-agility"><span>ZWINNY</span></button>
+          <div class="bs-res" id="bs-emeralds"><span style="display:inline-flex;align-items:center;gap:5px;">${brawlIcon('gem', 18)} <span id="bs-em-num">0</span></span></div>
+          <button type="button" class="bs-ico-sq gold" id="bs-glasses" aria-label="Okulary"><span>${brawlIcon('glasses', 24)}</span></button>
+          <button type="button" class="bs-ico-sq" id="bs-parent-btn" aria-label="Rodzic"><span>${brawlIcon('lock', 22)}</span></button>
         </div>
       </div>
       <div class="bs-side left" id="bs-side-left"></div>
       <div class="bs-side right" id="bs-side-right"></div>
       <div class="bs-bottom">
         <div class="bs-bot-left" id="bs-bot-left"></div>
-        <div class="bs-bot-right"><button type="button" class="bs-play-btn" id="bs-play-btn"><span class="bs-txt">GRAJ</span></button></div>
+        <div class="bs-bot-right">
+          <div class="sc-play-wrap">
+            <button type="button" class="sc-drop-perch" id="bs-drop-perch" aria-label="Gwiezdny Drop"></button>
+            <button type="button" class="bs-play-btn" id="bs-play-btn"><span class="bs-txt">GRAJ</span></button>
+          </div>
+        </div>
       </div>
       <div class="bs-drawer hidden" id="bs-drawer"></div>
     </div>`;
@@ -393,19 +401,12 @@ export function renderKingdomView(container, callbacks = {}) {
   worldCtrl = mountWorld3D(container.querySelector('#kl-world-host'), {
     getPetState: () => cachedPet, getRoom: () => room,
     onPetTap: () => {
-      hapticPou(); const p = loadPetState();
-      if (p.isSleeping) { p.isSleeping = false; savePetState(p, true); syncCloudQuiet(); renderHud(); return; }
-      p.mood = Math.min(100, p.mood + 5); p.daily.petInteractionsToday = (p.daily.petInteractionsToday || 0) + 1;
-      savePetState(p, true); syncCloudQuiet(); renderHud();
+      hapticPou(); const p = loadPetState(); if (p.isSleeping) { p.isSleeping = false; savePetState(p, true); syncCloudQuiet(); renderHud(); return; }
+      p.mood = Math.min(100, p.mood + 5); p.daily.petInteractionsToday = (p.daily.petInteractionsToday || 0) + 1; savePetState(p, true); syncCloudQuiet(); renderHud();
     },
     onPetPurr: () => hapticPurr(),
     onWakeByAction: () => { const p = loadPetState(); if (p.isSleeping) { p.isSleeping = false; savePetState(p, true); syncCloudQuiet(); renderHud(); } },
-    onMysteryBoxTap: () => {
-      const res = openDailyMysteryBox(); if (!res) return;
-      hapticChest(); worldCtrl?.triggerBoxOpen(getMagicTreatById(res.treatId)?.badge || '🧁');
-      flyTokensToTarget({ toEl: container.querySelector('#bs-emeralds'), icon: '💎', count: 5 });
-      syncCloudQuiet(); callbacks.onStateChanged?.(); renderHud();
-    },
+    onMysteryBoxTap: () => { const res = openDailyMysteryBox(); if (!res) return; hapticChest(); worldCtrl?.triggerBoxOpen(getMagicTreatById(res.treatId)?.badge || '🧁'); flyTokensToTarget({ toEl: container.querySelector('#bs-emeralds'), icon: '💎', count: 5 }); syncCloudQuiet(); callbacks.onStateChanged?.(); renderHud(); },
     onGardenBonus: () => { const p = loadPetState(); p.emeralds += 5; savePetState(p, true); syncCloudQuiet(); callbacks.onStateChanged?.(); renderHud(); },
     onOpenCollection: () => goRewards('collection'),
     onPoopTap: () => { const res = cleanOnePoop(); if (res.ok) { hapticPou(); syncCloudQuiet(); callbacks.onStateChanged?.(); renderHud(); } },
@@ -425,6 +426,12 @@ export function renderKingdomView(container, callbacks = {}) {
   container.querySelector('#bs-glasses')?.addEventListener('click', openGlasses);
   container.querySelector('#bs-parent-btn')?.addEventListener('click', () => { hapticTap(); callbacks.onGoToParent?.(); });
   container.querySelector('#bs-play-btn')?.addEventListener('click', () => { hapticTap(); callbacks.onGoToGames?.(); });
+  container.querySelector('#bs-drop-perch')?.addEventListener('click', () => {
+    hapticTap();
+    const p = loadPetState();
+    if ((p.pendingDrops?.length || 0) > 0) openStarDropModal({ onComplete: () => { callbacks.onStateChanged?.(); renderHud(); } });
+    else goRewards('tasks');
+  });
 
   sleepInterval = window.setInterval(() => { if (!document.hidden && cachedPet.isSleeping) { cachedPet = tickActiveSleepBoost(1); renderHud(); } }, 1000);
   renderHud();
