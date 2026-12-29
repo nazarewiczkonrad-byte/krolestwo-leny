@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v7.10: Animowane Miniatury, 3 Tryby Okularów, Gimnastyka)
- * Krok 12.4 (Opcja 1) | 33 gry (24 R/G + 9 badawczych PL + 8 Akcji bez R/G) + pełnoekranowy True Pou
+ * Królestwo Leny — Główny router aplikacji (v7.2: Górny Przycisk Okularów + Puchar Rodziny)
+ * Krok 13.2b | 33 gry (24 R/G + 9 badawczych PL + 8 Akcji bez R/G) + pełnoekranowy True Pou
  */
 
 import {
@@ -141,9 +141,11 @@ function ensureHubStyles() {
     .app-shell.kl-room-active .footer { display: none !important; }
     @media (max-width: 640px) {
       .topbar { padding: 7px 10px !important; gap: 6px !important; }
-      .brand-ico { width: 32px !important; height: 32px !important; }
-      .brand h1 { font-size: 1.02rem !important; line-height: 1.15 !important; margin: 0 !important; }
-      .brand .sub { font-size: 0.67rem !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; max-width: calc(100vw - 70px) !important; }
+      .brand { flex: 1 1 0% !important; min-width: 0 !important; }
+      .brand-ico { width: 30px !important; height: 30px !important; }
+      .brand h1 { font-size: 0.98rem !important; line-height: 1.15 !important; margin: 0 !important; }
+      .brand .sub { font-size: 0.65rem !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; max-width: 100% !important; }
+      #top-glasses-btn { flex: 0 0 auto !important; padding: 6px 9px !important; font-size: 0.72rem !important; margin: 0 !important; }
       .nav-tabs { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 4px !important; width: 100% !important; }
       .ntab { padding: 7px 2px !important; font-size: 0.74rem !important; white-space: nowrap !important; text-align: center !important; justify-content: center !important; overflow: hidden !important; text-overflow: ellipsis !important; margin: 0 !important; }
     }
@@ -204,9 +206,15 @@ let lastBgSyncTs = 0;
 function updateHeaderStatus() {
   const prof = getActiveProfile(); const cfg = loadParentConfig(); const ui = loadUiState();
   if ($('app-ver')) $('app-ver').textContent = APP_VERSION;
+
+  const gMode = ui.glassesMode || 'dichoptic';
+  const topBtn = $('top-glasses-btn');
+  if (topBtn) {
+    topBtn.textContent = gMode === 'normal' ? '🤓 Okulary' : (gMode === 'patch' ? '🩹 Okulary' : '👓 Okulary');
+  }
+
   const hsub = $('hsub');
   if (!hsub) return;
-  const gMode = ui.glassesMode || 'dichoptic';
   const modeStr = gMode === 'normal'
     ? '🤓 Zwykłe (tylko Pou)'
     : (gMode === 'patch' ? '🩹 Taśma (bez R/G)' : `👓 R/G • P: ${cfg.rightEyeContrast}%`);
@@ -341,6 +349,7 @@ function buildGameCardHtml(g, { pet, cfg, ui, launchMode }) {
   const best = pet.bestScores?.[starKey];
   const plBest = isPl ? getPlBestThreshold(pet, g.id) : null;
   const hasDuel = DUEL_GAME_IDS.has(g.id);
+  const cup = pet.familyCup || { lenaWins: 0, parentWins: 0 };
 
   const lvlButtons = [];
   for (let lvl = 1; lvl <= 10; lvl += 1) {
@@ -369,7 +378,7 @@ function buildGameCardHtml(g, { pet, cfg, ui, launchMode }) {
         </button>
         ${hasDuel ? `
           <button type="button" class="kl-duel-btn" data-launch-duel="${g.id}" data-launch-mode="${launchMode}" data-launch-lvl="${selectedLvl}" title="Pojedynek na 1 ekranie: najpierw Lena, potem Rodzic">
-            👨‍👧 Rodzic vs Lena (30s)
+            👨‍👧 Rodzic vs Lena (${cup.lenaWins}:${cup.parentWins})
           </button>` : ''}
       </div>
     </article>`;
@@ -589,7 +598,19 @@ function renderTab() {
   }
 }
 
-document.querySelectorAll('.ntab').forEach((b) => b.addEventListener('click', () => {
+$('top-glasses-btn')?.addEventListener('click', () => {
+  hapticTap();
+  openModeChoiceModal({
+    showCancel: true,
+    onSelect: () => {
+      hubErrorMsg = '';
+      hubNoticeMsg = '';
+      renderTab();
+    }
+  });
+});
+
+document.querySelectorAll('.ntab[data-tab]').forEach((b) => b.addEventListener('click', () => {
   if (!b.dataset.tab) return;
   hapticTap();
   hubErrorMsg = '';
