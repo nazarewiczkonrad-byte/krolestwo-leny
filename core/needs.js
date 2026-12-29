@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v6.1 — Potrzeby Pou + 3 Magiczne Przysmaki ze Skrzyni Dnia
- * Krok 10.2 | Bezsłowna komunikacja, darmowe jabłko, zero body-shamingu
+ * Królestwo Leny v7.1 — Potrzeby Pou (przekarmianie + waga, progresywny brud + kupka z muchami)
+ * Krok 12.1 | Koniec blokady jedzenia przy pełnym brzuszku + sprzątanie kupki
  */
 
 import {
@@ -71,7 +71,7 @@ export function applyLazyNeedsDecay(rawPet = loadPetState()) {
 
   const pet = { ...rawPet };
   pet.hunger = Math.round(clamp(pet.hunger - elapsedHours * 3.5, 25, 100, 82));
-  pet.hygiene = Math.round(clamp(pet.hygiene - elapsedHours * 2.2, 30, 100, 90));
+  pet.hygiene = Math.round(clamp(pet.hygiene - elapsedHours * 2.4, 25, 100, 90));
   pet.mood = Math.round(clamp(pet.mood - elapsedHours * 1.2, 45, 100, 95));
 
   if (pet.isSleeping) {
@@ -83,14 +83,17 @@ export function applyLazyNeedsDecay(rawPet = loadPetState()) {
 
   const targetDirt = pet.hygiene >= 82 ? 0 : (pet.hygiene >= 65 ? 1 : (pet.hygiene >= 48 ? 2 : (pet.hygiene >= 36 ? 3 : 4)));
   pet.dirtSpots = Math.max(pet.dirtSpots || 0, targetDirt);
+  if (pet.hygiene < 52 || pet.dirtSpots >= 3) {
+    pet.poopCount = Math.max(pet.poopCount || 0, pet.hygiene < 36 ? 2 : 1);
+  }
   pet.lastNeedsTickAt = now;
   return savePetState(pet, false);
 }
 
 /**
- * Karmienie zwykłym jedzeniem LUB Magicznym Przysmakiem z Tajemniczej Skrzyni (`magic_*`)!
+ * Karmienie bez blokady przy pełnym brzuszku! Jedzenie ponad normę zaokrągla Pupila (+1 kg) -> Siłownia!
  */
-export function feedPet(foodId, opts = {}) {
+export function feedPet(foodId) {
   const pet = applyLazyNeedsDecay(loadPetState());
 
   if (String(foodId || '').startsWith('magic_')) {
@@ -98,51 +101,80 @@ export function feedPet(foodId, opts = {}) {
     const mt = getMagicTreatById(tId);
     if (!mt) return { ok: false, full: false, noMoney: false, msg: '❓' };
     if ((pet.magicTreats?.[tId] || 0) <= 0) return { ok: false, full: false, noMoney: true, pet };
-    if (!opts.force && pet.hunger >= 98) return { ok: false, full: true, noMoney: false, pet, msg: '🙅' };
 
+    const overfed = pet.hunger >= 90;
     pet.magicTreats[tId] -= 1;
     pet.isSleeping = false;
     pet.hunger = Math.round(clamp(pet.hunger + mt.hunger, 25, 100, 100));
     pet.energy = Math.round(clamp(pet.energy + mt.energy, 25, 100, 100));
     pet.mood = Math.round(clamp(pet.mood + mt.mood, 40, 100, 100));
-    pet.chubbiness = Math.round(clamp(pet.chubbiness + mt.chub, 0, 100, 28));
+    if (overfed) {
+      pet.weightKg = Math.min(15, (pet.weightKg || 4) + 1);
+      pet.chubbiness = Math.round(clamp(pet.chubbiness + 12, 0, 100, 50));
+    } else {
+      pet.chubbiness = Math.round(clamp(pet.chubbiness + mt.chub, 0, 100, 28));
+    }
     pet.lastNeedsTickAt = Date.now();
     pet.daily.fedToday = (pet.daily.fedToday || 0) + 1;
     pet.daily.petInteractionsToday = (pet.daily.petInteractionsToday || 0) + 1;
-    return { ok: true, full: false, noMoney: false, pet: savePetState(pet, true), anim: 'feed', foodIco: mt.badge, isMagic: true };
+    return { ok: true, full: false, overfed, noMoney: false, pet: savePetState(pet, true), anim: 'feed', foodIco: mt.badge, isMagic: true };
   }
 
   const food = getFoodById(foodId);
   if (!food) return { ok: false, full: false, noMoney: false, msg: '❓' };
-  if (!opts.force && pet.hunger >= 98) return { ok: false, full: true, noMoney: false, pet, msg: '🙅' };
 
   const cost = getFoodEffectivePrice(food, pet);
   if (pet.emeralds < cost) return { ok: false, full: false, noMoney: true, pet, msg: `💎 ${cost}` };
 
+  const overfed = pet.hunger >= 90;
   pet.emeralds -= cost;
   if (food.freeDaily && cost === 0) pet.freeAppleDate = getTodayKey();
   pet.isSleeping = false;
   pet.hunger = Math.round(clamp(pet.hunger + food.hunger, 25, 100, 100));
   pet.energy = Math.round(clamp(pet.energy + food.energy, 25, 100, 100));
   pet.mood = Math.round(clamp(pet.mood + food.mood, 40, 100, 100));
-  pet.chubbiness = Math.round(clamp(pet.chubbiness + food.chub, 0, 100, 28));
+
+  if (overfed) {
+    pet.weightKg = Math.min(15, (pet.weightKg || 4) + 1);
+    pet.chubbiness = Math.round(clamp(pet.chubbiness + Math.max(12, Math.abs(food.chub)), 0, 100, 55));
+  } else {
+    pet.chubbiness = Math.round(clamp(pet.chubbiness + food.chub, 0, 100, 28));
+    if (food.chub > 0 && pet.chubbiness >= 68) {
+      pet.weightKg = Math.min(15, Math.max(pet.weightKg || 4, 5));
+    }
+  }
+
   pet.lastNeedsTickAt = Date.now();
   pet.daily.fedToday = (pet.daily.fedToday || 0) + 1;
   pet.daily.petInteractionsToday = (pet.daily.petInteractionsToday || 0) + 1;
 
-  return { ok: true, full: false, noMoney: false, pet: savePetState(pet, true), anim: 'feed', foodIco: food.ico, isTreat: food.chub > 0 };
+  return { ok: true, full: false, overfed, noMoney: false, pet: savePetState(pet, true), anim: 'feed', foodIco: food.ico, isTreat: food.chub > 0 };
 }
 
 export function finishPetBath() {
   const pet = applyLazyNeedsDecay(loadPetState());
-  const wasDirty = pet.hygiene < 95 || pet.dirtSpots > 0;
-  pet.hygiene = 100; pet.dirtSpots = 0;
-  pet.mood = Math.round(clamp(pet.mood + (wasDirty ? 10 : 4), 40, 100, 100));
+  const wasDirty = pet.hygiene < 95 || pet.dirtSpots > 0 || (pet.poopCount || 0) > 0;
+  pet.hygiene = 100;
+  pet.dirtSpots = 0;
+  pet.poopCount = 0;
+  pet.mood = Math.round(clamp(pet.mood + (wasDirty ? 12 : 4), 40, 100, 100));
   pet.lastNeedsTickAt = Date.now();
   pet.daily.washedToday = (pet.daily.washedToday || 0) + 1;
   pet.daily.petInteractionsToday = (pet.daily.petInteractionsToday || 0) + 1;
   if (wasDirty) pet.xp += 6;
   return { ok: true, pet: savePetState(pet, true), anim: 'clean' };
+}
+
+export function cleanOnePoop() {
+  const pet = applyLazyNeedsDecay(loadPetState());
+  if ((pet.poopCount || 0) <= 0) return { ok: false, pet };
+  pet.poopCount = Math.max(0, pet.poopCount - 1);
+  pet.hygiene = Math.round(clamp(pet.hygiene + 18, 25, 100, 100));
+  pet.mood = Math.round(clamp(pet.mood + 6, 40, 100, 100));
+  pet.xp += 3;
+  pet.lastNeedsTickAt = Date.now();
+  pet.daily.petInteractionsToday = (pet.daily.petInteractionsToday || 0) + 1;
+  return { ok: true, pet: savePetState(pet, true) };
 }
 
 export function togglePetSleep() {
@@ -176,10 +208,11 @@ export function recordBallBounce() {
 
 export function getNeedThoughtIcon(pet) {
   if (pet.isSleeping) return null;
+  if ((pet.poopCount || 0) > 0) return '💩';
   if (pet.hygiene < 58 || pet.dirtSpots >= 2) return '🫧';
   if (pet.hunger < 58) return '🍏';
   if (pet.energy < 48) return '🌙';
-  if (pet.chubbiness >= 74) return '⚽';
+  if ((pet.weightKg || 4) >= 6 || pet.chubbiness >= 72) return '🏋️';
   return null;
 }
 
