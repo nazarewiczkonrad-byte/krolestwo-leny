@@ -1,16 +1,17 @@
 {
   "id": "./",
-  "name": "Królestwo Leny — Pupil i Gry dla Oczu",
+  "name": "Królestwo Leny — 3D Pupil i Gry dla Oczu",
   "short_name": "Królestwo Leny",
-  "description": "Platforma domowego treningu wzroku (33 minigry, Gwiezdne Dropy i True Pou).",
+  "description": "Platforma domowego treningu wzroku (33 minigry, 3D Pupil i Gwiezdne Dropy).",
   "lang": "pl",
   "dir": "ltr",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
   "orientation": "landscape",
-  "background_color": "#0d1326",
-  "theme_color": "#17153b",
+  "background_color": "#141740",
+  "theme_color": "#141740",
   "categories": ["education", "games"],
   "icons": [
     {
