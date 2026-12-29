@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v10.0 — Lobby 3D „Melodie Stadium” + Pełnoekranowa Szatnia + Przymierzalnia 3D (Krok 5)
- * Re-eksport SHOP_CATEGORIES / SHOP_ITEMS z wardrobe_grid.js | Zero bocznej szuflady
+ * Królestwo Leny v11.0 — Lobby 2.5D „Super-Premium Brawl Stars” (Lena + Mruczek + Portal)
+ * Automatyczny fallback do mountWorld3D | Pełnoekranowa Szatnia + Przymierzalnia 3D
  */
 
 import {
@@ -12,6 +12,7 @@ import {
   applyLazyNeedsDecay, feedPet, finishPetBath, cleanOnePoop,
   togglePetSleep, tickActiveSleepBoost, recordBallBounce
 } from './needs.js';
+import { mountStage25D } from './stage_25d.js';
 import { mountWorld3D } from './three_world.js';
 import { resumeAllThreeViewports } from './three_engine.js';
 import { openStarDropModal } from './drops.js';
@@ -242,7 +243,8 @@ export function renderKingdomView(container, callbacks = {}) {
       </div>
     </div>`;
 
-  worldCtrl = mountWorld3D(container.querySelector('#kl-world-host'), {
+  const hostEl = container.querySelector('#kl-world-host');
+  const stageCallbacks = {
     getPetState: () => cachedPet, getRoom: () => room,
     onPetTap: () => {
       hapticPou(); const p = loadPetState(); if (p.isSleeping) { p.isSleeping = false; savePetState(p, true); syncCloudQuiet(); renderHud(); return; }
@@ -262,6 +264,17 @@ export function renderKingdomView(container, callbacks = {}) {
     onSoapAdd: () => hapticPou(),
     onBathClean: () => { hapticPou(); finishPetBath(); syncCloudQuiet(); renderHud(); },
     onLampToggle: () => { hapticTap(); togglePetSleep(); syncCloudQuiet(); renderHud(); }
+  };
+
+  let fallbackUsed = false;
+  worldCtrl = mountStage25D(hostEl, {
+    ...stageCallbacks,
+    onFallbackTo3D: () => {
+      if (fallbackUsed || !hostEl.isConnected) return;
+      fallbackUsed = true;
+      worldCtrl?.destroy();
+      worldCtrl = mountWorld3D(hostEl, stageCallbacks);
+    }
   });
 
   const openGlasses = () => { hapticTap(); openModeChoiceModal({ showCancel: true, onSelect: () => { callbacks.onStateChanged?.(); renderHud(); } }); };
