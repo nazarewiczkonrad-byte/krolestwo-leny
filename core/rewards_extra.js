@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v7.2 — Tajemnicza Pocztówka z 9 Puzzli & Królewski Dyplom Leny
- * Krok 13.4 | Pomocniczy moduł dla core/rewards.js (czysty SVG + druk Dyplomu)
+ * Królestwo Leny v8.0 — Tajemnicza Pocztówka z 9 Puzzli & Królewski Dyplom Leny
+ * Krok 9 | Pomocniczy moduł dla core/rewards.js (czysty SVG + czysty wydruk A4 Dyplomu)
  */
 
 import { getTodayKey, POSTCARD_IDS } from './storage.js';
@@ -79,12 +79,12 @@ export function buildPostcardTabHtml(pet) {
 
   return `
     <p style="margin:4px 0 10px;font-size:0.86rem;color:#c7d4f2;">
-      Każda ukończona runda dla oczu (i Gwiezdne Dropy!) odsłania 1 puzzel tajemniczego obrazka!
+      Każda ukończona runda dla oczu (i Gwiezdne Dropy 3D!) odsłania 1 puzzel tajemniczego obrazka!
     </p>
     <div class="kl-pc-wrap">
       <div class="kl-pc-head">
-        <strong style="color:#ffe39d;">${escapeHtml(info.title)}</strong>
-        <span style="font-size:0.82rem;font-weight:800;color:#9bf3b4;">${tiles} / 9 puzzli</span>
+        <strong style="color:#ffe680;">${escapeHtml(info.title)}</strong>
+        <span style="font-size:0.82rem;font-weight:900;color:#9bf3b4;">${tiles} / 9 puzzli</span>
       </div>
       <div class="kl-pc-stage">
         ${info.svg}
@@ -94,7 +94,7 @@ export function buildPostcardTabHtml(pet) {
         ? '<button type="button" class="kl-rw-btn kl-rw-btn-gold" style="width:100%;margin-top:10px;" id="kl-rw-claim-pc">🎁 Odbierz Nagrodę Pocztówki! (+35 💎, +25 XP)</button>'
         : `<div style="font-size:0.8rem;color:#b8c8ec;margin-top:8px;">Jeszcze <strong>${9 - tiles}</strong> ${9 - tiles === 1 ? 'puzzel' : 'puzzli'} do pełnego obrazka i nagrody 💎!</div>`}
     </div>
-    ${doneBadges ? `<div style="margin-top:12px;"><strong style="font-size:0.84rem;color:#ffe5a3;">📚 Odkryte Pocztówki:</strong><div class="kl-rw-row" style="margin-top:6px;">${doneBadges}</div></div>` : ''}`;
+    ${doneBadges ? `<div style="margin-top:12px;"><strong style="font-size:0.84rem;color:#ffe680;">📚 Odkryte Pocztówki:</strong><div class="kl-rw-row" style="margin-top:6px;">${doneBadges}</div></div>` : ''}`;
 }
 
 export function openRoyalDiplomaModal(pet, { rgStars = 0, plStars = 0, masterTitle = '' } = {}) {
@@ -111,7 +111,7 @@ export function openRoyalDiplomaModal(pet, { rgStars = 0, plStars = 0, masterTit
       <div style="font-size:2.4rem;line-height:1;">👑</div>
       <h2>Królewski Dyplom Mistrzyni Oczu</h2>
       <p style="margin:4px 0 10px;font-size:0.95rem;color:#ffe9b8;">
-        Uroczyście przyznany dla <strong>Leny</strong> oraz jej dzielnego Pupila <strong>${escapeHtml(pet?.petName || 'Mruczek')}</strong>!
+        Uroczyście przyznany dla <strong>Leny</strong> oraz jej dzielnego 3D Pupila <strong>${escapeHtml(pet?.petName || 'Mruczek')}</strong>!
       </p>
       <div class="kl-dip-grid">
         <div class="kl-dip-box"><span>Tytuł</span><strong>${escapeHtml(masterTitle)}</strong></div>
@@ -121,7 +121,7 @@ export function openRoyalDiplomaModal(pet, { rgStars = 0, plStars = 0, masterTit
         <div class="kl-dip-box"><span>Roślinki w Ogródku</span><strong>🌸 ${pet?.gardenPlant?.blooms?.length || 0} rozkwitów</strong></div>
         <div class="kl-dip-box"><span>Puchar Rodziny</span><strong>Lena ${cup.lenaWins} : ${cup.parentWins} Rodzic</strong></div>
       </div>
-      <div style="font-size:0.78rem;color:#b8c8ec;margin-top:10px;">Data wystawienia: <strong>${escapeHtml(getTodayKey())}</strong> • Królestwo Leny v7.2</div>
+      <div style="font-size:0.78rem;color:#b8c8ec;margin-top:10px;">Data wystawienia: <strong>${escapeHtml(getTodayKey())}</strong> • Królestwo Leny v8.0</div>
       <div class="kl-dip-actions">
         <button type="button" class="kl-rw-btn kl-rw-btn-gold" id="kl-dip-print">🖨️ Drukuj / Zapisz PDF</button>
         <button type="button" class="kl-rw-btn" id="kl-dip-close">✖ Zamknij</button>
