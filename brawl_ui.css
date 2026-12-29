@@ -1,0 +1,242 @@
+/* ==========================================================================
+   Królestwo Leny v8.0 — Komiksowe UI 3D w stylu „Brawl Stars”
+   Krok 7 | Dotyczy wyłącznie Świata Zewnętrznego (ZERO wpływu na 33 gry 2D!)
+   ========================================================================== */
+
+:root {
+  --bs-ink-dark: #12172c;
+  --bs-outline: #11162a;
+  --bs-gold-top: #ffe44d;
+  --bs-gold-mid: #ffab1f;
+  --bs-gold-bot: #e67608;
+  --bs-gold-sh: #873e03;
+  --bs-blue-top: #52d2ff;
+  --bs-blue-bot: #2173d9;
+  --bs-blue-sh: #103e80;
+  --bs-pink-top: #ff7ac6;
+  --bs-pink-bot: #c4299b;
+  --bs-pink-sh: #6e1058;
+  --bs-green-top: #6ff2a6;
+  --bs-green-bot: #21a661;
+  --bs-green-sh: #0c5932;
+}
+
+@keyframes bsPulsePlay {
+  0%, 100% { transform: skewX(-7deg) scale(1); }
+  50% { transform: skewX(-7deg) scale(1.035); }
+}
+
+@keyframes bsBobDrop {
+  0%, 100% { transform: skewX(-6deg) translateY(0); }
+  50% { transform: skewX(-6deg) translateY(-4px); }
+}
+
+/* Tło aplikacji w soczystym stylu areny Brawl Stars */
+html, body {
+  background:
+    repeating-linear-gradient(-32deg, rgba(255,255,255,0.03) 0 18px, transparent 18px 42px),
+    radial-gradient(circle at 50% 18%, #344cb5 0%, #1d2b6e 52%, #10173d 100%) !important;
+  background-attachment: fixed !important;
+}
+
+/* Górny HUD w stylu Brawl Stars */
+.topbar {
+  background: linear-gradient(180deg, rgba(22, 31, 74, 0.96), rgba(14, 20, 48, 0.96)) !important;
+  border-bottom: 3px solid var(--bs-outline) !important;
+  box-shadow: 0 5px 18px rgba(4, 8, 26, 0.55) !important;
+}
+
+.topbar h1 {
+  font-weight: 900 !important;
+  letter-spacing: 0.4px !important;
+  color: #fff6d6 !important;
+  text-shadow: 0 2px 0 var(--bs-outline), 0 0 10px rgba(255, 212, 71, 0.25);
+}
+
+.brawl-lvl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: linear-gradient(180deg, #4b6cf0, #2a40a8);
+  border: 2px solid var(--bs-outline);
+  box-shadow: 0 3px 0 var(--bs-outline), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 9px;
+  transform: skewX(-6deg);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Zakładki nawigacji 3D */
+.ntab {
+  border: 2.5px solid var(--bs-outline) !important;
+  border-radius: 12px !important;
+  background: linear-gradient(180deg, #32468f, #1d295c) !important;
+  color: #eef4ff !important;
+  font-weight: 900 !important;
+  text-shadow: 0 1.5px 0 rgba(10, 14, 30, 0.8);
+  box-shadow: 0 4px 0 var(--bs-outline), inset 0 2px 0 rgba(255, 255, 255, 0.24) !important;
+  transform: skewX(-5deg);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease !important;
+}
+
+.ntab:hover:not(:disabled) {
+  filter: brightness(1.1);
+  transform: skewX(-5deg) translateY(-1px) !important;
+}
+
+.ntab:active:not(:disabled) {
+  transform: skewX(-5deg) translateY(2px) !important;
+  box-shadow: 0 1px 0 var(--bs-outline) !important;
+}
+
+.ntab.active {
+  background: linear-gradient(180deg, var(--bs-gold-top) 0%, var(--bs-gold-mid) 65%, var(--bs-gold-bot) 100%) !important;
+  color: #1f1102 !important;
+  text-shadow: none !important;
+  border-color: var(--bs-outline) !important;
+  box-shadow: 0 4px 0 var(--bs-gold-sh), inset 0 2.5px 0 rgba(255, 255, 255, 0.6) !important;
+}
+
+#top-glasses-btn {
+  background: linear-gradient(180deg, #ffe55c, #f59b14) !important;
+  color: #1f1102 !important;
+  border: 2.5px solid var(--bs-outline) !important;
+  box-shadow: 0 4px 0 var(--bs-gold-sh), inset 0 2px 0 rgba(255, 255, 255, 0.55) !important;
+  text-shadow: none !important;
+}
+
+/* Wielki przycisk GRAJ i Gwiezdny Drop w 3D Lobby */
+.kl-tp-play-hero {
+  animation: bsPulsePlay 2.4s ease-in-out infinite;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.kl-tp-play-hero:active {
+  animation: none;
+}
+
+.kl-tp-play-hero.locked {
+  animation: none;
+  text-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.6);
+}
+
+.kl-tp-drop-float {
+  animation: bsBobDrop 1.7s ease-in-out infinite;
+  box-shadow: 0 4px 0 var(--bs-gold-sh), 0 0 18px rgba(255, 206, 58, 0.55) !important;
+}
+
+.kl-tp-dock-btn,
+.kl-tp-ico-btn,
+.kl-tp-trick-btn,
+.kl-tp-arrow {
+  box-shadow: 0 4px 0 var(--bs-outline), inset 0 2px 0 rgba(255, 255, 255, 0.25) !important;
+  transition: transform 0.08s ease, box-shadow 0.08s ease !important;
+}
+
+.kl-tp-dock-btn:active,
+.kl-tp-ico-btn:active,
+.kl-tp-trick-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--bs-outline) !important;
+}
+
+/* Komiksowe karty w zakładkach Graj, Nagrody i Modale (bez dotykania .game-stage!) */
+.card,
+.kl-gcard,
+.kl-hub-banner,
+.kl-goal-card,
+.kl-lock-card,
+.modal-card {
+  border: 2.5px solid var(--bs-outline) !important;
+  box-shadow: 0 7px 0 rgba(9, 13, 30, 0.85), 0 14px 28px rgba(4, 8, 24, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+.kl-gcard {
+  background: linear-gradient(160deg, #253470 0%, #16204a 100%) !important;
+  border-radius: 20px !important;
+}
+
+.kl-gcard.patch-card {
+  background: linear-gradient(160deg, #1d447a 0%, #13284f 100%) !important;
+}
+
+.kl-gcard-title {
+  color: #ffe87a !important;
+  text-shadow: 0 2px 0 var(--bs-outline);
+}
+
+.kl-prev-box {
+  border: 2.5px solid var(--bs-outline) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+/* Przyciski akcji Brawl Stars */
+.kl-play-btn,
+.btn-gold {
+  border: 2.5px solid var(--bs-outline) !important;
+  background: linear-gradient(180deg, var(--bs-gold-top) 0%, var(--bs-gold-mid) 62%, var(--bs-gold-bot) 100%) !important;
+  color: #1f1102 !important;
+  font-weight: 900 !important;
+  box-shadow: 0 5px 0 var(--bs-gold-sh), inset 0 2.5px 0 rgba(255, 255, 255, 0.55) !important;
+  transition: transform 0.08s ease, box-shadow 0.08s ease !important;
+}
+
+.kl-play-btn:active:not(:disabled),
+.btn-gold:active:not(:disabled) {
+  transform: translateY(3px) !important;
+  box-shadow: 0 2px 0 var(--bs-gold-sh) !important;
+}
+
+.kl-play-btn.patch-btn,
+.btn-sky {
+  background: linear-gradient(180deg, var(--bs-blue-top) 0%, var(--bs-blue-bot) 100%) !important;
+  color: #081833 !important;
+  box-shadow: 0 5px 0 var(--bs-blue-sh), inset 0 2.5px 0 rgba(255, 255, 255, 0.5) !important;
+}
+
+.kl-duel-btn,
+.kl-surprise-btn,
+.btn-pink {
+  border: 2.5px solid var(--bs-outline) !important;
+  background: linear-gradient(180deg, var(--bs-pink-top) 0%, var(--bs-pink-bot) 100%) !important;
+  color: #ffffff !important;
+  font-weight: 900 !important;
+  text-shadow: 0 1.5px 0 rgba(40, 6, 30, 0.75);
+  box-shadow: 0 4px 0 var(--bs-pink-sh), inset 0 2px 0 rgba(255, 255, 255, 0.4) !important;
+}
+
+.kl-duel-btn.weekend {
+  background: linear-gradient(180deg, #ff9933 0%, #c9268a 100%) !important;
+}
+
+.btn-ok {
+  border: 2.5px solid var(--bs-outline) !important;
+  background: linear-gradient(180deg, var(--bs-green-top) 0%, var(--bs-green-bot) 100%) !important;
+  color: #062614 !important;
+  box-shadow: 0 4px 0 var(--bs-green-sh), inset 0 2px 0 rgba(255, 255, 255, 0.45) !important;
+}
+
+.kl-lvl-btn {
+  border: 2px solid var(--bs-outline) !important;
+  box-shadow: 0 3px 0 rgba(9, 13, 28, 0.85);
+}
+
+.kl-lvl-btn.active {
+  background: linear-gradient(180deg, var(--bs-gold-top), var(--bs-gold-bot)) !important;
+  color: #1f1102 !important;
+  box-shadow: 0 3px 0 var(--bs-gold-sh);
+}
+
+/* Zachowanie 100% czystości wydruku PDF A4 dla okulisty i Dyplomu */
+@media print {
+  html, body { background: #fff !important; color: #000 !important; }
+  .card, .kl-gcard, .brawl-lvl-pill, .ntab, .modal-card {
+    background: #fff !important; color: #000 !important;
+    box-shadow: none !important; transform: none !important;
+    border: 1px solid #999 !important; text-shadow: none !important;
+  }
+}
