@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v9.0 — Kontroler 3D Lobby: 4 Strefy Dotyku, Dymki Osobowości, Mini-Gra Piłki & Fallback 2D
- * Krok 2 | Łączy three_engine + three_stage + three_pet + three_wardrobe + three_fx + pet_mind
+ * Królestwo Leny v9.00 — Główny Kontroler 3D Lobby (4 Strefy Dotyku, Interaktywne Mebelki, Biedronka & Piłka)
+ * Krok 10A | Łączy three_engine + three_stage + three_pet + three_wardrobe + three_fx + pet_mind + fallback 2D
  */
 
 import { loadParentConfig, loadPetState, savePetState } from './storage.js';
@@ -11,7 +11,10 @@ import { createThreeWardrobe } from './three_wardrobe.js';
 import { createThreeFx } from './three_fx.js';
 import { mountWorldScene } from './world.js';
 import { createPetSpeechBubble, getGreetingBubble, getZoneReactionSpeech, getBallStreakSpeech } from './pet_mind.js';
-import { hapticSneeze, hapticTickle, hapticBubble, hapticBounce, hapticCloset, hapticRecord } from './haptics.js';
+import {
+  hapticSneeze, hapticTickle, hapticBubble, hapticBounce,
+  hapticCloset, hapticRecord, hapticChest, hapticTap
+} from './haptics.js';
 import { flyTokensToTarget } from './ui_juice.js';
 
 function findHitRole(hits) {
@@ -106,6 +109,25 @@ export function mountWorld3D(hostEl, opts = {}) {
                 flyTokensToTarget({ toEl: document.getElementById('bs-emeralds'), icon: '💎', count: 5 });
                 speech.say('🌠 Złapana gwiazda! +3 💎!', 2400); opts.onStarCatch?.();
               }
+              return;
+            }
+            if (role === 'garden_bonus') {
+              const pos = stage?.claimGardenBonus();
+              if (pos) {
+                fx?.triggerBurstAt(pos, 'star', '🐞');
+                hapticChest();
+                flyTokensToTarget({ toEl: document.getElementById('bs-emeralds'), icon: '💎', count: 6 });
+                speech.say('🐞 Skarb w ogródku! +5 💎!', 2500);
+                opts.onGardenBonus?.();
+              }
+              return;
+            }
+            if (role.startsWith('decor_')) {
+              hapticTap();
+              const msg = stage?.interactDecor(role);
+              if (msg) speech.say(msg, 2200);
+              if (role === 'decor_bear') fx?.triggerZoneReaction('head');
+              if (role === 'decor_shelf') opts.onOpenCollection?.();
               return;
             }
             if (role === 'poop') { fx?.triggerCelebration('clean', '✨'); speech.say('Ale czyściutko! ✨', 2000); opts.onPoopTap?.(); return; }
