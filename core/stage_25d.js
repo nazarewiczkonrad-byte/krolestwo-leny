@@ -1,7 +1,6 @@
 /**
- * Królestwo Leny v11.2 — Silnik 2.5D „LIVE CHROMA VIDEO + TOY-BOX PHYSICS”
- * Odtwarza assets/video/lena_idle.mp4 (+ auto-detect happy/mruczek!) w WebGL Chroma-Key 60 fps
- * Płynny cross-fade, sprężyny, głaskanie, portal, iskry, Fotobudka PNG | 100% cisza
+ * Królestwo Leny v11.3 — Silnik 2.5D „LIVE CHROMA VIDEO + TOY-BOX PHYSICS”
+ * Pełna klatka bez ucinania (overflow:visible + auto aspect-ratio) | 100% cisza
  */
 
 import { clamp } from './storage.js';
@@ -9,11 +8,11 @@ import { pauseAllThreeViewports } from './three_engine.js';
 import { createChromaVideoLayer } from './chroma_video.js';
 
 export const STAGE_ASSETS = Object.freeze({
-  bgPortal:     './assets/img/stage_portal.png',
-  lenaIdle:     './assets/img/lena_idle.png',
-  lenaHappy:    './assets/img/lena_happy.png',
-  lenaVictory:  './assets/img/lena_victory.png',
-  mruczekIdle:  './assets/img/mruczek_idle.png',
+  bgPortal:       './assets/img/stage_portal.png',
+  lenaIdle:       './assets/img/lena_idle.png',
+  lenaHappy:      './assets/img/lena_happy.png',
+  lenaVictory:    './assets/img/lena_victory.png',
+  mruczekIdle:    './assets/img/mruczek_idle.png',
   vidLenaIdle:    './assets/video/lena_idle.mp4',
   vidLenaHappy:   './assets/video/lena_happy.mp4',
   vidMruczekIdle: './assets/video/mruczek_idle.mp4'
@@ -123,7 +122,8 @@ function makeSpring(k = 240, d = 17) {
 }
 
 function ensureStage25DStyles() {
-  if (document.getElementById('kl-s25-styles')) return;
+  const existing = document.getElementById('kl-s25-styles');
+  if (existing) existing.remove();
   const s = document.createElement('style');
   s.id = 'kl-s25-styles';
   s.textContent = `
@@ -140,22 +140,23 @@ function ensureStage25DStyles() {
     .s25-rays { position:absolute; left:50%; top:44%; width:min(90vh,700px); height:min(90vh,700px); transform:translate(-50%,-50%); pointer-events:none; opacity:0.16; background:repeating-conic-gradient(from 0deg, rgba(255,246,180,0.65) 0deg 8deg, rgba(255,255,255,0) 8deg 24deg); -webkit-mask-image:radial-gradient(circle, #000 0%, rgba(0,0,0,0) 64%); mask-image:radial-gradient(circle, #000 0%, rgba(0,0,0,0) 64%); animation:s25Rays 34s linear infinite; mix-blend-mode:screen; }
     @keyframes s25Rays { from { transform:translate(-50%,-50%) rotate(0deg); } to { transform:translate(-50%,-50%) rotate(360deg); } }
     .s25-fx-cv { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:6; }
-    .s25-stage { position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:center; padding-bottom:clamp(48px, 10vh, 88px); z-index:3; pointer-events:none; will-change:transform; }
-    .s25-actors { position:relative; display:flex; align-items:flex-end; justify-content:center; height:min(72vh, 450px); }
-    .s25-hero-wrap { position:relative; height:100%; aspect-ratio:1/1; pointer-events:auto; cursor:pointer; z-index:3; -webkit-tap-highlight-color:transparent; }
-    .s25-pet-wrap { position:relative; height:40%; aspect-ratio:1/1; margin-left:-16%; margin-bottom:3%; pointer-events:auto; cursor:pointer; z-index:4; -webkit-tap-highlight-color:transparent; }
+    .s25-stage { position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:center; padding-bottom:clamp(48px, 10vh, 88px); z-index:3; pointer-events:none; will-change:transform; overflow:visible; }
+    .s25-actors { position:relative; display:flex; align-items:flex-end; justify-content:center; height:min(72vh, 450px); overflow:visible; }
+    .s25-hero-wrap { position:relative; height:100%; aspect-ratio:1/1; pointer-events:auto; cursor:pointer; z-index:3; overflow:visible; -webkit-tap-highlight-color:transparent; }
+    .s25-pet-wrap { position:relative; height:42%; aspect-ratio:1/1; margin-left:-12%; margin-bottom:2%; pointer-events:auto; cursor:pointer; z-index:4; overflow:visible; -webkit-tap-highlight-color:transparent; }
     .s25-shadow { position:absolute; bottom:4%; left:50%; width:54%; height:12%; border-radius:50%; transform:translateX(-50%); background:radial-gradient(ellipse, rgba(6,10,32,0.62) 0%, rgba(6,10,32,0.22) 55%, rgba(6,10,32,0) 78%); pointer-events:none; will-change:transform,opacity; }
     .s25-shadow.pet { width:62%; height:14%; bottom:2%; }
     .s25-ring { position:absolute; bottom:6%; left:50%; width:52%; height:14%; border-radius:50%; border:3.5px solid #ffe866; opacity:0; transform:translateX(-50%) scale(0.4); pointer-events:none; box-shadow:0 0 12px rgba(255,232,102,0.8); }
     .s25-ring.go { animation:s25RingOut .52s cubic-bezier(.16,.88,.32,1) forwards; }
     @keyframes s25RingOut { 0% { opacity:0.92; transform:translateX(-50%) scale(0.42); } 100% { opacity:0; transform:translateX(-50%) scale(1.75); } }
-    .s25-rig { position:absolute; inset:0; transform-origin:50% 94%; will-change:transform,filter; }
+    .s25-rig { position:absolute; inset:0; overflow:visible; transform-origin:50% 94%; will-change:transform,filter; }
     .s25-rig.mood-sunset { filter:drop-shadow(0 -2px 10px rgba(255,214,130,0.26)); }
     .s25-rig.mood-day { filter:brightness(1.04) saturate(1.06) drop-shadow(0 -2px 12px rgba(135,230,255,0.32)); }
     .s25-rig.mood-night { filter:brightness(0.92) saturate(1.06) drop-shadow(0 -2px 14px rgba(125,211,252,0.44)); }
     .s25-rig.mood-sleep { filter:brightness(0.78) saturate(0.84) drop-shadow(0 -2px 8px rgba(125,211,252,0.2)); }
     .s25-layer { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:center bottom; pointer-events:none; transition:opacity 240ms ease-out; will-change:opacity; }
-    .s25-layer.vid { transform:scale(1.12); transform-origin:50% 94%; }
+    /* Wideo wyśrodkowane z pełną, nieuciętą proporcją (9:16, 1:1 i 16:9!) */
+    .s25-layer.vid { inset:auto; bottom:0; left:50%; height:100%; width:auto; max-width:none; transform:translateX(-50%); transform-origin:50% 94%; }
     .s25-layer.hidden { opacity:0; }
     .s25-layer.shown { opacity:1; }
     .s25-flash { position:absolute; inset:8%; border-radius:50%; pointer-events:none; opacity:0; background:radial-gradient(circle, rgba(255,255,255,0.68) 0%, rgba(255,236,128,0.25) 45%, rgba(255,255,255,0) 72%); mix-blend-mode:screen; transition:opacity 180ms ease; }
@@ -368,7 +369,6 @@ export function mountStage25D(host, callbacks = {}) {
     if (id === 'juggle') spawnBurst(0.48, 0.34, 16, 'star');
   };
 
-  // 1) Natychmiast ładujemy obrazy PNG jako błyskawiczny start + fallback
   Promise.all([
     loadImageEl(STAGE_ASSETS.bgPortal),
     getCleanSpriteUrl(STAGE_ASSETS.lenaIdle),
@@ -386,27 +386,19 @@ export function mountStage25D(host, callbacks = {}) {
     applyPoseLayers();
   });
 
-  // 2) Równolegle odpalamy żywe pętle WebGL Chroma-Key (samo się włączy gdy gotowe!)
   vidIdle = createChromaVideoLayer(cvVidIdle, {
     src: STAGE_ASSETS.vidLenaIdle,
-    keyColor: 'green',
-    keyLow: 0.08,
-    keyHigh: 0.25,
+    keyColor: 'green', keyLow: 0.08, keyHigh: 0.25,
     onReady: () => { if (!destroyed) applyPoseLayers(); }
   });
-  // Automatycznie wykrywa przyszłe pliki lena_happy.mp4 i mruczek_idle.mp4!
   vidHappy = createChromaVideoLayer(cvVidHappy, {
     src: STAGE_ASSETS.vidLenaHappy,
-    keyColor: 'green',
-    keyLow: 0.08,
-    keyHigh: 0.25,
+    keyColor: 'green', keyLow: 0.08, keyHigh: 0.25,
     onReady: () => { if (!destroyed && activePose === 'happy') applyPoseLayers(); }
   });
   vidPet = createChromaVideoLayer(cvVidPet, {
     src: STAGE_ASSETS.vidMruczekIdle,
-    keyColor: 'magenta',
-    keyLow: 0.1,
-    keyHigh: 0.26,
+    keyColor: 'magenta', keyLow: 0.1, keyHigh: 0.26,
     onReady: () => {
       if (destroyed) return;
       setShow(petImg, false);
@@ -466,10 +458,7 @@ export function mountStage25D(host, callbacks = {}) {
     const dt = Math.min(0.04, Math.max(0, (now - prev) / 1000));
     prev = now; clock += dt;
 
-    // Klatka Chroma-Key WebGL (60 fps, tylko aktywna warstwa!)
-    vidIdle?.tick();
-    vidHappy?.tick();
-    vidPet?.tick();
+    vidIdle?.tick(); vidHappy?.tick(); vidPet?.tick();
 
     smoothX += (pointerX - smoothX) * Math.min(1, dt * 7);
     smoothY += (pointerY - smoothY) * Math.min(1, dt * 7);
@@ -495,7 +484,6 @@ export function mountStage25D(host, callbacks = {}) {
     hY.step(dt); hSx.step(dt); hSy.step(dt); hRot.step(dt); hX.step(dt);
     pY.step(dt); pSx.step(dt); pSy.step(dt); pRot.step(dt);
 
-    // Przy żywym wideo zostawiamy mniejszy sztuczny oddech (wideo już oddycha naturalnie!)
     const videoLive = Boolean(vidIdle?.isReady() && activePose === 'idle');
     const breathAmp = videoLive ? 0.005 : 0.017;
     const swayAmp = videoLive ? 0.55 : 1.55;
