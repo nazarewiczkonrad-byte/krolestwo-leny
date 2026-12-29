@@ -1,5 +1,5 @@
 /**
- * Królestwo Leny — Główny Silnik Gier 60fps (v8.21: ZERO banera Fullscreen Chrome + Odłamki X/7)
+ * Królestwo Leny — Główny Silnik Gier 60fps (v8.22: ZERO ekranu "Obróć telefon" + ZERO banera Fullscreen)
  * 100% klinicznie czyste Canvas 2D | ZERO dźwięku | Delikatna haptyka + izolowana tura Rodzica
  */
 
@@ -39,8 +39,7 @@ import {
   openPatchSelfCheckModal,
   openBreak202020Modal,
   openDailyLimitModal,
-  createVisibilityGuard,
-  isPortraitSmallScreen
+  createVisibilityGuard
 } from './safety.js';
 import {
   isHapticsEnabled,
@@ -293,7 +292,6 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     <div class="kl-eng-overlay hidden" id="kl-eng-overlay"></div>`;
   document.body.appendChild(stage);
 
-  // Bez natywnego requestFullscreen() -> ZERO czarnego banera Chrome na ekranie gry!
   try { window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ }
 
   const canvas = stage.querySelector('#kl-game-canvas');
@@ -418,31 +416,22 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     overlay.querySelector('#kl-btn-abort')?.addEventListener('click', abortAndExit);
   }
 
-  function showPortraitOverlay() {
-    overlay.classList.remove('hidden');
-    overlay.innerHTML = `<div class="kl-eng-card"><h2>📱 Obróć telefon bokiem!</h2><p>Gry działają w układzie poziomym.</p><div class="kl-eng-actions"><button type="button" class="kl-eng-btn kl-eng-btn-danger" id="kl-btn-abort-p">✖ Wróć</button></div></div>`;
-    overlay.querySelector('#kl-btn-abort-p')?.addEventListener('click', abortAndExit);
-  }
-
   function pauseGame(reasonText = '') {
-    if (state === 'finished' || state === 'paused' || state === 'portrait') return;
+    if (state === 'finished' || state === 'paused') return;
     stopHaptics(); stateBeforeInterrupt = state; state = 'paused';
     telemetry.pause(performance.now()); updateCursorVisibility(); showPauseOverlay(reasonText);
   }
 
   function resumeGame() {
     if (state !== 'paused') return;
-    if (isPortraitSmallScreen()) { state = 'portrait'; showPortraitOverlay(); return; }
     overlay.classList.add('hidden'); overlay.innerHTML = '';
     state = stateBeforeInterrupt; lastFrameRaw = performance.now();
     telemetry.resume(lastFrameRaw); updateCursorVisibility();
   }
 
-  function checkOrientation() {
-    refreshSizeMult(); if (state === 'finished') return;
-    if (isPortraitSmallScreen()) {
-      if (state !== 'portrait') { if (state !== 'paused') { stateBeforeInterrupt = state; telemetry.pause(performance.now()); } stopHaptics(); state = 'portrait'; updateCursorVisibility(); showPortraitOverlay(); }
-    } else if (state === 'portrait') { state = 'paused'; showPauseOverlay('Ekran obrócony! Kliknij „Wznów grę”.'); }
+  function onStageResize() {
+    refreshSizeMult();
+    try { window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ }
   }
 
   function abortAndExit() { stopHaptics(); telemetry.markAborted(); cleanup(); onExit?.({ aborted: true }); }
@@ -667,8 +656,8 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   window.addEventListener('mousemove', onMouseMove);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
-  window.addEventListener('resize', checkOrientation);
-  window.addEventListener('orientationchange', checkOrientation);
+  window.addEventListener('resize', onStageResize);
+  window.addEventListener('orientationchange', onStageResize);
 
   const destroyVisGuard = createVisibilityGuard({ onPause: () => { if (state === 'playing' || state === 'countdown') pauseGame('Aplikacja została zminimalizowana — runda wstrzymana.'); } });
 
@@ -708,7 +697,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     rafId = window.requestAnimationFrame(tick);
     const dt = Math.min(0.04, Math.max(0, (rawNow - lastFrameRaw) / 1000));
     lastFrameRaw = rawNow;
-    if (state === 'paused' || state === 'portrait' || state === 'finished') return;
+    if (state === 'paused' || state === 'finished') return;
 
     if (state === 'countdown') {
       countdownSec -= dt; api.now = effNow; drawCountdownScene();
@@ -749,7 +738,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('pointercancel', onPointerUp);
     window.removeEventListener('mousemove', onMouseMove);
     window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp);
-    window.removeEventListener('resize', checkOrientation); window.removeEventListener('orientationchange', checkOrientation);
+    window.removeEventListener('resize', onStageResize); window.removeEventListener('orientationchange', onStageResize);
     try {
       if (document.fullscreenElement === stage && document.exitFullscreen) document.exitFullscreen().catch(() => {});
       window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {});
@@ -759,6 +748,6 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   }
 
   activeEngineDestroy = cleanup;
-  updateCursorVisibility(); checkOrientation();
+  updateCursorVisibility(); onStageResize();
   rafId = window.requestAnimationFrame(tick);
 }
