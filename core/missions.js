@@ -1,16 +1,13 @@
 /**
- * Królestwo Leny MAX — 12 Misji Dziennych, 3 Skrzynie Dnia, 5 Wysp (270⭐ na PL) i Album 50 Odznak!
- * Krok 9.6b (v6.0) | Czysty ES Module
+ * Królestwo Leny v8.2 — Zadania Dzienne na Odłamki (X/7 do 3D Dropu) & Animowany Odbiór Prezentów
+ * Koniec z przeładowaniem: 50 Odznak przeniesione do zakładki Kolekcja, każde odebranie pokazuje animowany modal!
  */
 
 import {
-  clamp,
-  loadPetState,
-  savePetState,
-  loadSessions,
-  calcLevelFromXp,
-  getGameStars
+  clamp, loadPetState, savePetState, loadSessions,
+  calcLevelFromXp, getGameStars, addDropShards, DROP_SHARDS_NEEDED
 } from './storage.js';
+import { openRewardRevealModal } from './drops.js';
 import { ISLANDS, getGamesByIsland } from '../games/registry.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 
@@ -23,36 +20,36 @@ function escapeHtml(str) {
 function getIslandStarsCount(pet, islandId) {
   return getGamesByIsland(islandId).reduce((sum, g) => sum + getGameStars(pet, g.id).total, 0);
 }
-
 function getRgStarsCount(pet) {
   return ISLANDS.filter((i) => i.mode === 'dichoptic').reduce((sum, i) => sum + getIslandStarsCount(pet, i.id), 0);
 }
 
+// Małe etapy dają Odłamki Gwiazd (1/7 do 3D Dropu) + niewielki bonus diamentów!
 export const DAILY_MISSIONS = Object.freeze([
-  { id: 'm_round1',  ico: '🎮', title: 'Rozgrzewka: ukończ 1 rundę dziś',           target: 1,  xp: 15, emeralds: 10, get: (p) => p.daily.roundsToday || 0 },
-  { id: 'm_round3',  ico: '⚡', title: 'Trzy fale: ukończ 3 rundy dziś',            target: 3,  xp: 25, emeralds: 15, get: (p) => p.daily.roundsToday || 0 },
-  { id: 'm_round6',  ico: '🔥', title: 'Super seria: ukończ 6 rund dziś',           target: 6,  xp: 35, emeralds: 20, get: (p) => p.daily.roundsToday || 0 },
-  { id: 'm_time10',  ico: '⏱️', title: '10 minut treningu oczu dziś',               target: 10, xp: 30, emeralds: 18, get: (p) => Math.floor((p.daily.playSec || 0) / 60) },
-  { id: 'm_games2',  ico: '🗺️', title: 'Odkrywczyni: zagraj w 2 różne gry dziś',    target: 2,  xp: 25, emeralds: 15, get: (p) => (p.daily.gamesPlayedToday || []).length },
-  { id: 'm_stars4',  ico: '⭐', title: 'Łowczyni gwiazdek: zdobądź 4⭐ dziś',       target: 4,  xp: 25, emeralds: 16, get: (p) => p.daily.starsEarnedToday || 0 },
-  { id: 'm_acc80',   ico: '🎯', title: 'Sokoli wzrok: runda z celnością ≥80%',      target: 1,  xp: 30, emeralds: 18, get: (p) => p.daily.highAccRoundsToday || 0 },
-  { id: 'm_fusion3', ico: '💫', title: 'Moc Fuzji: złap 3 obiekty Fuzji dziś',      target: 3,  xp: 30, emeralds: 20, get: (p) => p.daily.fusionCaughtToday || 0 },
-  { id: 'm_break1',  ico: '🌿', title: 'Przerwa 20-20-20: daj oczom odpocząć!',     target: 1,  xp: 25, emeralds: 15, get: (p) => p.daily.breaksCompleted || 0 },
-  { id: 'm_pet2',    ico: '💛', title: 'Opieka: nakarm, umyj lub pogłaszcz 2 razy', target: 2,  xp: 15, emeralds: 10, get: (p) => p.daily.petInteractionsToday || 0 },
-  { id: 'm_pl1',     ico: '🩹', title: 'Trening w Taśmie: ukończ 1 ćwiczenie PL',   target: 1,  xp: 30, emeralds: 18, get: (p) => p.daily.plRoundsToday || 0 },
-  { id: 'm_pact1',   ico: '🌊', title: 'Akcja bez R/G: ukończ 1 grę akcji w taśmie',target: 1,  xp: 25, emeralds: 15, get: (p) => p.daily.patchActionRoundsToday || 0 }
+  { id: 'm_round1',  ico: '🎮', title: 'Rozgrzewka: ukończ 1 rundę dziś',           target: 1,  shards: 1, xp: 10, emeralds: 6,  get: (p) => p.daily.roundsToday || 0 },
+  { id: 'm_round3',  ico: '⚡', title: 'Trzy fale: ukończ 3 rundy dziś',            target: 3,  shards: 1, xp: 15, emeralds: 8,  get: (p) => p.daily.roundsToday || 0 },
+  { id: 'm_round6',  ico: '🔥', title: 'Super seria: ukończ 6 rund dziś',           target: 6,  shards: 2, xp: 25, emeralds: 12, get: (p) => p.daily.roundsToday || 0 },
+  { id: 'm_time10',  ico: '⏱️', title: '10 minut treningu oczu dziś',               target: 10, shards: 2, xp: 20, emeralds: 10, get: (p) => Math.floor((p.daily.playSec || 0) / 60) },
+  { id: 'm_games2',  ico: '🗺️', title: 'Odkrywczyni: zagraj w 2 różne gry dziś',    target: 2,  shards: 1, xp: 15, emeralds: 8,  get: (p) => (p.daily.gamesPlayedToday || []).length },
+  { id: 'm_stars4',  ico: '⭐', title: 'Łowczyni gwiazdek: zdobądź 4⭐ dziś',       target: 4,  shards: 1, xp: 15, emeralds: 8,  get: (p) => p.daily.starsEarnedToday || 0 },
+  { id: 'm_acc80',   ico: '🎯', title: 'Sokoli wzrok: runda z celnością ≥80%',      target: 1,  shards: 1, xp: 18, emeralds: 9,  get: (p) => p.daily.highAccRoundsToday || 0 },
+  { id: 'm_fusion3', ico: '💫', title: 'Moc Fuzji: złap 3 obiekty Fuzji dziś',      target: 3,  shards: 1, xp: 18, emeralds: 10, get: (p) => p.daily.fusionCaughtToday || 0 },
+  { id: 'm_break1',  ico: '🌿', title: 'Przerwa 20-20-20: daj oczom odpocząć!',     target: 1,  shards: 1, xp: 15, emeralds: 8,  get: (p) => p.daily.breaksCompleted || 0 },
+  { id: 'm_pet2',    ico: '💛', title: 'Opieka: nakarm, umyj lub pogłaszcz 2 razy', target: 2,  shards: 1, xp: 10, emeralds: 5,  get: (p) => p.daily.petInteractionsToday || 0 },
+  { id: 'm_pl1',     ico: '🩹', title: 'Trening w Taśmie: ukończ 1 ćwiczenie PL',   target: 1,  shards: 1, xp: 18, emeralds: 9,  get: (p) => p.daily.plRoundsToday || 0 },
+  { id: 'm_pact1',   ico: '🌊', title: 'Akcja bez R/G: ukończ 1 grę akcji w taśmie',target: 1,  shards: 1, xp: 15, emeralds: 8,  get: (p) => p.daily.patchActionRoundsToday || 0 }
 ]);
 
 export const DAILY_CHESTS = Object.freeze([
-  { id: 'bronze', ico: '🥉', name: 'Skrzynia 3/12',  need: 3,  emeralds: 40,  xp: 20 },
-  { id: 'silver', ico: '🥈', name: 'Skrzynia 6/12',  need: 6,  emeralds: 80,  xp: 35 },
-  { id: 'gold',   ico: '👑', name: 'Skrzynia 10/12', need: 10, emeralds: 150, xp: 60 }
+  { id: 'bronze', ico: '🥉', name: 'Skrzynia 3/12',  need: 3,  shards: 2, emeralds: 18, xp: 15 },
+  { id: 'silver', ico: '🥈', name: 'Skrzynia 6/12',  need: 6,  shards: 3, emeralds: 30, xp: 25 },
+  { id: 'gold',   ico: '👑', name: 'Skrzynia 10/12', need: 10, shards: 7, emeralds: 45, xp: 45 }
 ]);
 
 export const ISLAND_CHEST_TIERS = Object.freeze([
-  { need: 15, emeralds: 45,  xp: 25, ico: '🎁' },
-  { need: 40, emeralds: 95,  xp: 45, ico: '💎' },
-  { need: 80, emeralds: 180, xp: 80, ico: '👑' }
+  { need: 15, shards: 2, emeralds: 20, xp: 20, ico: '🎁' },
+  { need: 40, shards: 4, emeralds: 40, xp: 35, ico: '💎' },
+  { need: 80, shards: 7, emeralds: 75, xp: 60, ico: '👑' }
 ]);
 
 export const BADGES_CATALOG = Object.freeze([
@@ -96,22 +93,20 @@ export const BADGES_CATALOG = Object.freeze([
   { id: 'b_it8',  ico: '👗', name: 'Mała Stylistka',      desc: 'Posiadaj 8 elementów w Szafie',   check: (p) => (p.ownedItems || []).length >= 8 },
   { id: 'b_it20', ico: '✨', name: 'Kolekcjonerka 20+',   desc: 'Posiadaj 20 elementów w Szafie',  check: (p) => (p.ownedItems || []).length >= 20 },
   { id: 'b_ch3',  ico: '🎁', name: 'Królowa Misji',       desc: 'Otwórz Złotą Skrzynię 10/12',     check: (p) => (p.daily.chestsClaimed || []).includes('gold') },
-  { id: 'b_pl1',    ico: '🌊', name: 'Pierwsza Łatka Gabora', desc: 'Ukończ rundę Łatek Gabora w taśmie', check: (p, s) => Boolean((p.stars?.gabor && Object.values(p.stars.gabor).some((v) => v >= 1)) || s.some((x) => x.gameId === 'gabor')) },
-  { id: 'b_pl_con', ico: '👁️', name: 'Mistrzyni Kontrastu',   desc: 'Próg ≤25% w Gaborze lub Landolt C',  check: (p) => Boolean((p.plBestThresholds?.gabor && p.plBestThresholds.gabor <= 25) || (p.plBestThresholds?.hunt && p.plBestThresholds.hunt <= 25)) },
-  { id: 'b_pl_crd', ico: '🧱', name: 'Pogromczyni Ścisku',    desc: 'Próg odstępu ≤1,25× w E w Ścisku',   check: (p) => Boolean(p.plBestThresholds?.crowding && p.plBestThresholds.crowding <= 1.25) },
-  { id: 'b_pl_ver', ico: '📏', name: 'Laserowe Oko Vernier',  desc: 'Przesunięcie ≤1,1 mm w Vernier',     check: (p) => Boolean(p.plBestThresholds?.vernier && p.plBestThresholds.vernier <= 1.1) },
-  { id: 'b_dual',   ico: '🏅', name: 'Bohaterka Obu Trybów',  desc: 'R/G + Matowa Taśma jednego dnia!',   check: (p) => (p.daily.dichopticRoundsToday || 0) >= 1 && (p.daily.patchRoundsToday || 0) >= 1 },
-  { id: 'b_care_fed',   ico: '🍎', name: 'Kuchmistrzyni', desc: 'Nakarm pupila 3 razy w 1 dzień',    check: (p) => (p.daily.fedToday || 0) >= 3 },
-  { id: 'b_care_bath',  ico: '🛁', name: 'Czyścioszek',   desc: 'Wykąp pupila gąbką i prysznicem!',  check: (p) => (p.daily.washedToday || 0) >= 1 },
-  { id: 'b_care_sleep', ico: '🌙', name: 'Dobranocka',    desc: 'Połóż pupila spać w sypialni!',     check: (p) => (p.daily.sleptToday || 0) >= 1 },
-  { id: 'b_pl_mot',     ico: '✨', name: 'Mistrzyni Świetlików', desc: 'Ukończ rundę Świetlików MOT', check: (p, s) => Boolean((p.stars?.mot && Object.values(p.stars.mot).some((v) => v >= 1)) || s.some((x) => x.gameId === 'mot')) },
-  { id: 'b_pl_read',    ico: '📖', name: 'Mistrzyni Czytania',   desc: 'Próg ≤1,40× w Wykreślance Liter', check: (p) => Boolean(p.plBestThresholds?.reading && p.plBestThresholds.reading <= 1.4) }
+  { id: 'b_pl1',  ico: '🌊', name: 'Pierwsza Łatka Gabora', desc: 'Ukończ rundę Łatek Gabora w taśmie', check: (p, s) => Boolean((p.stars?.gabor && Object.values(p.stars.gabor).some((v) => v >= 1)) || s.some((x) => x.gameId === 'gabor')) },
+  { id: 'b_pl_con',ico: '👁️',name: 'Mistrzyni Kontrastu',   desc: 'Próg ≤25% w Gaborze lub Landolt C',  check: (p) => Boolean((p.plBestThresholds?.gabor && p.plBestThresholds.gabor <= 25) || (p.plBestThresholds?.hunt && p.plBestThresholds.hunt <= 25)) },
+  { id: 'b_pl_crd',ico: '🧱',name: 'Pogromczyni Ścisku',    desc: 'Próg odstępu ≤1,25× w E w Ścisku',   check: (p) => Boolean(p.plBestThresholds?.crowding && p.plBestThresholds.crowding <= 1.25) },
+  { id: 'b_pl_ver',ico: '📏',name: 'Laserowe Oko Vernier',  desc: 'Przesunięcie ≤1,1 mm w Vernier',     check: (p) => Boolean(p.plBestThresholds?.vernier && p.plBestThresholds.vernier <= 1.1) },
+  { id: 'b_dual',  ico: '🏅',name: 'Bohaterka Obu Trybów',  desc: 'R/G + Matowa Taśma jednego dnia!',   check: (p) => (p.daily.dichopticRoundsToday || 0) >= 1 && (p.daily.patchRoundsToday || 0) >= 1 },
+  { id: 'b_care_fed',  ico: '🍎', name: 'Kuchmistrzyni', desc: 'Nakarm pupila 3 razy w 1 dzień',    check: (p) => (p.daily.fedToday || 0) >= 3 },
+  { id: 'b_care_bath', ico: '🛁', name: 'Czyścioszek',   desc: 'Wykąp pupila gąbką i prysznicem!',  check: (p) => (p.daily.washedToday || 0) >= 1 },
+  { id: 'b_care_sleep',ico: '🌙', name: 'Dobranocka',    desc: 'Połóż pupila spać w sypialni!',     check: (p) => (p.daily.sleptToday || 0) >= 1 },
+  { id: 'b_pl_mot',    ico: '✨', name: 'Mistrzyni Świetlików', desc: 'Ukończ rundę Świetlików MOT', check: (p, s) => Boolean((p.stars?.mot && Object.values(p.stars.mot).some((v) => v >= 1)) || s.some((x) => x.gameId === 'mot')) },
+  { id: 'b_pl_read',   ico: '📖', name: 'Mistrzyni Czytania',   desc: 'Próg ≤1,40× w Wykreślance Liter', check: (p) => Boolean(p.plBestThresholds?.reading && p.plBestThresholds.reading <= 1.4) }
 ]);
 
 export function evaluateBadges(pet = loadPetState()) {
-  const sessions = loadSessions();
-  const owned = new Set(pet.badges || []);
-  let added = 0;
+  const sessions = loadSessions(); const owned = new Set(pet.badges || []); let added = 0;
   for (const b of BADGES_CATALOG) {
     if (owned.has(b.id)) continue;
     try { if (b.check(pet, sessions)) { owned.add(b.id); added += 1; } } catch { /* ok */ }
@@ -138,86 +133,95 @@ function syncCloudQuiet() { if (isCloudConfigured()) syncPetState().catch(() => 
 
 function ensureMissionStyles() {
   if (document.getElementById('kl-mis-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'kl-mis-styles';
+  const style = document.createElement('style'); style.id = 'kl-mis-styles';
   style.textContent = `
     .kl-mis-sec { margin-top:12px; }
-    .kl-mis-h { margin:0 0 8px; font-size:0.96rem; font-weight:800; color:#ffe39d; }
-    .kl-mis-chests { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:9px; margin-bottom:12px; }
-    .kl-mis-chest { background:rgba(10,16,34,.82); border:1.5px solid rgba(255,255,255,.14); border-radius:14px; padding:11px; text-align:center; display:flex; flex-direction:column; gap:5px; }
-    .kl-mis-chest.ready { border-color:#ffd978; background:linear-gradient(155deg,rgba(68,54,20,.72),rgba(18,24,48,.92)); }
+    .kl-mis-h { margin:0 0 8px; font-size:0.94rem; font-weight:900; color:#ffe680; }
+    .kl-mis-chests { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:9px; margin-bottom:10px; }
+    .kl-mis-chest { background:#121b3d; border:2px solid #1b2754; border-radius:14px; padding:10px; text-align:center; display:flex; flex-direction:column; gap:5px; }
+    .kl-mis-chest.ready { border-color:#ffe047; background:linear-gradient(155deg,#523e16,#1b244d); }
     .kl-mis-chest.done { border-color:rgba(102,224,158,.45); opacity:.8; }
     .kl-mis-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr)); gap:9px; }
-    .kl-mis-row { background:rgba(10,16,34,.82); border:1.5px solid rgba(255,255,255,.13); border-radius:14px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; }
-    .kl-mis-row.ready { border-color:#ffd978; }
-    .kl-mis-row.done { border-color:rgba(102,224,158,.4); opacity:.78; }
-    .kl-mis-bar { width:100%; height:7px; border-radius:999px; background:rgba(255,255,255,.1); overflow:hidden; }
-    .kl-mis-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#62d49a,#f5c65b); }
-    .kl-bdg-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,138px),1fr)); gap:8px; }
-    .kl-bdg { background:rgba(10,16,34,.72); border:1.5px solid rgba(255,255,255,.1); border-radius:13px; padding:9px 8px; text-align:center; opacity:.5; }
-    .kl-bdg.earned { opacity:1; border-color:rgba(246,206,114,.55); background:linear-gradient(160deg,rgba(54,44,20,.55),rgba(16,22,46,.9)); }
+    .kl-mis-row { background:#121b3d; border:2px solid #1b2754; border-radius:14px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; }
+    .kl-mis-row.ready { border-color:#ffe047; background:linear-gradient(155deg,#3d321c,#141d42); }
+    .kl-mis-row.done { border-color:rgba(102,224,158,.4); opacity:.74; }
+    .kl-mis-bar { width:100%; height:7px; border-radius:999px; background:rgba(0,0,0,.35); overflow:hidden; }
+    .kl-mis-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#5ee89b,#ffe047); }
   `;
   document.head.appendChild(style);
 }
 
-export function renderMissionsSection(hostEl, { onRewardClaimed, onMessage } = {}) {
+export function renderMissionsSection(hostEl, { onRewardClaimed } = {}) {
   if (!hostEl) return;
   ensureMissionStyles();
-
   const pet = evaluateBadges(loadPetState());
   const claimedM = pet.daily?.missionsClaimed || [];
   const claimedC = pet.daily?.chestsClaimed || [];
   const claimedI = pet.islandChestsClaimed || [];
-  const earnedBadges = new Set(pet.badges || []);
+
+  // Sortujemy zadania: gotowe do odbioru na samej górze, ukończone na dole!
+  const sortedMissions = [...DAILY_MISSIONS].sort((a, b) => {
+    const aDone = claimedM.includes(a.id) ? 2 : (a.get(pet) >= a.target ? 0 : 1);
+    const bDone = claimedM.includes(b.id) ? 2 : (b.get(pet) >= b.target ? 0 : 1);
+    return aDone - bDone;
+  });
 
   const chestsHtml = DAILY_CHESTS.map((ch) => {
-    const done = claimedC.includes(ch.id);
-    const ready = !done && claimedM.length >= ch.need;
-    return `<div class="kl-mis-chest ${done ? 'done' : (ready ? 'ready' : '')}"><div style="font-size:1.55rem;">${ch.ico}</div><strong style="font-size:0.86rem;color:#ffe5a3;">${ch.name}</strong><span style="font-size:0.76rem;color:#c5d2ef;">+${ch.emeralds} 💎 • +${ch.xp} XP</span>${done ? '<span style="font-size:0.76rem;color:#8cf2ad;font-weight:800;">✓ Otwarta</span>' : (ready ? `<button type="button" class="kl-pou-btn kl-pou-btn-gold" data-claim-chest="${ch.id}">🎁 Otwórz!</button>` : `<span style="font-size:0.75rem;color:#9eb0d8;">${claimedM.length} / ${ch.need} misji</span>`)}</div>`;
+    const done = claimedC.includes(ch.id); const ready = !done && claimedM.length >= ch.need;
+    const rewardLabel = ch.shards >= DROP_SHARDS_NEEDED ? '🌟 3D Drop!' : `⭐ +${ch.shards}/${DROP_SHARDS_NEEDED} Drop`;
+    return `<div class="kl-mis-chest ${done ? 'done' : (ready ? 'ready' : '')}"><div style="font-size:1.5rem;">${ch.ico}</div><strong style="font-size:0.84rem;color:#ffe680;">${ch.name}</strong><span style="font-size:0.74rem;color:#c9d8f5;">${rewardLabel} • +${ch.emeralds}💎</span>${done ? '<span style="font-size:0.76rem;color:#8cf2ad;font-weight:900;">✓ Otwarta</span>' : (ready ? `<button type="button" class="kl-pou-btn kl-pou-btn-gold" data-claim-chest="${ch.id}">🎁 Otwórz!</button>` : `<span style="font-size:0.74rem;color:#9eb0d8;">${claimedM.length} / ${ch.need} zadań</span>`)}</div>`;
   }).join('');
 
-  const missionsHtml = DAILY_MISSIONS.map((m) => {
-    const cur = Math.min(m.target, m.get(pet));
-    const pct = Math.round(clamp((cur / m.target) * 100, 0, 100, 0));
-    const done = claimedM.includes(m.id);
-    const ready = !done && cur >= m.target;
-    return `<div class="kl-mis-row ${done ? 'done' : (ready ? 'ready' : '')}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><strong style="font-size:0.84rem;color:#fff6df;">${m.ico} ${escapeHtml(m.title)}</strong><span style="font-size:0.74rem;color:#ffe39d;white-space:nowrap;">+${m.emeralds}💎 +${m.xp}XP</span></div><div class="kl-mis-bar"><div class="kl-mis-fill" style="width:${pct}%;"></div></div><div style="display:flex;justify-content:space-between;align-items:center;font-size:0.74rem;color:#b8c7ea;"><span>Postęp: ${cur} / ${m.target}</span>${done ? '<span style="color:#8cf2ad;font-weight:800;">✓ Odebrano</span>' : (ready ? `<button type="button" class="kl-pou-btn kl-pou-btn-gold" style="padding:5px 10px;font-size:0.76rem;" data-claim-mis="${m.id}">🎁 Odbierz</button>` : '<span>W toku</span>')}</div></div>`;
+  const missionsHtml = sortedMissions.map((m) => {
+    const cur = Math.min(m.target, m.get(pet)); const pct = Math.round(clamp((cur / m.target) * 100, 0, 100, 0));
+    const done = claimedM.includes(m.id); const ready = !done && cur >= m.target;
+    return `<div class="kl-mis-row ${done ? 'done' : (ready ? 'ready' : '')}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><strong style="font-size:0.83rem;color:#fff6df;">${m.ico} ${escapeHtml(m.title)}</strong><span style="font-size:0.73rem;color:#ffe680;white-space:nowrap;">⭐+${m.shards} • +${m.emeralds}💎</span></div><div class="kl-mis-bar"><div class="kl-mis-fill" style="width:${pct}%;"></div></div><div style="display:flex;justify-content:space-between;align-items:center;font-size:0.74rem;color:#b8c7ea;"><span>Postęp: ${cur} / ${m.target}</span>${done ? '<span style="color:#8cf2ad;font-weight:900;">✓ Odebrano</span>' : (ready ? `<button type="button" class="kl-pou-btn kl-pou-btn-gold" style="padding:5px 11px;font-size:0.76rem;" data-claim-mis="${m.id}">🎁 Odbierz</button>` : '<span>W toku</span>')}</div></div>`;
   }).join('');
 
   const islandChestsHtml = ISLANDS.map((isl) => {
     const stars = getIslandStarsCount(pet, isl.id);
-    const maxStars = isl.id === 5 ? getGamesByIsland(5).length * 30 : 180;
     const btns = ISLAND_CHEST_TIERS.map((tier) => {
-      const key = `island${isl.id}_${tier.need}`;
-      const done = claimedI.includes(key);
-      const ready = !done && stars >= tier.need;
+      const key = `island${isl.id}_${tier.need}`; const done = claimedI.includes(key); const ready = !done && stars >= tier.need;
       if (done) return `<span class="kl-pou-pill" style="opacity:.65;cursor:default;">✓ ${tier.need}⭐</span>`;
-      if (ready) return `<button type="button" class="kl-pou-btn kl-pou-btn-gold" style="padding:5px 10px;font-size:0.76rem;" data-claim-isl="${key}">${tier.ico} ${tier.need}⭐ (+${tier.emeralds}💎)</button>`;
-      return `<span class="kl-pou-pill" style="opacity:.55;cursor:default;">🔒 ${tier.need}⭐</span>`;
+      if (ready) return `<button type="button" class="kl-pou-btn kl-pou-btn-gold" style="padding:5px 10px;font-size:0.75rem;" data-claim-isl="${key}">${tier.ico} ${tier.need}⭐</button>`;
+      return `<span class="kl-pou-pill" style="opacity:.5;cursor:default;">🔒 ${tier.need}⭐</span>`;
     }).join('');
-    return `<div class="kl-mis-row"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong style="font-size:0.84rem;color:#ffe5a3;">${isl.icon} ${escapeHtml(isl.shortName)}</strong><span style="font-size:0.78rem;color:#c9d6f2;">⭐ ${stars} / ${maxStars}</span></div><div class="kl-pou-row">${btns}</div></div>`;
+    return `<div class="kl-mis-row"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong style="font-size:0.83rem;color:#ffe680;">${isl.icon} ${escapeHtml(isl.shortName)}</strong><span style="font-size:0.76rem;color:#c9d6f2;">⭐ ${stars}</span></div><div class="kl-pou-row">${btns}</div></div>`;
   }).join('');
 
-  const badgesHtml = BADGES_CATALOG.map((b) => `<div class="kl-bdg ${earnedBadges.has(b.id) ? 'earned' : ''}"><div style="font-size:1.4rem;">${b.ico}</div><div style="font-size:0.76rem;font-weight:800;color:#fff4d8;margin-top:3px;">${escapeHtml(b.name)}</div><div style="font-size:0.68rem;color:#b8c7ea;margin-top:2px;">${escapeHtml(b.desc)}</div></div>`).join('');
-
   hostEl.innerHTML = `
-    <div class="kl-mis-sec"><h4 class="kl-mis-h">🎁 3 Skrzynie Dnia (odebrane misje: ${claimedM.length} / 12)</h4><div class="kl-mis-chests">${chestsHtml}</div></div>
-    <div class="kl-mis-sec"><h4 class="kl-mis-h">📋 12 Misji Dziennych (R/G + Matowa Taśma)</h4><div class="kl-mis-list">${missionsHtml}</div></div>
-    <div class="kl-mis-sec"><h4 class="kl-mis-h">🏝️ Skrzynie Gwiazdek na 5 Wyspach (15⭐ / 40⭐ / 80⭐)</h4><div class="kl-mis-list">${islandChestsHtml}</div></div>
-    <div class="kl-mis-sec"><h4 class="kl-mis-h">🏅 Album Odznak (${earnedBadges.size} / ${BADGES_CATALOG.length})</h4><div class="kl-bdg-grid">${badgesHtml}</div></div>`;
+    <div class="kl-mis-sec"><h4 class="kl-mis-h">🎁 Skrzynie Dnia (${claimedM.length}/12 zadań)</h4><div class="kl-mis-chests">${chestsHtml}</div></div>
+    <div class="kl-mis-sec"><h4 class="kl-mis-h">📋 Zadania Dzienne (zbieraj Odłamki ⭐ do 3D Dropu!)</h4><div class="kl-mis-list">${missionsHtml}</div></div>
+    <div class="kl-mis-sec"><h4 class="kl-mis-h">🏝️ Skrzynie Gwiazdek na Wyspach</h4><div class="kl-mis-list">${islandChestsHtml}</div></div>`;
 
   hostEl.querySelectorAll('[data-claim-mis]').forEach((b) => b.addEventListener('click', () => {
     const m = DAILY_MISSIONS.find((x) => x.id === b.dataset.claimMis); if (!m) return;
     const p = loadPetState(); if (p.daily.missionsClaimed.includes(m.id) || m.get(p) < m.target) return;
     p.daily.missionsClaimed.push(m.id); p.emeralds += m.emeralds; p.xp += m.xp; p.level = calcLevelFromXp(p.xp);
-    savePetState(p, true); syncCloudQuiet(); onMessage?.(`🎁 Misja ukończona! +${m.emeralds} 💎 i +${m.xp} XP!`); onRewardClaimed?.('levelup');
+    savePetState(p, true);
+    const sh = addDropShards(m.shards, { level: 5, stars: 2 });
+    syncCloudQuiet();
+    openRewardRevealModal({
+      title: `ZADANIE UKOŃCZONE!`, icon: m.ico,
+      lines: [`⭐ +${m.shards} Odłamek do 3D Dropu!`, `💎 +${m.emeralds} Szmaragdów`, `✨ +${m.xp} XP`],
+      shardsAfter: sh.shardsAfter, dropReady: sh.dropsForged > 0,
+      onClose: () => onRewardClaimed?.()
+    });
   }));
 
   hostEl.querySelectorAll('[data-claim-chest]').forEach((b) => b.addEventListener('click', () => {
     const ch = DAILY_CHESTS.find((x) => x.id === b.dataset.claimChest); if (!ch) return;
     const p = loadPetState(); if (p.daily.chestsClaimed.includes(ch.id) || p.daily.missionsClaimed.length < ch.need) return;
     p.daily.chestsClaimed.push(ch.id); p.emeralds += ch.emeralds; p.xp += ch.xp; p.level = calcLevelFromXp(p.xp);
-    savePetState(p, true); syncCloudQuiet(); onMessage?.(`🎉 Otwarto ${ch.name}! +${ch.emeralds} 💎 i +${ch.xp} XP!`); onRewardClaimed?.('levelup');
+    savePetState(p, true);
+    const sh = addDropShards(ch.shards, { level: ch.need >= 10 ? 8 : 6, stars: 3 });
+    syncCloudQuiet();
+    openRewardRevealModal({
+      title: `OTWARTO: ${ch.name}!`, icon: ch.ico,
+      lines: [ch.shards >= DROP_SHARDS_NEEDED ? '🌟 WYKUTO 3D GWIEZDNY DROP!' : `⭐ +${ch.shards} Odłamki do 3D Dropu!`, `💎 +${ch.emeralds} Szmaragdów`, `✨ +${ch.xp} XP`],
+      shardsAfter: sh.shardsAfter, dropReady: sh.dropsForged > 0,
+      onClose: () => onRewardClaimed?.()
+    });
   }));
 
   hostEl.querySelectorAll('[data-claim-isl]').forEach((b) => b.addEventListener('click', () => {
@@ -226,6 +230,14 @@ export function renderMissionsSection(hostEl, { onRewardClaimed, onMessage } = {
     const tier = ISLAND_CHEST_TIERS.find((t) => t.need === need); if (!tier) return;
     const p = loadPetState(); if (p.islandChestsClaimed.includes(b.dataset.claimIsl) || getIslandStarsCount(p, islId) < need) return;
     p.islandChestsClaimed.push(b.dataset.claimIsl); p.emeralds += tier.emeralds; p.xp += tier.xp; p.level = calcLevelFromXp(p.xp);
-    savePetState(p, true); syncCloudQuiet(); onMessage?.(`🏝️ Skrzynia Wyspy ${islId} (${need}⭐): +${tier.emeralds} 💎 i +${tier.xp} XP!`); onRewardClaimed?.('levelup');
+    savePetState(p, true);
+    const sh = addDropShards(tier.shards, { level: need >= 80 ? 9 : 6, stars: 3 });
+    syncCloudQuiet();
+    openRewardRevealModal({
+      title: `SKRZYNIA WYSPY ${islId} (${need}⭐)!`, icon: tier.ico,
+      lines: [tier.shards >= DROP_SHARDS_NEEDED ? '🌟 WYKUTO 3D GWIEZDNY DROP!' : `⭐ +${tier.shards} Odłamki do 3D Dropu!`, `💎 +${tier.emeralds} Szmaragdów`, `✨ +${tier.xp} XP`],
+      shardsAfter: sh.shardsAfter, dropReady: sh.dropsForged > 0,
+      onClose: () => onRewardClaimed?.()
+    });
   }));
 }
