@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v7.00: Żywy Świat & Soczysta Gra!)
- * Krok 11.6 | 33 gry (24 R/G + 9 badawczych PL + 8 Akcji bez R/G) + pełnoekranowy True Pou
+ * Królestwo Leny — Główny router aplikacji (v7.10: Animowane Miniatury, 3 Tryby Okularów, Siłownia)
+ * Krok 12.3b | 33 gry (24 R/G + 9 badawczych PL + 8 Akcji bez R/G) + pełnoekranowy True Pou
  */
 
 import {
@@ -16,10 +16,12 @@ import {
   getMaxUnlockedLevel,
   getPlBestThreshold,
   grantSurpriseBonus,
+  applyGymWeightLoss,
   loadUiState,
   saveUiState,
   setSelectedTherapyMode,
-  isModePromptNeeded
+  setSelectedGlassesMode,
+  isGlassesPromptNeeded
 } from './core/storage.js';
 import { renderKingdomView } from './core/pou.js';
 import {
@@ -31,8 +33,14 @@ import { renderCalibrationView } from './core/calibration.js';
 import { renderSettingsView, isParentUnlocked, lockParentPanel } from './core/settings.js';
 import { launchGameSession } from './core/engine.js';
 import { renderProgressView, renderCompareView, evaluateAutoBalance } from './core/compare.js';
-import { buildModeSwitchBarHtml, bindModeSwitchBar, openModeChoiceModal } from './core/modegate.js';
+import {
+  buildModeSwitchBarHtml,
+  bindModeSwitchBar,
+  openModeChoiceModal,
+  getGlassesSvg
+} from './core/modegate.js';
 import { buildAdventureCardHtml, bindAdventureCard } from './core/adventure.js';
+import { PREV_W, PREV_H, getShortGameHint, mountGamePreviews } from './core/previews.js';
 import { hapticTap } from './core/haptics.js';
 import {
   isCloudConfigured,
@@ -52,8 +60,9 @@ import {
   loadGameModule
 } from './games/registry.js';
 
-export const APP_VERSION = 'v7.00';
+export const APP_VERSION = 'v7.10';
 const DUEL_GAME_IDS = new Set(['catcher', 'hockey', 'breaker', 'tictactoe']);
+const GYM_GAME_IDS = new Set(['catcher', 'starflight', 'hockey', 'breaker', 'fishing', 'racer', 'juggling', 'mole']);
 const $ = (id) => document.getElementById(id);
 
 function syncViewportHeight() {
@@ -82,8 +91,12 @@ function formatPlBest(gameId, val) {
   return `${Math.round(v)}%`;
 }
 
-function pickSurpriseGame(activeMode, pet, ui, cfg) {
-  const pool = GAMES_CATALOG.filter((g) => g.available && (activeMode === 'patch' ? (g.mode === 'patch' || g.patchReady) : g.mode === 'dichoptic'));
+function pickSystemGame(activeMode, pet, ui, cfg, gymOnly = false) {
+  let pool = GAMES_CATALOG.filter((g) => g.available && (activeMode === 'patch' ? (g.mode === 'patch' || g.patchReady) : g.mode === 'dichoptic'));
+  if (gymOnly) {
+    const gymPool = pool.filter((g) => GYM_GAME_IDS.has(g.id));
+    if (gymPool.length > 0) pool = gymPool;
+  }
   if (!pool.length) return null;
 
   const sessions = loadSessions();
@@ -148,13 +161,14 @@ function ensureHubStyles() {
     .kl-isl-btn.active { background:linear-gradient(155deg,rgba(64,52,22,.82),rgba(28,35,66,.92)); border-color:#ffd978; }
     .kl-isl-name { font-weight:800; font-size:0.94rem; color:#ffe6a6; }
     .kl-isl-meta { font-size:0.79rem; color:#b9c7e8; margin-top:3px; }
-    .kl-games-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:13px; }
-    .kl-gcard { background:linear-gradient(155deg,rgba(22,31,58,.88),rgba(13,19,38,.93)); border:1.5px solid rgba(246,206,114,.36); border-radius:20px; padding:15px; display:flex; flex-direction:column; gap:10px; box-shadow:0 12px 28px rgba(4,7,18,.4); }
+    .kl-games-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr)); gap:13px; }
+    .kl-gcard { background:linear-gradient(155deg,rgba(22,31,58,.88),rgba(13,19,38,.93)); border:1.5px solid rgba(246,206,114,.36); border-radius:20px; padding:14px; display:flex; flex-direction:column; gap:9px; box-shadow:0 12px 28px rgba(4,7,18,.4); }
     .kl-gcard.patch-card { border-color:rgba(135,196,255,.42); background:linear-gradient(155deg,rgba(24,38,66,.90),rgba(13,20,38,.94)); }
-    .kl-gcard-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
-    .kl-gcard-title { margin:0; font-size:1.1rem; font-weight:800; color:#ffe5a3; }
-    .kl-gcard-tag { font-size:0.77rem; color:#aebde2; margin-top:2px; }
-    .kl-gcard-desc { margin:0; font-size:0.86rem; color:#d2dcf4; line-height:1.42; }
+    .kl-gcard-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .kl-gcard-title { margin:0; font-size:1.05rem; font-weight:800; color:#ffe5a3; }
+    .kl-prev-box { width:100%; border-radius:14px; overflow:hidden; border:1.5px solid rgba(255,255,255,.16); background:#070a14; }
+    .kl-prev-cv { display:block; width:100%; height:auto; aspect-ratio:300 / 136; }
+    .kl-gcard-hint { font-size:0.84rem; font-weight:700; color:#dce6ff; background:rgba(10,16,34,.66); border-radius:10px; padding:6px 9px; text-align:center; }
     .kl-lvl-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
     .kl-lvl-btn { appearance:none; border:1px solid rgba(255,255,255,.18); background:rgba(10,16,34,.82); color:#e4ecff; border-radius:10px; padding:6px 2px; font-size:0.78rem; font-weight:800; cursor:pointer; touch-action:manipulation; display:flex; flex-direction:column; align-items:center; line-height:1.15; }
     .kl-lvl-btn.active { background:linear-gradient(180deg,#f3c45f,#cc9129); color:#1c1304; border-color:#ffeaad; }
@@ -165,10 +179,11 @@ function ensureHubStyles() {
     .kl-play-btn.patch-btn { background:linear-gradient(180deg,#8ec8ff,#4f91e0); border-color:#dceeff; color:#0b182c; }
     .kl-play-btn:disabled { opacity:.55; cursor:not-allowed; }
     .kl-duel-btn { appearance:none; width:100%; border:1.5px solid rgba(255,186,232,.52); background:linear-gradient(135deg,rgba(128,50,145,.92),rgba(66,44,128,.95)); color:#fff3fc; font-weight:800; font-size:0.86rem; padding:9px 12px; border-radius:12px; cursor:pointer; touch-action:manipulation; }
-    .kl-duel-btn:hover:not(:disabled) { filter:brightness(1.1); }
     .kl-duel-btn:disabled { opacity:.55; cursor:not-allowed; }
     .kl-hub-err { background:rgba(164,44,58,.24); border:1px solid rgba(255,148,158,.5); color:#ffd5da; padding:10px 14px; border-radius:12px; font-size:0.88rem; font-weight:700; }
     .kl-hub-ok { background:rgba(46,138,94,.26); border:1px solid rgba(116,242,174,.52); color:#c5ffe0; padding:10px 14px; border-radius:12px; font-size:0.88rem; font-weight:800; }
+    .kl-lock-card { background:linear-gradient(155deg,rgba(32,38,68,.94),rgba(14,19,38,.96)); border:2px solid rgba(246,206,114,.52); border-radius:22px; padding:24px 18px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:12px; }
+    .kl-gym-toast { position:absolute; top:54px; left:50%; transform:translateX(-50%); z-index:9; background:linear-gradient(135deg,rgba(34,112,78,.96),rgba(18,52,44,.98)); border:1.5px solid #8cf2ad; color:#ecfff2; padding:8px 14px; border-radius:999px; font-size:0.84rem; font-weight:800; box-shadow:0 8px 22px rgba(0,0,0,.45); white-space:nowrap; max-width:92%; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
     .kl-par-bar { background:linear-gradient(150deg,rgba(22,31,58,.90),rgba(13,19,38,.94)); border:1.5px solid rgba(246,206,114,.38); border-radius:18px; padding:12px; display:flex; flex-direction:column; gap:10px; }
     .kl-par-tabs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr)); gap:7px; }
     .kl-par-tab { appearance:none; border:1.5px solid rgba(255,255,255,.16); background:rgba(11,17,36,.84); color:#d8e3fb; border-radius:12px; padding:9px 8px; font-size:0.83rem; font-weight:800; cursor:pointer; touch-action:manipulation; }
@@ -183,6 +198,7 @@ let activeCleanup = null;
 let parentSubCleanup = null;
 let hubErrorMsg = '';
 let hubNoticeMsg = '';
+let gymNoticeMsg = '';
 let lastBgSyncTs = 0;
 
 function updateHeaderStatus() {
@@ -190,8 +206,10 @@ function updateHeaderStatus() {
   if ($('app-ver')) $('app-ver').textContent = APP_VERSION;
   const hsub = $('hsub');
   if (!hsub) return;
-  const isPatch = ui.lastTherapyMode === 'patch';
-  const modeStr = isPatch ? '🩹 Taśma (bez R/G)' : `👓 R/G • P: ${cfg.rightEyeContrast}%`;
+  const gMode = ui.glassesMode || 'dichoptic';
+  const modeStr = gMode === 'normal'
+    ? '🤓 Zwykłe (tylko Pou)'
+    : (gMode === 'patch' ? '🩹 Taśma (bez R/G)' : `👓 R/G • P: ${cfg.rightEyeContrast}%`);
   const testLabel = cfg.testMode ? ' • 🧪' : '';
   const pending = getUnsyncedSessions().length;
   const cloudBadge = isCloudConfigured() ? (pending > 0 ? ` • ☁️⏳${pending}` : ' • ☁️') : '';
@@ -232,7 +250,16 @@ function runQuietBackgroundSync(fullPull = false) {
 }
 
 function goToGamesWithPrompt() {
-  if (isModePromptNeeded()) {
+  const ui = loadUiState();
+  if (ui.glassesMode === 'normal') {
+    openModeChoiceModal({
+      showCancel: true,
+      requireTherapyMode: true,
+      onSelect: () => { activeTab = 'games'; renderTab(); }
+    });
+    return;
+  }
+  if (isGlassesPromptNeeded()) {
     openModeChoiceModal({ showCancel: true, onSelect: () => { activeTab = 'games'; renderTab(); } });
     return;
   }
@@ -240,9 +267,35 @@ function goToGamesWithPrompt() {
   renderTab();
 }
 
-async function startSingleGame({ gameId, level, therapyMode, versusParent = false, isSurprise = false }) {
+function startGymWorkout() {
+  const ui = loadUiState();
+  const runForMode = (therapyMode) => {
+    const pet = loadPetState(); const cfg = loadParentConfig();
+    const pick = pickSystemGame(therapyMode, pet, loadUiState(), cfg, true);
+    if (!pick) return;
+    startSingleGame({ ...pick, isGym: true });
+  };
+  if (ui.glassesMode === 'normal' || isGlassesPromptNeeded()) {
+    openModeChoiceModal({
+      showCancel: true,
+      requireTherapyMode: true,
+      onSelect: (chosenMode) => {
+        if (chosenMode === 'dichoptic' || chosenMode === 'patch') runForMode(chosenMode);
+        else renderTab();
+      }
+    });
+    return;
+  }
+  runForMode(ui.lastTherapyMode === 'patch' ? 'patch' : 'dichoptic');
+}
+
+async function startSingleGame({ gameId, level, therapyMode, versusParent = false, isSurprise = false, isGym = false }) {
   hubErrorMsg = '';
   hubNoticeMsg = '';
+  if (loadUiState().glassesMode === 'normal') {
+    openModeChoiceModal({ showCancel: true, requireTherapyMode: true, onSelect: () => renderTab() });
+    return;
+  }
   try {
     const game = await loadGameModule(gameId);
     launchGameSession({
@@ -260,6 +313,13 @@ async function startSingleGame({ gameId, level, therapyMode, versusParent = fals
           grantSurpriseBonus();
           hubNoticeMsg = '🎲 Brawo! Bonus za Grę Niespodziankę: +5 💎!';
           triggerPostRoundCloudSync();
+        }
+        if (isGym && res?.saved) {
+          const gymRes = applyGymWeightLoss(1);
+          triggerPostRoundCloudSync();
+          gymNoticeMsg = gymRes.lostKg > 0
+            ? `🏋️ Trening zaliczony! Masa Mruczka: -1 kg (teraz ${gymRes.afterKg} kg)!`
+            : `🏋️ Trening zaliczony! Mruczek w super formie (${gymRes.afterKg} kg)!`;
         }
         renderTab();
       }
@@ -292,19 +352,22 @@ function buildGameCardHtml(g, { pet, cfg, ui, launchMode }) {
   return `
     <article class="kl-gcard ${isPatchLaunch ? 'patch-card' : ''}">
       <div class="kl-gcard-head">
-        <div><h3 class="kl-gcard-title">${g.icon} ${escapeHtml(g.name)}</h3><div class="kl-gcard-tag">${escapeHtml(g.tag)} • ${escapeHtml(g.controlsLabel)}</div></div>
+        <h3 class="kl-gcard-title">${g.icon} ${escapeHtml(g.name)}</h3>
         <span class="pill pill-g">⭐ ${gStars.total}/30</span>
       </div>
-      <p class="kl-gcard-desc">${escapeHtml(g.desc)}</p>
-      ${isPl ? `<div style="font-size:0.79rem;color:#b8dbff;">🎯 Najlepszy próg: <strong>${escapeHtml(formatPlBest(g.id, plBest))}</strong> (niżej = ostrzej!)</div>`
-        : (best ? `<div style="font-size:0.78rem;color:#b8c8ec;">🏆 Rekord: <strong>${best.score || 0} pkt</strong> • Celność: <strong>${best.accuracyPct || 0}%</strong></div>` : '')}
+      <div class="kl-prev-box">
+        <canvas class="kl-prev-cv" width="${PREV_W}" height="${PREV_H}" data-prev-game="${g.id}" data-prev-mode="${launchMode}"></canvas>
+      </div>
+      <div class="kl-gcard-hint">${escapeHtml(getShortGameHint(g.id))}</div>
+      ${isPl ? `<div style="font-size:0.77rem;color:#b8dbff;text-align:center;">🎯 Najlepszy próg: <strong>${escapeHtml(formatPlBest(g.id, plBest))}</strong></div>`
+        : (best ? `<div style="font-size:0.76rem;color:#b8c8ec;text-align:center;">🏆 Rekord: <strong>${best.score || 0} pkt</strong> • Celność: <strong>${best.accuracyPct || 0}%</strong></div>` : '')}
       <div class="kl-lvl-grid">${lvlButtons.join('')}</div>
       <div class="kl-play-stack">
         <button type="button" class="kl-play-btn ${isPatchLaunch ? 'patch-btn' : ''}" data-launch-game="${g.id}" data-launch-mode="${launchMode}" data-launch-lvl="${selectedLvl}">
           ${isPatchLaunch ? '🩹' : '▶'} GRAJ — Poziom ${selectedLvl}
         </button>
         ${hasDuel ? `
-          <button type="button" class="kl-duel-btn" data-launch-duel="${g.id}" data-launch-mode="${launchMode}" data-launch-lvl="${selectedLvl}" title="Pojedynek na 1 ekranie: najpierw Lena, potem Rodzic (tura Rodzica nie psuje statystyk)">
+          <button type="button" class="kl-duel-btn" data-launch-duel="${g.id}" data-launch-mode="${launchMode}" data-launch-lvl="${selectedLvl}" title="Pojedynek na 1 ekranie: najpierw Lena, potem Rodzic">
             👨‍👧 Rodzic vs Lena (30s)
           </button>` : ''}
       </div>
@@ -314,9 +377,34 @@ function buildGameCardHtml(g, { pet, cfg, ui, launchMode }) {
 function renderGamesHub(main) {
   ensureHubStyles();
   const pet = loadPetState(); const cfg = loadParentConfig(); const ui = loadUiState();
+  const glassesMode = ui.glassesMode || 'dichoptic';
   const activeMode = ui.lastTherapyMode === 'patch' ? 'patch' : 'dichoptic';
-  const daily = getDailyLimitStatus(pet, cfg, activeMode);
 
+  if (glassesMode === 'normal') {
+    main.innerHTML = `
+      <div class="kl-hub-wrap">
+        ${buildModeSwitchBarHtml(activeMode, 'normal')}
+        <section class="kl-lock-card">
+          ${getGlassesSvg('normal', 150)}
+          <h2 style="margin:0;color:#ffe39d;font-size:1.25rem;">🔒 Gry są wyłączone w zwykłych okularach</h2>
+          <p style="margin:0;max-width:460px;font-size:0.9rem;color:#cbd8f4;line-height:1.45;">
+            Żeby ćwiczyć oczy, zbierać gwiazdki i ćwiczyć na Siłowni Mruczka, załóż <strong>👓 Okulary R/G</strong> lub <strong>🩹 Matową Taśmę</strong> i wybierz odpowiedni tryb!
+          </p>
+          <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;">
+            <button type="button" class="kl-play-btn" style="width:auto;" id="kl-unlock-rg">👓 Mam Okulary R/G</button>
+            <button type="button" class="kl-play-btn patch-btn" style="width:auto;" id="kl-unlock-patch">🩹 Mam Matową Taśmę</button>
+            <button type="button" class="kl-duel-btn" style="width:auto;padding:11px 16px;" id="kl-back-pou">🐾 Wróć do Mruczka</button>
+          </div>
+        </section>
+      </div>`;
+    bindModeSwitchBar(main, () => { hapticTap(); renderTab(); });
+    main.querySelector('#kl-unlock-rg')?.addEventListener('click', () => { hapticTap(); setSelectedGlassesMode('dichoptic'); renderTab(); });
+    main.querySelector('#kl-unlock-patch')?.addEventListener('click', () => { hapticTap(); setSelectedGlassesMode('patch'); renderTab(); });
+    main.querySelector('#kl-back-pou')?.addEventListener('click', () => { hapticTap(); activeTab = 'kingdom'; renderTab(); });
+    return () => {};
+  }
+
+  const daily = getDailyLimitStatus(pet, cfg, activeMode);
   const goalTargetSec = 600;
   const goalPct = Math.min(100, Math.round((daily.totalPlayedSec / goalTargetSec) * 100));
   const goalMinDone = (daily.totalPlayedSec / 60).toFixed(1).replace('.0', '');
@@ -351,7 +439,7 @@ function renderGamesHub(main) {
 
   main.innerHTML = `
     <div class="kl-hub-wrap">
-      ${buildModeSwitchBarHtml(activeMode)}
+      ${buildModeSwitchBarHtml(activeMode, glassesMode)}
       <section class="kl-goal-card">
         <div class="kl-goal-left">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:0.86rem;">
@@ -359,7 +447,7 @@ function renderGamesHub(main) {
             <span style="font-weight:800;color:#d6e6ff;">${goalMinDone} / 10 min</span>
           </div>
           <div class="kl-goal-bar"><div class="kl-goal-fill" style="width:${goalPct}%;"></div></div>
-          <div style="font-size:0.75rem;color:#b8c8ec;">Krótkie codzienne treningi działają najlepiej — nie wiesz co wybrać? Wylosuj grę!</div>
+          <div style="font-size:0.75rem;color:#b8c8ec;">Nie wiesz co wybrać? Wylosuj grę jednym kliknięciem!</div>
         </div>
         <button type="button" class="kl-surprise-btn" id="kl-surprise-btn">🎲 Zaskocz mnie! (+5 💎)</button>
       </section>
@@ -384,7 +472,7 @@ function renderGamesHub(main) {
   });
   main.querySelector('#kl-surprise-btn')?.addEventListener('click', (e) => {
     const btn = e.currentTarget;
-    const pick = pickSurpriseGame(activeMode, pet, ui, cfg);
+    const pick = pickSystemGame(activeMode, pet, ui, cfg, false);
     if (!pick) return;
     hapticTap();
     btn.disabled = true; btn.textContent = '🎲 Losuję...';
@@ -402,6 +490,8 @@ function renderGamesHub(main) {
     b.disabled = true; b.textContent = '⏳ Start pojedynku...';
     startSingleGame({ gameId: b.dataset.launchDuel, level: Number(b.dataset.launchLvl) || 1, therapyMode: b.dataset.launchMode, versusParent: true });
   }));
+
+  return mountGamePreviews(main);
 }
 
 function renderParentHub(main) {
@@ -474,8 +564,23 @@ function renderTab() {
   updateHeaderStatus();
 
   try {
-    if (activeTab === 'kingdom') activeCleanup = renderKingdomView(main, { onGoToGames: goToGamesWithPrompt, onStateChanged: updateHeaderStatus });
-    else if (activeTab === 'games') renderGamesHub(main);
+    if (activeTab === 'kingdom') {
+      activeCleanup = renderKingdomView(main, {
+        onGoToGames: goToGamesWithPrompt,
+        onStartGymWorkout: startGymWorkout,
+        onStateChanged: updateHeaderStatus
+      });
+      if (gymNoticeMsg) {
+        const msg = gymNoticeMsg;
+        gymNoticeMsg = '';
+        const toast = document.createElement('div');
+        toast.className = 'kl-gym-toast';
+        toast.textContent = msg;
+        main.querySelector('.kl-tp-stage')?.appendChild(toast);
+        window.setTimeout(() => toast.remove(), 4200);
+      }
+    }
+    else if (activeTab === 'games') activeCleanup = renderGamesHub(main);
     else if (activeTab === 'rewards') activeCleanup = renderRewardsView(main, { onStateChanged: updateHeaderStatus });
     else if (activeTab === 'parent') activeCleanup = renderParentHub(main);
   } catch (err) {
@@ -503,3 +608,7 @@ syncViewportHeight();
 updateHeaderStatus();
 renderTab();
 runQuietBackgroundSync(true);
+
+if (isGlassesPromptNeeded()) {
+  openModeChoiceModal({ showCancel: true, onSelect: () => renderTab() });
+}
