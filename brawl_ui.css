@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Królestwo Leny v8.1 — Pełnoekranowy HUD & Komiksowe UI 1:1 „Brawl Stars”
-   Overhaul Krok C | ZERO wpływu na wnętrze 33 gier (.game-stage) i druk A4
+   Królestwo Leny v8.2 — Czysty Pełnoekranowy HUD Brawl Stars & 2-Poziomowa Szafa
+   ZERO wpływu na wnętrze 33 gier (.game-stage) i druk A4
    ========================================================================== */
 
 :root {
@@ -35,7 +35,7 @@ html, body {
   background-attachment: fixed !important;
 }
 
-/* PEŁNOEKRANOWE LOBBY 3D (100% x 100% BEZ PASKA WWW I RAMEK!) */
+/* PEŁNOEKRANOWE LOBBY 3D (100% x 100% BEZ PASKA WWW I RAMEK) */
 .app-shell.kl-room-active .topbar { display: none !important; }
 .app-shell.kl-room-active .main-wrap {
   padding: 0 !important; max-width: none !important; width: 100% !important; height: 100% !important;
@@ -52,7 +52,7 @@ html, body {
 .bs-profile { appearance: none; display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 6px; background: linear-gradient(180deg,#2d3e87,#18224f); border: 2.5px solid var(--bs-out); border-radius: 11px; box-shadow: 0 4px 0 var(--bs-out), inset 0 2px 0 rgba(255,255,255,.22); transform: skewX(-6deg); cursor: pointer; touch-action: manipulation; color: #fff; }
 .bs-prof-av { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(180deg,#ffe44d,#e88d12); border: 2px solid var(--bs-out); display: flex; align-items: center; justify-content: center; font-size: 1.15rem; transform: skewX(6deg); }
 .bs-prof-meta { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.08; transform: skewX(6deg); }
-.bs-prof-name { font-size: 0.78rem; }
+.bs-prof-name { font-size: 0.76rem; }
 .bs-prof-sub { font-size: 0.68rem; font-weight: 900; color: #ffe466; }
 
 .bs-needs { display: flex; align-items: center; gap: 4px; }
@@ -61,19 +61,15 @@ html, body {
 .bs-need-bar { position: absolute; left: 2px; right: 2px; bottom: 2px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.16); overflow: hidden; }
 .bs-need-fill { height: 100%; border-radius: 2px; }
 
-.bs-res { appearance: none; display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 10px; background: rgba(12,16,38,.90); border: 2.5px solid var(--bs-out); border-radius: 9px; box-shadow: 0 3px 0 var(--bs-out); color: #fff; font-weight: 900; font-size: 0.82rem; transform: skewX(-6deg); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.bs-res { appearance: none; display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 10px; background: rgba(12,16,38,.90); border: 2.5px solid var(--bs-out); border-radius: 9px; box-shadow: 0 3px 0 var(--bs-out); color: #fff; font-weight: 900; font-size: 0.82rem; transform: skewX(-6deg); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
 .bs-res > span { transform: skewX(6deg); }
-.bs-res.gold { background: linear-gradient(180deg,var(--bs-gold-t),var(--bs-gold-b)); color: #1b1002; box-shadow: 0 3px 0 var(--bs-gold-sh); }
 .bs-res.chub { border-color: #ff8cc8; color: #ffd4ec; }
-.bs-menu-btn { appearance: none; width: 38px; height: 36px; border-radius: 9px; border: 2.5px solid var(--bs-out); background: linear-gradient(180deg,#394f99,#1f2c61); box-shadow: 0 3px 0 var(--bs-out); color: #fff; font-size: 1.05rem; cursor: pointer; touch-action: manipulation; transform: skewX(-6deg); display: flex; align-items: center; justify-content: center; }
+.bs-ico-sq { appearance: none; width: 40px; height: 36px; border-radius: 9px; border: 2.5px solid var(--bs-out); background: linear-gradient(180deg,#394f99,#1f2c61); box-shadow: 0 3px 0 var(--bs-out); color: #fff; font-size: 1.15rem; cursor: pointer; touch-action: manipulation; transform: skewX(-6deg); display: flex; align-items: center; justify-content: center; }
+.bs-ico-sq > span { transform: skewX(6deg); line-height: 1; }
+.bs-ico-sq.gold { background: linear-gradient(180deg,var(--bs-gold-t),var(--bs-gold-b)); color: #1b1002; box-shadow: 0 3px 0 var(--bs-gold-sh); }
 
-/* Plakietka nad głową bohatera + wieszaczek przy stopie (1:1 Brawl Stars!) */
-.bs-hero-tag { position: absolute; top: max(48px, calc(env(safe-area-inset-top) + 42px)); left: 50%; transform: translateX(-50%) skewX(-6deg); z-index: 4; pointer-events: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; background: rgba(14,18,40,.78); border: 2px solid var(--bs-out); border-radius: 9px; box-shadow: 0 3px 0 rgba(0,0,0,.45); }
-.bs-hero-lvl { background: linear-gradient(180deg,#b35cff,#6d28d9); border: 2px solid var(--bs-out); border-radius: 7px; padding: 1px 6px; font-size: 0.72rem; color: #fff; font-weight: 900; }
-.bs-hanger-btn { appearance: none; position: absolute; left: calc(50% - 122px); bottom: max(92px, calc(env(safe-area-inset-bottom) + 84px)); z-index: 5; width: 42px; height: 38px; border-radius: 10px; border: 2.5px solid var(--bs-out); background: linear-gradient(180deg,#323d66,#1c2340); box-shadow: 0 4px 0 var(--bs-out); color: #fff; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; transform: skewX(-6deg); }
-
-/* Boczne kolumny kafelków (Lewa & Prawa krawędź jak Brawl Stars!) */
-.bs-side { position: absolute; top: 52%; transform: translateY(-50%); z-index: 5; display: flex; flex-direction: column; gap: 7px; pointer-events: auto; }
+/* Boczne kolumny kafelków (Lewa & Prawa krawędź) */
+.bs-side { position: absolute; top: 53%; transform: translateY(-50%); z-index: 5; display: flex; flex-direction: column; gap: 7px; pointer-events: auto; }
 .bs-side.left { left: max(10px, env(safe-area-inset-left)); }
 .bs-side.right { right: max(10px, env(safe-area-inset-right)); align-items: flex-end; }
 .bs-tile { appearance: none; position: relative; width: 64px; padding: 6px 4px 5px; border-radius: 11px; border: 2.5px solid var(--bs-out); background: linear-gradient(180deg,#2d4088,#192557); box-shadow: 0 4px 0 var(--bs-out), inset 0 2px 0 rgba(255,255,255,.22); color: #fff; display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; touch-action: manipulation; transform: skewX(-5deg); }
@@ -89,27 +85,22 @@ html, body {
 .bs-tricks-col { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 118px; }
 .bs-trick-mini { appearance: none; width: 34px; height: 34px; border-radius: 9px; border: 2px solid var(--bs-out); background: linear-gradient(180deg,#3a4f99,#1f2c61); box-shadow: 0 3px 0 var(--bs-out); font-size: 0.96rem; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
 
-/* Dolna belka 1:1 Brawl Stars (Cel 10 min / Akcje pokoju + Karta Trybu + WIELKI GRAJ!) */
-.bs-bottom { position: absolute; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; pointer-events: none; }
+/* Dolna belka (Cel 10 min / Akcje pokoju + Czysty WIELKI GRAJ!) */
+.bs-bottom { position: absolute; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; pointer-events: none; }
 .bs-bot-left { display: flex; align-items: flex-end; gap: 7px; pointer-events: auto; min-width: 0; flex: 1 1 auto; }
 .bs-bot-right { display: flex; align-items: flex-end; gap: 8px; pointer-events: auto; flex-shrink: 0; }
 
-.bs-pass-card { appearance: none; min-width: 132px; padding: 6px 10px; border-radius: 12px; border: 2.5px solid var(--bs-out); background: linear-gradient(180deg,#253678,#141e47); box-shadow: 0 4px 0 var(--bs-out); transform: skewX(-6deg); cursor: pointer; text-align: left; color: #fff; }
+.bs-pass-card { appearance: none; min-width: 146px; padding: 6px 11px; border-radius: 12px; border: 2.5px solid var(--bs-out); background: linear-gradient(180deg,#253678,#141e47); box-shadow: 0 4px 0 var(--bs-out); transform: skewX(-6deg); cursor: pointer; text-align: left; color: #fff; }
 .bs-pass-bar { width: 100%; height: 8px; margin-top: 4px; border-radius: 4px; background: #0c1026; border: 1.5px solid var(--bs-out); overflow: hidden; }
 .bs-pass-fill { height: 100%; background: linear-gradient(90deg,#4ade80,#ffe047); }
 
-.bs-mode-card { appearance: none; display: inline-flex; align-items: center; gap: 8px; height: 56px; padding: 0 10px; border-radius: 12px; border: 3px solid var(--bs-out); background: linear-gradient(180deg,#20294d,#12172e); box-shadow: 0 5px 0 var(--bs-out); transform: skewX(-7deg); cursor: pointer; touch-action: manipulation; color: #fff; }
-.bs-mode-ico { font-size: 1.55rem; transform: skewX(7deg); }
-.bs-mode-txt { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; transform: skewX(7deg); }
-.bs-mode-tag { background: #ffe047; color: #1a1002; border: 2px solid var(--bs-out); border-radius: 6px; padding: 3px 6px; font-size: 0.62rem; font-weight: 900; transform: skewX(7deg); }
-
-.bs-play-btn { appearance: none; min-width: 156px; height: 62px; padding: 0 22px; border-radius: 14px; border: 3.5px solid var(--bs-out); background: linear-gradient(180deg,#fff05c 0%,#ffba1a 52%,#e87b07 100%); box-shadow: 0 6px 0 var(--bs-gold-sh), inset 0 4px 0 rgba(255,255,255,.6); cursor: pointer; touch-action: manipulation; transform: skewX(-7deg); animation: bsPulsePlay 2.4s ease-in-out infinite; display: inline-flex; align-items: center; justify-content: center; }
-.bs-play-btn > span { font-size: 1.55rem; letter-spacing: 1px; transform: skewX(7deg); }
+.bs-play-btn { appearance: none; min-width: 164px; height: 62px; padding: 0 24px; border-radius: 14px; border: 3.5px solid var(--bs-out); background: linear-gradient(180deg,#fff05c 0%,#ffba1a 52%,#e87b07 100%); box-shadow: 0 6px 0 var(--bs-gold-sh), inset 0 4px 0 rgba(255,255,255,.6); cursor: pointer; touch-action: manipulation; transform: skewX(-7deg); animation: bsPulsePlay 2.4s ease-in-out infinite; display: inline-flex; align-items: center; justify-content: center; }
+.bs-play-btn > span { font-size: 1.58rem; letter-spacing: 1px; transform: skewX(7deg); }
 .bs-play-btn:active { animation: none; transform: skewX(-7deg) translateY(3px); box-shadow: 0 2px 0 var(--bs-gold-sh); }
 .bs-play-btn.locked { animation: none; background: linear-gradient(180deg,#8b96b5,#56607d); box-shadow: 0 6px 0 #292f42; }
 
-/* Półka jedzenia i przyciski akcji w pokojach (Kuchnia / SPA / Sen) */
-.bs-scroll-food { display: flex; align-items: center; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 5px 7px; max-width: min(56vw, 440px); border-radius: 14px; background: rgba(12,17,40,.84); border: 2.5px solid var(--bs-out); box-shadow: 0 4px 0 var(--bs-out); touch-action: pan-x; }
+/* Półka jedzenia i przyciski akcji w pokojach */
+.bs-scroll-food { display: flex; align-items: center; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; padding: 5px 7px; max-width: min(64vw, 520px); border-radius: 14px; background: rgba(12,17,40,.84); border: 2.5px solid var(--bs-out); box-shadow: 0 4px 0 var(--bs-out); touch-action: pan-x; }
 .bs-food-btn { appearance: none; flex-shrink: 0; width: 48px; height: 48px; border-radius: 11px; border: 2px solid var(--bs-out); background: linear-gradient(180deg,#2c3c78,#172047); box-shadow: 0 3px 0 #0c1024; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; cursor: pointer; touch-action: pan-x; }
 .bs-food-btn.free { border-color: #5ef09b; }
 .bs-food-btn.magic { border-color: #ff9de2; background: linear-gradient(160deg,#6c2e82,#27225c); }
@@ -117,19 +108,27 @@ html, body {
 .bs-act-btn { appearance: none; height: 50px; padding: 0 15px; border-radius: 12px; border: 2.5px solid var(--bs-out); background: linear-gradient(180deg,var(--bs-blue-t),var(--bs-blue-b)); box-shadow: 0 4px 0 var(--bs-blue-sh); transform: skewX(-6deg); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 .bs-act-btn.gold { background: linear-gradient(180deg,var(--bs-gold-t),var(--bs-gold-b)); box-shadow: 0 4px 0 var(--bs-gold-sh); }
 
-/* Boczna Szafa 3D */
-.bs-drawer { position: absolute; right: 0; top: 0; bottom: 0; width: min(46%, 390px); z-index: 10; background: linear-gradient(180deg,#22306b,#121a3d); border-left: 3.5px solid #ffe047; border-radius: 22px 0 0 22px; display: flex; flex-direction: column; padding: 10px 11px; box-sizing: border-box; box-shadow: -12px 0 32px rgba(0,0,0,.55); }
+/* 2-POZIOMOWA BOCZNA SZAFA 3D (Najpierw Siatka Kategorii -> Potem Przedmioty!) */
+.bs-drawer { position: absolute; right: 0; top: 0; bottom: 0; width: min(49%, 410px); z-index: 10; background: linear-gradient(180deg,#22306b,#121a3d); border-left: 3.5px solid #ffe047; border-radius: 22px 0 0 22px; display: flex; flex-direction: column; padding: 10px 12px; box-sizing: border-box; box-shadow: -12px 0 32px rgba(0,0,0,.55); }
 .bs-drawer.hidden { display: none; }
-.bs-lobby.drawer-open .bs-top, .bs-lobby.drawer-open .bs-side.right, .bs-lobby.drawer-open .bs-bottom, .bs-lobby.drawer-open .bs-hero-tag, .bs-lobby.drawer-open .bs-hanger-btn { opacity: 0; pointer-events: none; }
+.bs-lobby.drawer-open .bs-top, .bs-lobby.drawer-open .bs-side.right, .bs-lobby.drawer-open .bs-bottom { opacity: 0; pointer-events: none; }
 .bs-lobby.drawer-open.is2d .bs-canvas-host { transform: translateX(-20%); }
-.bs-dhead { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 7px; }
-.bs-cats { display: flex; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 5px; }
-.bs-cat { appearance: none; flex-shrink: 0; border: 2px solid var(--bs-out); background: #192452; color: #e4ecff; border-radius: 9px; padding: 5px 9px; font-size: 0.74rem; font-weight: 900; cursor: pointer; }
-.bs-cat.active { background: linear-gradient(180deg,#ffe047,#e89012); color: #1b1002; }
-.bs-items { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill,minmax(78px,1fr)); gap: 7px; padding-top: 4px; align-content: start; }
-.bs-item { appearance: none; background: #131c42; border: 2px solid rgba(255,255,255,.16); border-radius: 12px; padding: 7px 4px; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
-.bs-item.eq { border-color: #ffe047; background: linear-gradient(160deg,#594114,#1d264d); }
-.bs-item:disabled { opacity: .42; cursor: not-allowed; }
+.bs-dhead { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin-bottom: 9px; flex-shrink: 0; }
+.bs-dback { appearance: none; border: 2px solid var(--bs-out); background: linear-gradient(180deg,#ffe047,#e89012); color: #1b1002; border-radius: 10px; padding: 5px 11px; font-size: 0.78rem; font-weight: 900; cursor: pointer; box-shadow: 0 3px 0 var(--bs-gold-sh); }
+.bs-cat-grid { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: repeat(auto-fill,minmax(92px,1fr)); gap: 8px; align-content: start; padding-bottom: 6px; }
+.bs-cat-card { appearance: none; background: linear-gradient(160deg,#28397d,#16204a); border: 2.5px solid var(--bs-out); border-radius: 14px; padding: 10px 6px; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; box-shadow: 0 4px 0 var(--bs-out); touch-action: manipulation; }
+.bs-cat-card:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--bs-out); }
+.bs-cat-ico { font-size: 1.75rem; line-height: 1.05; }
+.bs-cat-lbl { font-size: 0.72rem; font-weight: 900; color: #fff2c2; }
+.bs-cat-cnt { font-size: 0.62rem; font-weight: 800; color: #9fc4ff; }
+
+.bs-items { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: repeat(auto-fill,minmax(88px,1fr)); gap: 8px; align-content: start; padding-bottom: 6px; }
+.bs-item { appearance: none; background: #131c42; border: 2.5px solid rgba(255,255,255,.18); border-radius: 13px; padding: 8px 5px; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; box-shadow: 0 3px 0 #0b1026; touch-action: manipulation; }
+.bs-item.rar-rare { border-color: #60a5fa; }
+.bs-item.rar-epic { border-color: #c084fc; background: linear-gradient(160deg,#301e59,#141b40); }
+.bs-item.rar-legendary { border-color: #facc15; background: linear-gradient(160deg,#594112,#1c1f45); }
+.bs-item.eq { border-color: #4ade80 !important; box-shadow: 0 0 12px rgba(74,222,128,.45); }
+.bs-item:disabled { opacity: .44; cursor: not-allowed; }
 .bs-name-inp { background: #0c122b; border: 2px solid #ffe047; border-radius: 9px; color: #fff; padding: 4px 8px; font-size: 0.82rem; font-weight: 900; width: 112px; }
 
 /* Górny pasek i karty na pozostałych zakładkach (Graj / Nagrody / Rodzic) */
@@ -148,10 +147,8 @@ html, body {
 @media (max-height: 440px) {
   .bs-tile { width: 56px; padding: 4px 3px; }
   .bs-tile-ico { font-size: 1.18rem; }
-  .bs-play-btn { min-width: 132px; height: 52px; }
-  .bs-play-btn > span { font-size: 1.32rem; }
-  .bs-mode-card { height: 48px; }
-  .bs-hanger-btn { bottom: 72px; left: calc(50% - 102px); }
+  .bs-play-btn { min-width: 138px; height: 52px; }
+  .bs-play-btn > span { font-size: 1.34rem; }
 }
 
 @media print {
