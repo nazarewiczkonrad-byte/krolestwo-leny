@@ -1,30 +1,16 @@
 /**
- * Królestwo Leny v8.0 — Panel Ustawień Rodzica z PIN-em, Limitami, Jakością 3D, Alertami i Diagnostykiem
- * Krok 9 | Wybór Jakości 3D (Auto 3D / Wysoka 3D / Klasyczny 2D) bez wpływu na 33 gry medyczne
+ * Królestwo Leny v9.0 — Panel Ustawień Rodzica (PIN, Limity, Jakość 3D, Joystick, Przypominajka, Tarcza Serii)
+ * Krok 9 | ZERO zmian SQL Supabase | 100% wsteczna kompatybilność
  */
 
 import {
-  getTodayKey,
-  loadParentConfig,
-  saveParentConfig,
-  loadPetState,
-  loadSessions,
-  getDailyLimitStatus,
-  addBonusDailyMinutes,
-  exportFullBackup,
-  loadCloudConfig,
-  saveCloudConfig,
-  getUnsyncedSessions
+  getTodayKey, loadParentConfig, saveParentConfig, loadPetState, loadSessions,
+  getDailyLimitStatus, addBonusDailyMinutes, exportFullBackup,
+  loadCloudConfig, saveCloudConfig, getUnsyncedSessions
 } from './storage.js';
 import {
-  normalizeSupabaseUrl,
-  isCloudConfigured,
-  isParentCloudSignedIn,
-  testCloudConnection,
-  signInParent,
-  signOutParent,
-  pushRemoteParentConfig,
-  syncAll
+  normalizeSupabaseUrl, isCloudConfigured, isParentCloudSignedIn,
+  testCloudConnection, signInParent, signOutParent, pushRemoteParentConfig, syncAll
 } from './cloud.js';
 import { openDiagnosticsModal } from './diagnostics.js';
 
@@ -39,55 +25,33 @@ const QUALITY_OPTIONS = Object.freeze([
 ]);
 
 function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
-
 function formatMinSec(totalSec) {
   const s = Math.max(0, Math.floor(Number(totalSec) || 0));
   return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
 }
-
 function formatSyncTime(iso) {
   if (!iso) return 'jeszcze nie synchronizowano';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
+  const d = new Date(iso); if (Number.isNaN(d.getTime())) return '—';
   const p = (n) => String(n).padStart(2, '0');
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}, ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 export function computeParentAlerts(sessionsList = loadSessions()) {
   const list = Array.isArray(sessionsList) ? sessionsList : [];
-  const alerts = [];
-  if (!list.length) return alerts;
-
-  const nowMs = Date.now();
-  const d3 = 3 * 24 * 60 * 60 * 1000;
-  const d4 = 4 * 24 * 60 * 60 * 1000;
-  const d7 = 7 * 24 * 60 * 60 * 1000;
+  const alerts = []; if (!list.length) return alerts;
+  const nowMs = Date.now(); const d3 = 3 * 86400000; const d4 = 4 * 86400000; const d7 = 7 * 86400000;
   const tsOf = (s) => Date.parse(s?.timestamp || '') || 0;
-
   const last3d = list.filter((s) => tsOf(s) && (nowMs - tsOf(s)) <= d3);
   const last7d = list.filter((s) => tsOf(s) && (nowMs - tsOf(s)) <= d7);
 
   const tiredCount = last3d.filter((s) => (Number(s.fatigue) || 1) >= 4).length;
-  if (tiredCount >= 2) {
-    alerts.push({ level: 'warn', text: `⚠️ W ostatnich 3 dniach ${tiredCount}× zaznaczono „Zmęczone / Podwójne oczy”. Rozważ krótsze sesje lub niższy kontrast Oka P.` });
-  }
-
+  if (tiredCount >= 2) alerts.push({ level: 'warn', text: `⚠️ W ostatnich 3 dniach ${tiredCount}× zaznaczono „Zmęczone / Podwójne oczy”. Rozważ krótsze sesje lub niższy kontrast Oka P.` });
   const lowAttCount = last3d.filter((s) => s.dataQuality === 'low_attention').length;
-  if (lowAttCount >= 2) {
-    alerts.push({ level: 'info', text: `ℹ️ W ostatnich 3 dniach wykryto ${lowAttCount} rund w pośpiechu/niskiej uwagi (nie nadpisały rekordów PL).` });
-  }
-
-  const lateCount = last7d.filter((s) => {
-    const h = Number(s.hourLocal);
-    return Number.isFinite(h) && (h >= 20 || h < 5);
-  }).length;
-  if (lateCount >= 2) {
-    alerts.push({ level: 'info', text: `🌙 W ostatnim tygodniu ${lateCount} sesji było po 20:00 — sprawdź oświetlenie pokoju.` });
-  }
+  if (lowAttCount >= 2) alerts.push({ level: 'info', text: `ℹ️ W ostatnich 3 dniach wykryto ${lowAttCount} rund w pośpiechu/niskiej uwagi (nie nadpisały rekordów PL).` });
+  const lateCount = last7d.filter((s) => { const h = Number(s.hourLocal); return Number.isFinite(h) && (h >= 20 || h < 5); }).length;
+  if (lateCount >= 2) alerts.push({ level: 'info', text: `🌙 W ostatnim tygodniu ${lateCount} sesji było po 20:00 — sprawdź oświetlenie pokoju.` });
 
   const avgOf = (arr) => arr.length ? Math.round(arr.reduce((a, b) => a + (Number(b.accuracyPct) || 0), 0) / arr.length) : null;
   for (const m of [{ id: 'dichoptic', lbl: 'Okulary R/G' }, { id: 'patch', lbl: 'Taśma Matowa' }]) {
@@ -95,12 +59,9 @@ export function computeParentAlerts(sessionsList = loadSessions()) {
     const tch = last7d.filter((s) => (s.therapyMode || 'dichoptic') === m.id && s.deviceType === 'Dotyk');
     if (pc.length >= 2 && tch.length >= 2) {
       const aPc = avgOf(pc); const aTch = avgOf(tch);
-      if (aPc !== null && aTch !== null && Math.abs(aPc - aTch) > 20) {
-        alerts.push({ level: 'warn', text: `📱 Różnica PC (${aPc}%) vs Smartfon (${aTch}%) w trybie „${m.lbl}”. Sprawdź dystans (~40 cm) i żółty filtr.` });
-      }
+      if (aPc !== null && aTch !== null && Math.abs(aPc - aTch) > 20) alerts.push({ level: 'warn', text: `📱 Różnica PC (${aPc}%) vs Smartfon (${aTch}%) w trybie „${m.lbl}”. Sprawdź dystans (~40 cm) i żółty filtr.` });
     }
   }
-
   const lastRg = list.filter((s) => (s.therapyMode || 'dichoptic') === 'dichoptic').reduce((mx, s) => Math.max(mx, tsOf(s)), 0);
   const lastPatch = list.filter((s) => s.therapyMode === 'patch').reduce((mx, s) => Math.max(mx, tsOf(s)), 0);
   if (lastRg > 0 && (nowMs - lastRg) > d4) alerts.push({ level: 'info', text: '👓 Minęły ponad 4 dni od ostatniej rundy w Okularach R/G.' });
@@ -110,8 +71,7 @@ export function computeParentAlerts(sessionsList = loadSessions()) {
 
 function ensureSettingsStyles() {
   if (document.getElementById('kl-set-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'kl-set-styles';
+  const style = document.createElement('style'); style.id = 'kl-set-styles';
   style.textContent = `
     .kl-set-wrap { display:flex; flex-direction:column; gap:14px; max-width:920px; width:100%; min-width:0; margin:0 auto; padding:4px 0 28px; box-sizing:border-box; color:#f8f5ec; touch-action:manipulation; }
     .kl-set-card { width:100%; max-width:100%; min-width:0; box-sizing:border-box; background:linear-gradient(155deg,rgba(28,39,82,.94),rgba(15,22,48,.96)); border:2.5px solid #12172c; border-radius:20px; padding:17px; box-shadow:0 6px 0 #0d1226, 0 14px 30px rgba(5,8,22,.42); }
@@ -144,6 +104,7 @@ function ensureSettingsStyles() {
     .kl-set-info { background:rgba(66,142,235,.18); border:2px solid #6ec2ff; border-radius:14px; padding:10px 13px; font-size:0.85rem; color:#dcedff; line-height:1.42; margin-bottom:8px; }
     .kl-set-med { background:rgba(12,18,38,.78); border:1.5px solid rgba(255,255,255,.14); border-radius:14px; padding:12px 14px; font-size:0.82rem; color:#b7c4e4; line-height:1.45; }
     .kl-set-input { width:100%; box-sizing:border-box; background:rgba(9,14,30,.9); border:2px solid rgba(246,206,114,.4); border-radius:11px; color:#fff; padding:9px 11px; font-size:0.9rem; }
+    .kl-set-time { background:rgba(9,14,30,.9); border:2px solid rgba(246,206,114,.45); border-radius:11px; color:#ffe680; padding:7px 10px; font-size:0.92rem; font-weight:900; }
     .kl-set-cloud-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:10px; margin:8px 0 10px; }
     .kl-set-cloud-msg { min-height:20px; margin-top:8px; font-size:0.86rem; font-weight:800; color:#9bf3b4; line-height:1.4; }
     .kl-set-cloud-msg.err { color:#ff9fa8; }
@@ -161,8 +122,7 @@ function ensureSettingsStyles() {
 }
 
 function mountPinPad(targetEl, { title, subtitle, showCancel = false, onSuccess, onCancel }) {
-  const cfg = loadParentConfig();
-  let entered = ''; let errText = '';
+  const cfg = loadParentConfig(); let entered = ''; let errText = '';
   function renderPad() {
     const dots = [0, 1, 2, 3].map((i) => `<span class="kl-pin-dot ${i < entered.length ? 'filled' : ''}"></span>`).join('');
     targetEl.innerHTML = `<div class="kl-pin-box"><h3 class="kl-set-title">🔒 ${escapeHtml(title || 'Strefa Rodzica')}</h3><p class="kl-set-sub">${escapeHtml(subtitle || 'Wpisz 4-cyfrowy PIN Rodzica (domyślny: 1234).')}</p><div class="kl-pin-dots">${dots}</div><div class="kl-pin-pad">${['1','2','3','4','5','6','7','8','9','C','0','⌫'].map((k) => `<button type="button" class="kl-pin-key" data-key="${k}">${k}</button>`).join('')}</div><div class="kl-pin-err">${escapeHtml(errText)}</div>${showCancel ? '<div style="margin-top:10px;"><button type="button" class="kl-set-btn" id="kl-pin-cancel">Anuluj</button></div>' : ''}</div>`;
@@ -170,8 +130,7 @@ function mountPinPad(targetEl, { title, subtitle, showCancel = false, onSuccess,
     targetEl.querySelector('#kl-pin-cancel')?.addEventListener('click', () => { cleanup(); onCancel?.(); });
   }
   function handleKey(key) {
-    errText = '';
-    if (key === 'C') { entered = ''; renderPad(); return; }
+    errText = ''; if (key === 'C') { entered = ''; renderPad(); return; }
     if (key === '⌫') { entered = entered.slice(0, -1); renderPad(); return; }
     if (/^\d$/.test(key) && entered.length < 4) {
       entered += key;
@@ -188,9 +147,7 @@ function mountPinPad(targetEl, { title, subtitle, showCancel = false, onSuccess,
     else if (e.key === 'Escape' && showCancel) { e.preventDefault(); cleanup(); onCancel?.(); }
   }
   function cleanup() { window.removeEventListener('keydown', onKeyDown); }
-  window.addEventListener('keydown', onKeyDown);
-  renderPad();
-  return cleanup;
+  window.addEventListener('keydown', onKeyDown); renderPad(); return cleanup;
 }
 
 export function openPinModal({ title = 'Potwierdzenie Rodzica', subtitle = '', onSuccess, onCancel } = {}) {
@@ -205,7 +162,6 @@ export function openPinModal({ title = 'Potwierdzenie Rodzica', subtitle = '', o
 export function renderSettingsView(container, callbacks = {}) {
   if (!container) return () => {};
   ensureSettingsStyles();
-
   let cleanupPin = null; let feedbackMsg = ''; let cloudMsg = ''; let cloudIsErr = false; let cloudBusy = false; let autoPushTimer = null;
   const notifyChanged = () => callbacks.onChange?.(loadParentConfig());
 
@@ -222,8 +178,7 @@ export function renderSettingsView(container, callbacks = {}) {
     const blob = new Blob([JSON.stringify(exportFullBackup(), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); const a = document.createElement('a');
     a.href = url; a.download = `krolestwo-leny-kopia-${getTodayKey()}.json`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function render() {
@@ -232,7 +187,7 @@ export function renderSettingsView(container, callbacks = {}) {
       container.innerHTML = `<div class="kl-set-wrap"><section class="kl-set-card" id="kl-pin-host"></section></div>`;
       cleanupPin = mountPinPad(container.querySelector('#kl-pin-host'), {
         title: 'Panel Ustawień Rodzica',
-        subtitle: 'Wpisz 4-cyfrowy PIN, aby zarządzać limitami R/G + Taśmy, Grafiką 3D, Chmurą i Diagnostykiem (domyślny: 1234).',
+        subtitle: 'Wpisz 4-cyfrowy PIN, aby zarządzać limitami R/G + Taśmy, Grafiką 3D, Przypominajką i Chmurą (domyślny: 1234).',
         onSuccess: () => render()
       });
       return;
@@ -252,27 +207,21 @@ export function renderSettingsView(container, callbacks = {}) {
             <h3 class="kl-set-title">🔔 Ciche Alerty Rodzica (${alerts.length})</h3>
             <button type="button" id="kl-set-lock" class="kl-set-btn">🔒 Zablokuj panel</button>
           </div>
-          ${alerts.length
-            ? alerts.map((a) => `<div class="${a.level === 'warn' ? 'kl-set-warn' : 'kl-set-info'}">${escapeHtml(a.text)}</div>`).join('')
+          ${alerts.length ? alerts.map((a) => `<div class="${a.level === 'warn' ? 'kl-set-warn' : 'kl-set-info'}">${escapeHtml(a.text)}</div>`).join('')
             : '<div class="kl-set-info" style="margin-bottom:0;">✅ Brak alertów — wszystkie sesje wyglądają stabilnie i higienicznie!</div>'}
+          <div class="kl-set-info" style="margin-top:8px;margin-bottom:0;">
+            ❄️ <strong>Seria & Tarcza Serii:</strong> ${pet.streakDays || 0} dni z rzędu &bull; Zapasowe Tarcze: <strong>×${pet.streakFreezes || 0}/3</strong> (1 darmowa co poniedziałek — automatycznie chroni serię przy 1–2 dniach przerwy!).
+          </div>
         </section>
 
         <section class="kl-set-card">
-          <h3 class="kl-set-title" style="margin-bottom:6px;">⏱️ Higiena Wzroku & Grafika 3D Lobby</h3>
+          <h3 class="kl-set-title" style="margin-bottom:6px;">⏱️ Higiena Wzroku, Joystick & Grafika 3D</h3>
           <div class="kl-set-row">
-            <div class="kl-set-label">
-              <strong>👓 Okulary R/G dziś: ${formatMinSec(daily.dichopticPlayedSec)} / ${daily.dichopticLimitMin} min</strong>
-              <span>Wspólny limit wysyłany do chmury (zalecany: 30 min/dzień).</span>
-              <div class="kl-set-bar"><div class="kl-set-bar-fill" style="width:${daily.dichopticPct}%;"></div></div>
-            </div>
+            <div class="kl-set-label"><strong>👓 Okulary R/G dziś: ${formatMinSec(daily.dichopticPlayedSec)} / ${daily.dichopticLimitMin} min</strong><span>Wspólny limit wysyłany do chmury.</span><div class="kl-set-bar"><div class="kl-set-bar-fill" style="width:${daily.dichopticPct}%;"></div></div></div>
             <div class="kl-set-ctrl"><input id="kl-cfg-limit" class="kl-set-range" type="range" min="5" max="90" step="5" value="${cfg.dailyLimitMin}"/><span id="kl-cfg-limit-v" class="kl-set-num">${cfg.dailyLimitMin} min</span><button type="button" id="kl-cfg-add10" class="kl-set-btn">+10m dziś</button></div>
           </div>
           <div class="kl-set-row">
-            <div class="kl-set-label">
-              <strong>🩹 Matowa Biała Taśma (ekran) dziś: ${formatMinSec(daily.patchPlayedSec)} / ${daily.patchLimitMin} min</strong>
-              <span>Lokalnie na tym urządzeniu (w ramach 2 h noszenia taśmy).</span>
-              <div class="kl-set-bar"><div class="kl-set-bar-fill-patch" style="width:${daily.patchPct}%;"></div></div>
-            </div>
+            <div class="kl-set-label"><strong>🩹 Matowa Biała Taśma dziś: ${formatMinSec(daily.patchPlayedSec)} / ${daily.patchLimitMin} min</strong><span>Lokalnie na tym urządzeniu.</span><div class="kl-set-bar"><div class="kl-set-bar-fill-patch" style="width:${daily.patchPct}%;"></div></div></div>
             <div class="kl-set-ctrl"><input id="kl-cfg-patchlim" class="kl-set-range" type="range" min="5" max="45" step="5" value="${cfg.patchDailyLimitMin}"/><span id="kl-cfg-patchlim-v" class="kl-set-num">${cfg.patchDailyLimitMin} min</span><button type="button" id="kl-cfg-add10p" class="kl-set-btn">+10m dziś</button></div>
           </div>
           <div class="kl-set-row">
@@ -280,18 +229,23 @@ export function renderSettingsView(container, callbacks = {}) {
             <div class="kl-set-ctrl"><input id="kl-cfg-warnmin" class="kl-set-range" type="range" min="20" max="90" step="5" value="${cfg.totalScreenWarnMin}"/><span id="kl-cfg-warnmin-v" class="kl-set-num">${cfg.totalScreenWarnMin} min</span></div>
           </div>
           <div class="kl-set-row">
-            <div class="kl-set-label"><strong>Przerwa 20-20-20 (wspólna dla obu trybów)</strong><span>Wyłącznie między rundami.</span></div>
+            <div class="kl-set-label"><strong>Przerwa 20-20-20</strong><span>Wyłącznie między rundami.</span></div>
             <div class="kl-set-ctrl">${[180, 300, 600].map((sec) => `<button type="button" class="kl-set-pill ${cfg.breakIntervalSec === sec ? 'active' : ''}" data-break-sec="${sec}">Co ${sec / 60} min</button>`).join('')}</div>
+          </div>
+          <div class="kl-set-row">
+            <div class="kl-set-label"><strong>⏰ Cicha Przypominajka Dnia (wewnątrz apki)</strong><span>Jeden bezdźwięczny baner po wybranej godzinie, jeśli dziś nie było jeszcze rundy.</span></div>
+            <div class="kl-set-ctrl"><input id="kl-cfg-remtime" class="kl-set-time" type="time" value="${escapeHtml(cfg.reminderTime || '17:30')}"/><label class="kl-set-switch"><input id="kl-cfg-remon" type="checkbox" ${cfg.reminderEnabled ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
+          </div>
+          <div class="kl-set-row">
+            <div class="kl-set-label"><strong>🕹️ Pływający Joystick Mobilny</strong><span>Ułatwia sterowanie w grach ruchu (wąż, wyścigi, rakieta, labirynt, hokej) na telefonie.</span></div>
+            <label class="kl-set-switch"><input id="kl-cfg-joy" type="checkbox" ${cfg.joystickEnabled !== false ? 'checked' : ''}/><span class="kl-set-track"></span></label>
           </div>
           <div class="kl-set-row">
             <div class="kl-set-label"><strong>Pozwól Lenie przełączać Okulary R/G ↔ Taśma</strong><span>Gdy wyłączysz, zmiana wymaga PIN-u Rodzica.</span></div>
             <label class="kl-set-switch"><input id="kl-cfg-selfmode" type="checkbox" ${cfg.allowSelfModeSwitch ? 'checked' : ''}/><span class="kl-set-track"></span></label>
           </div>
           <div class="kl-set-row">
-            <div class="kl-set-label">
-              <strong>🎮 Jakość 3D Świata (Lobby Mruczka i Gwiezdne Dropy)</strong>
-              <span>Dotyczy wyłącznie 3D Lobby i Dropów — wszystkie 33 gry medyczne zawsze działają w czystym Canvas 2D (60 fps)!</span>
-            </div>
+            <div class="kl-set-label"><strong>🎮 Jakość 3D Świata (Lobby i Dropy)</strong><span>Wszystkie 33 gry zawsze działają w czystym Canvas 2D (60 fps)!</span></div>
             <div class="kl-set-ctrl">${QUALITY_OPTIONS.map((q) => `<button type="button" class="kl-set-pill ${(cfg.quality3d || 'auto') === q.id ? 'active' : ''}" data-q3d="${q.id}">${q.label}</button>`).join('')}</div>
           </div>
         </section>
@@ -302,8 +256,8 @@ export function renderSettingsView(container, callbacks = {}) {
             <div class="kl-set-label"><strong>Kontrast Oka Prawego (filtr Czerwony)</strong><span>20–100% (domyślnie 60%).</span></div>
             <div class="kl-set-ctrl"><input id="kl-cfg-contrast" class="kl-set-range" type="range" min="20" max="100" value="${cfg.rightEyeContrast}"/><span id="kl-cfg-contrast-v" class="kl-set-num">${cfg.rightEyeContrast}%</span></div>
           </div>
-          <div class="kl-set-row"><div class="kl-set-label"><strong>Skalowanie jasności celów Oka Lewego (Poz. 1–10)</strong><span>Poz.1=100% → Poz.5–10=80%.</span></div><label class="kl-set-switch"><input id="kl-cfg-scale-l" type="checkbox" ${cfg.scaleTargetContrast ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
-          <div class="kl-set-row"><div class="kl-set-label"><strong>Auto-Balans (tylko R/G)</strong><span>3 rundy ≥85% → +4%; &lt;55% → -5%.</span></div><label class="kl-set-switch"><input id="kl-cfg-autobal" type="checkbox" ${cfg.autoBalance ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
+          <div class="kl-set-row"><div class="kl-set-label"><strong>Skalowanie jasności celów Oka Lewego (Poz. 1–10)</strong></div><label class="kl-set-switch"><input id="kl-cfg-scale-l" type="checkbox" ${cfg.scaleTargetContrast ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
+          <div class="kl-set-row"><div class="kl-set-label"><strong>Auto-Balans (tylko R/G)</strong></div><label class="kl-set-switch"><input id="kl-cfg-autobal" type="checkbox" ${cfg.autoBalance ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
           <div class="kl-set-row"><div class="kl-set-label"><strong>Standardowy czas rundy</strong></div><div class="kl-set-ctrl">${[30, 45, 60].map((sec) => `<button type="button" class="kl-set-pill ${cfg.roundDurationSec === sec ? 'active' : ''}" data-round-sec="${sec}">${sec} s</button>`).join('')}</div></div>
           <div class="kl-set-row"><div class="kl-set-label"><strong>Test 4 Kształtów przed rundą R/G</strong></div><label class="kl-set-switch"><input id="kl-cfg-4shape" type="checkbox" ${cfg.requireFourShapeTest ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
         </section>
@@ -326,7 +280,7 @@ export function renderSettingsView(container, callbacks = {}) {
 
         <section class="kl-set-card">
           <h3 class="kl-set-title" style="margin-bottom:8px;">🛡️ Zabezpieczenia, Diagnostyk i Kopia</h3>
-          <div class="kl-set-row"><div class="kl-set-label"><strong>🔬 Diagnostyk Ekranu, FPS i Cache</strong><span>Sprawdź rozdzielczość, Kartę 8,5 cm, FPS i wymuś odświeżenie cache na telefonie.</span></div><button type="button" id="kl-cfg-diag" class="kl-set-btn kl-set-btn-gold">🔬 Otwórz Diagnostyk</button></div>
+          <div class="kl-set-row"><div class="kl-set-label"><strong>🔬 Diagnostyk Ekranu, FPS i Cache</strong></div><button type="button" id="kl-cfg-diag" class="kl-set-btn kl-set-btn-gold">🔬 Otwórz Diagnostyk</button></div>
           <div class="kl-set-row"><div class="kl-set-label"><strong>Zezwól na rotację ról L/P</strong><span>Domyślnie ZABLOKOWANA.</span></div><label class="kl-set-switch"><input id="kl-cfg-allow-rot" type="checkbox" ${cfg.allowRoleRotation ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
           ${cfg.allowRoleRotation ? `<div class="kl-set-row"><div class="kl-set-label"><strong>⚠️ Zamień role L ↔ P</strong></div><label class="kl-set-switch"><input id="kl-cfg-swapped" type="checkbox" ${cfg.rolesSwapped ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>` : ''}
           <div class="kl-set-row"><div class="kl-set-label"><strong>Tryb Testowy Rodzica</strong><span>Testy bez zapisywania statystyk Leny.</span></div><label class="kl-set-switch"><input id="kl-cfg-testmode" type="checkbox" ${cfg.testMode ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
@@ -337,7 +291,6 @@ export function renderSettingsView(container, callbacks = {}) {
           <div class="kl-set-med"><strong>Informacja medyczna:</strong> Aplikacja edukacyjno-wspomagająca — nie stanowi wyrobu medycznego.</div>
         </section>
       </div>`;
-
     bindEvents();
   }
 
@@ -351,7 +304,6 @@ export function renderSettingsView(container, callbacks = {}) {
       const fb = container.querySelector('#kl-set-feedback'); if (fb) fb.textContent = feedbackMsg;
       notifyChanged(); if (syncCloud) scheduleCloudConfigPush(); if (rerender) render();
     };
-
     container.querySelector('#kl-set-lock')?.addEventListener('click', () => { lockParentPanel(); render(); });
     container.querySelector('#kl-cfg-diag')?.addEventListener('click', () => openDiagnosticsModal());
 
@@ -368,19 +320,15 @@ export function renderSettingsView(container, callbacks = {}) {
     container.querySelector('#kl-cfg-add10p')?.addEventListener('click', () => { addBonusDailyMinutes(10, 'patch'); feedbackMsg = 'Dodano +10 min (Taśma).'; notifyChanged(); render(); });
     container.querySelectorAll('[data-break-sec]').forEach((b) => b.addEventListener('click', () => saveAndNotify({ breakIntervalSec: Number(b.dataset.breakSec) }, 'Zmieniono interwał 20-20-20.', true)));
     container.querySelectorAll('[data-round-sec]').forEach((b) => b.addEventListener('click', () => saveAndNotify({ roundDurationSec: Number(b.dataset.roundSec) }, 'Zmieniono czas rundy.', true)));
-    container.querySelectorAll('[data-q3d]').forEach((b) => b.addEventListener('click', () => {
-      const q = b.dataset.q3d;
-      const lbl = QUALITY_OPTIONS.find((x) => x.id === q)?.label || q;
-      saveAndNotify({ quality3d: q }, `Zmieniono grafikę Lobby i Dropów na: ${lbl}.`, true);
-    }));
+    container.querySelectorAll('[data-q3d]').forEach((b) => b.addEventListener('click', () => { const q = b.dataset.q3d; saveAndNotify({ quality3d: q }, `Zmieniono grafikę 3D na: ${QUALITY_OPTIONS.find((x) => x.id === q)?.label || q}.`, true); }));
+    container.querySelector('#kl-cfg-remon')?.addEventListener('change', (e) => saveAndNotify({ reminderEnabled: e.target.checked }, e.target.checked ? 'Włączono cichą przypominajkę dnia.' : 'Wyłączono przypominajkę.'));
+    container.querySelector('#kl-cfg-remtime')?.addEventListener('change', (e) => saveAndNotify({ reminderTime: e.target.value || '17:30' }, 'Zapisano godzinę przypominajki.'));
+    container.querySelector('#kl-cfg-joy')?.addEventListener('change', (e) => saveAndNotify({ joystickEnabled: e.target.checked }, e.target.checked ? 'Joystick mobilny WŁ.' : 'Joystick mobilny WYŁ.'));
     container.querySelector('#kl-cfg-selfmode')?.addEventListener('change', (e) => saveAndNotify({ allowSelfModeSwitch: e.target.checked }, 'Zaktualizowano przełączanie trybów.'));
     container.querySelector('#kl-cfg-scale-l')?.addEventListener('change', (e) => saveAndNotify({ scaleTargetContrast: e.target.checked }, 'Zaktualizowano skalowanie Oka L.', false, true));
     container.querySelector('#kl-cfg-autobal')?.addEventListener('change', (e) => saveAndNotify({ autoBalance: e.target.checked }, 'Zaktualizowano Auto-Balans R/G.', false, true));
     container.querySelector('#kl-cfg-4shape')?.addEventListener('change', (e) => saveAndNotify({ requireFourShapeTest: e.target.checked }, 'Zaktualizowano Test 4 Kształtów.'));
-    container.querySelector('#kl-cfg-allow-rot')?.addEventListener('change', (e) => {
-      const allow = e.target.checked;
-      saveAndNotify({ allowRoleRotation: allow, rolesSwapped: allow ? loadParentConfig().rolesSwapped : false }, allow ? 'Odblokowano rotację.' : 'Zablokowano rotację.', true, true);
-    });
+    container.querySelector('#kl-cfg-allow-rot')?.addEventListener('change', (e) => { const allow = e.target.checked; saveAndNotify({ allowRoleRotation: allow, rolesSwapped: allow ? loadParentConfig().rolesSwapped : false }, allow ? 'Odblokowano rotację.' : 'Zablokowano rotację.', true, true); });
     container.querySelector('#kl-cfg-swapped')?.addEventListener('change', (e) => saveAndNotify({ rolesSwapped: e.target.checked }, 'Zmieniono kanały L/P.'));
     container.querySelector('#kl-cfg-testmode')?.addEventListener('change', (e) => saveAndNotify({ testMode: e.target.checked }, e.target.checked ? 'Tryb Testowy WŁ.' : 'Tryb Testowy WYŁ.', true));
     container.querySelector('#kl-cfg-unlock-lvl')?.addEventListener('change', (e) => saveAndNotify({ unlockAllLevels: e.target.checked }, 'Zaktualizowano poziomy.'));
@@ -401,7 +349,6 @@ export function renderSettingsView(container, callbacks = {}) {
       try { await pushRemoteParentConfig(); cloudMsg = '✅ Wysłano ustawienia R/G!'; } catch (err) { cloudIsErr = true; cloudMsg = `⚠️ ${err?.message || 'Błąd.'}`; } finally { cloudBusy = false; render(); }
     });
     container.querySelector('#kl-cld-logout')?.addEventListener('click', async () => { cloudBusy = true; render(); await signOutParent(); cloudBusy = false; cloudIsErr = false; cloudMsg = 'Wylogowano.'; render(); });
-
     container.querySelector('#kl-cfg-savepin')?.addEventListener('click', () => {
       const inp = container.querySelector('#kl-cfg-newpin'); const pin = String(inp?.value || '').replace(/\D/g, '');
       const fb = container.querySelector('#kl-set-feedback'); if (pin.length !== 4) { if (fb) fb.textContent = 'PIN musi mieć 4 cyfry.'; return; }
