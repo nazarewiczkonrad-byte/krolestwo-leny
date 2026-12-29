@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny Silnik Gier 60fps (v9.07: Game Feel, Hit-Stop, Finał 10s ×2 & Rekord NA ŻYWO)
- * 100% klinicznie czyste Canvas 2D | ZERO dźwięku | ZERO banera Fullscreen | 9 gier PL w 100% sterylnych
+ * Królestwo Leny — Główny Silnik Gier 60fps (v9.08: Tutoriale Gestów, Joystick & Modyfikatory Poz. 6–10)
+ * Krok 8B | 100% klinicznie czyste Canvas 2D | ZERO dźwięku | ZERO banera Fullscreen | 9 gier PL sterylnych
  */
 
 import {
@@ -10,8 +10,9 @@ import {
   recordFamilyCupResult, DROP_SHARDS_NEEDED
 } from './storage.js';
 import {
-  CW, CH, computePalette, computeSizeMult, getLevelProfile, getEstimatedDistanceCm,
-  clearBoard, drawFusionAnchors, drawTimeBar, drawFusionTarget, drawCircle
+  CW, CH, computePalette, computeSizeMult, getLevelProfile, getMasterModifier,
+  getEstimatedDistanceCm, clearBoard, drawFusionAnchors, drawTimeBar,
+  drawFusionTarget, drawCircle
 } from './optics.js';
 import { createRoundTelemetry, detectDeviceType } from './telemetry.js';
 import {
@@ -23,6 +24,7 @@ import {
   hapticCombo, hapticRecord, hapticFusion, hapticWin, stopHaptics
 } from './haptics.js';
 import { createGameFeel } from './game_feel.js';
+import { mountTouchPad } from './touch_pad.js';
 import { openStarDropModal } from './drops.js';
 
 let activeEngineDestroy = null;
@@ -97,7 +99,7 @@ function ensureEngineStyles() {
   style.textContent = `
     #game-stage { position:fixed; inset:0; z-index:9999; background:#060606; display:flex; flex-direction:column; align-items:center; justify-content:center; overscroll-behavior:none; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; overflow:hidden; color:#f8f5ec; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
     #game-stage.kl-hide-cursor { cursor:none; }
-    .kl-eng-hud { position:absolute; top:0; left:0; right:0; height:46px; padding:6px 12px; display:flex; align-items:center; justify-content:space-between; gap:7px; background:rgba(8,10,18,.86); border-bottom:1px solid rgba(255,255,255,.12); z-index:4; }
+    .kl-eng-hud { position:absolute; top:0; left:0; right:0; height:46px; padding:6px 12px; display:flex; align-items:center; justify-content:space-between; gap:7px; background:rgba(8,10,18,.86); border-bottom:1px solid rgba(255,255,255,.12); z-index:6; }
     .kl-eng-hud-left { display:flex; align-items:center; gap:7px; flex:1 1 auto; min-width:0; }
     .kl-eng-hud-right { display:flex; align-items:center; gap:6px; flex:0 0 auto; flex-wrap:nowrap; }
     .kl-eng-title { font-weight:800; font-size:0.84rem; color:#e6e6e6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -192,6 +194,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   const prevBestScore = Number(petBefore.bestScores?.[starKey]?.score) || 0;
   const plSeedThreshold = isPlGame && game.plKey ? getPlBestThreshold(petBefore, game.plKey, deviceType) : null;
   const roundSec = Math.round(clamp(durationSec || game.defaultDurationSec || parentCfg.roundDurationSec || 45, 15, 120, 45));
+  const masterMod = (!isPlGame && !isParentDuelTurn && !versusParent) ? getMasterModifier(level) : null;
 
   const palette = computePalette(profile, {
     level, rightEyeContrast: parentCfg.rightEyeContrast, scaleTargetContrast: parentCfg.scaleTargetContrast,
@@ -208,7 +211,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   stage.innerHTML = `
     <div class="kl-eng-hud">
       <div class="kl-eng-hud-left">
-        <span class="kl-eng-title">${turnTag}${therapyMode === 'patch' && !versusParent ? '🩹 ' : ''}${escapeHtml(game.icon || '🎮')} ${escapeHtml(game.name || 'Gra')} • Poz. ${level}</span>
+        <span class="kl-eng-title">${turnTag}${therapyMode === 'patch' && !versusParent ? '🩹 ' : ''}${escapeHtml(game.icon || '🎮')} ${escapeHtml(game.name || 'Gra')} • Poz. ${level}${masterMod ? '👑' : ''}</span>
         ${isPlGame ? `<span class="kl-eng-locks" id="kl-hud-locks">${renderLocksStr(0)}</span>` : '<span class="kl-eng-gf hidden" id="kl-hud-gf"></span>'}
         ${(parentCfg.testMode || isParentDuelTurn) ? '<span class="kl-eng-stat" style="color:#ffd27d;">[TEST]</span>' : ''}
       </div>
@@ -242,9 +245,57 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
 
   const gameFeel = createGameFeel({
     isPlGame, isParentDuelTurn, versusParent, bestScore: prevBestScore, roundSec, CW, CH, hudBadgeEl: hudGf,
-    onNewRecord: () => hapticRecord(),
-    onRushStart: () => hapticFusion()
+    onNewRecord: () => hapticRecord(), onRushStart: () => hapticFusion()
   });
+
+  // Bonusowe obiekty Fali Fuzji dla Poziomów 6–10 (wyłącznie w grach akcji!)
+  const bonusOrbs = [];
+  let nextOrbTimer = masterMod ? 4.5 : 9999;
+
+  function updateBonusOrbs(dt, tSec) {
+    if (!masterMod) return;
+    nextOrbTimer -= dt;
+    if (nextOrbTimer <= 0 && bonusOrbs.length < 3) {
+      nextOrbTimer = masterMod.intervalSec;
+      for (let i = 0; i < masterMod.count; i += 1) {
+        const fromLeft = (i % 2 === 0) ? Math.random() < 0.5 : !bonusOrbs.length;
+        const baseY = 120 + Math.random() * 240;
+        bonusOrbs.push({
+          x: fromLeft ? -36 - i * 48 : CW + 36 + i * 48, baseY, y: baseY,
+          vx: (fromLeft ? 1 : -1) * masterMod.speed,
+          r: Math.round(clamp(26 * sizeMult, 22, 34, 26)),
+          phase: tSec + i * 1.9
+        });
+      }
+    }
+    for (let i = bonusOrbs.length - 1; i >= 0; i -= 1) {
+      const o = bonusOrbs[i];
+      o.x += o.vx * dt;
+      o.y = clamp(o.baseY + Math.sin(tSec * 2.8 + o.phase) * masterMod.wobbleAmp, 74, CH - 54, o.baseY);
+      if ((o.vx > 0 && o.x > CW + 60) || (o.vx < 0 && o.x < -60)) bonusOrbs.splice(i, 1);
+    }
+  }
+
+  function drawBonusOrbs() {
+    if (!masterMod || !bonusOrbs.length) return;
+    for (let i = 0; i < bonusOrbs.length; i += 1) {
+      const o = bonusOrbs[i];
+      drawFusionTarget(ctx, o.x, o.y, o.r, palette, 'star');
+    }
+  }
+
+  function tryHitBonusOrb(px, py) {
+    if (!masterMod || !bonusOrbs.length) return false;
+    for (let i = bonusOrbs.length - 1; i >= 0; i -= 1) {
+      const o = bonusOrbs[i];
+      if (Math.hypot(px - o.x, py - o.y) <= o.r + 16) {
+        bonusOrbs.splice(i, 1);
+        api.hit({ x: o.x, y: o.y, points: masterMod.bonusPts, isFusion: true });
+        return true;
+      }
+    }
+    return false;
+  }
 
   let state = 'countdown'; let stateBeforeInterrupt = 'countdown';
   let countdownSec = (isPlGame || isParentDuelTurn) ? 3 : 5;
@@ -254,12 +305,18 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
 
   const input = { mode: 'mouse', px: CW / 2, py: CH / 2, down: false, k: { left: false, right: false, up: false, down: false, space: false } };
 
+  const touchPad = mountTouchPad(stage, {
+    gameId: game.id, isPlGame, input,
+    onActivity: (m) => { if (state === 'playing') telemetry.recordAction(performance.now(), m); }
+  });
+
   const api = {
     CW, CH, level, levelProfile: getLevelProfile(level), sizeMult: 1,
     therapyMode: visualMode, pxPerMm: deviceCal.pxPerMm, gamma: deviceCal.gamma, distCm, deviceType, plSeedThreshold,
     now: 0, t0: 0, elapsed: 0, remaining: roundSec, durationSec: roundSec, progress: 0, input,
     hit(arg) {
       if (state !== 'playing') return;
+      touchPad.dismissTutorial();
       const before = telemetry.getLiveStats();
       const opts = typeof arg === 'number' ? { points: arg } : (arg && typeof arg === 'object' ? { ...arg } : { points: 1 });
       const rem = Math.max(0, roundSec - elapsedSec);
@@ -333,6 +390,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   }
 
   function showPauseOverlay(reasonText = '') {
+    touchPad.resetJoystick();
     overlay.classList.remove('hidden');
     overlay.innerHTML = `<div class="kl-eng-card"><h2>⏸️ Gra wstrzymana</h2><p>${escapeHtml(reasonText || 'Oczy mogą na chwilę odetchnąć.')}</p><div class="kl-eng-actions"><button type="button" class="kl-eng-btn kl-eng-btn-gold" id="kl-btn-resume">▶ Wznów grę</button><button type="button" class="kl-eng-btn kl-eng-btn-danger" id="kl-btn-abort">✖ Przerwij rundę</button></div></div>`;
     overlay.querySelector('#kl-btn-resume')?.addEventListener('click', resumeGame);
@@ -360,7 +418,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
 
   function finishRound() {
     if (roundFinishedLock) return;
-    roundFinishedLock = true; state = 'finished'; updateCursorVisibility();
+    roundFinishedLock = true; state = 'finished'; touchPad.resetJoystick(); updateCursorVisibility();
     const plMetrics = (isPlGame && typeof game.getPlMetrics === 'function') ? game.getPlMetrics() : null;
     const result = telemetry.finalize({ durationSec: roundSec, nowMs: performance.now(), plMetrics });
     const session = result.session;
@@ -491,7 +549,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   }
 
   const onContextMenu = (e) => e.preventDefault();
-  const onTouchBlock = (e) => { if (state !== 'finished' && !e.target?.closest?.('button, .kl-eng-overlay, .kl-drp-overlay')) e.preventDefault(); };
+  const onTouchBlock = (e) => { if (state !== 'finished' && !e.target?.closest?.('button, .kl-eng-overlay, .kl-drp-overlay, .kl-joy-zone')) e.preventDefault(); };
   const onMouseMove = (e) => {
     if (state !== 'playing' && state !== 'countdown') return;
     input.mode = 'mouse'; const pos = mapClientToCanvas(e.clientX, e.clientY, 'mouse');
@@ -499,11 +557,16 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     if (state === 'playing' && Math.hypot(pos.x - lastActX, pos.y - lastActY) > 8) { lastActX = pos.x; lastActY = pos.y; telemetry.recordAction(performance.now(), 'mouse'); }
   };
   const onPointerDown = (e) => {
-    if (state === 'finished' || e.target?.closest?.('button, .kl-eng-overlay, .kl-drp-overlay')) return;
+    if (state === 'finished' || e.target?.closest?.('button, .kl-eng-overlay, .kl-drp-overlay, .kl-joy-zone')) return;
+    touchPad.dismissTutorial();
     const pType = e.pointerType === 'touch' ? 'touch' : 'mouse';
     input.mode = pType; input.down = true; const pos = mapClientToCanvas(e.clientX, e.clientY, pType);
     input.px = pos.x; input.py = pos.y; lastActX = pos.x; lastActY = pos.y; updateCursorVisibility();
-    if (state === 'playing') { telemetry.recordAction(performance.now(), pType); game.onPointerDown?.(pos.x, pos.y, effNow, api); }
+    if (state === 'playing') {
+      telemetry.recordAction(performance.now(), pType);
+      if (tryHitBonusOrb(pos.x, pos.y)) return;
+      game.onPointerDown?.(pos.x, pos.y, effNow, api);
+    }
   };
   const onPointerMove = (e) => {
     if (e.pointerType !== 'touch' || (state !== 'playing' && state !== 'countdown')) return;
@@ -519,7 +582,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     if (e.code === 'ArrowUp' || e.code === 'KeyW') { input.k.up = true; mapped = true; }
     if (e.code === 'ArrowDown' || e.code === 'KeyS') { input.k.down = true; mapped = true; }
     if (e.code === 'Space') { input.k.space = true; mapped = true; }
-    if (mapped) { e.preventDefault(); input.mode = 'keyboard'; if (state === 'playing') telemetry.recordAction(performance.now(), 'keyboard'); }
+    if (mapped) { e.preventDefault(); touchPad.dismissTutorial(); input.mode = 'keyboard'; if (state === 'playing') telemetry.recordAction(performance.now(), 'keyboard'); }
   };
   const onKeyUp = (e) => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.k.left = false;
@@ -550,6 +613,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
       ctx.fillStyle = palette.anchor; ctx.font = '600 17px system-ui, sans-serif';
       ctx.fillText(isParentDuelTurn ? 'Tura Rodzica — Powodzenia!' : (isPatchVisual ? 'Skup LEWE oko na punkcie pośrodku...' : 'Skup oboje oczu na gwiazdce w środku...'), CW / 2, CH / 2 + 96);
       if (!isParentDuelTurn) { ctx.fillStyle = palette.anchorStrong; ctx.font = '600 14.5px system-ui, sans-serif'; ctx.fillText(storyHook, CW / 2, CH / 2 + 126); }
+      if (masterMod) { ctx.fillStyle = palette.anchorStrong; ctx.font = '800 14px system-ui, sans-serif'; ctx.fillText(`${masterMod.badge} (+${masterMod.bonusPts} pkt za gwiazdkę Fuzji!)`, CW / 2, CH / 2 + 154); }
     } finally { ctx.restore(); }
   }
 
@@ -579,13 +643,17 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     api.now = effNow; api.elapsed = elapsedSec; api.remaining = remaining; api.progress = clamp(elapsedSec / roundSec, 0, 1, 0);
 
     const frozen = gameFeel.consumeHitStop(dt);
-    if (!frozen) game.update?.(dt, effNow, api);
+    if (!frozen) {
+      game.update?.(dt, effNow, api);
+      updateBonusOrbs(dt, elapsedSec);
+    }
 
     const live = telemetry.getLiveStats();
     gameFeel.update(dt, remaining, live.score);
 
     clearBoard(ctx, palette, CW, CH); drawFusionAnchors(ctx, palette);
     game.draw?.(ctx, palette, api);
+    drawBonusOrbs();
     gameFeel.draw(ctx, palette);
     drawTimeBar(ctx, palette, remaining / roundSec, CW); drawFeedback();
 
@@ -602,7 +670,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
 
   function cleanup() {
     if (destroyed) return;
-    destroyed = true; stopHaptics();
+    destroyed = true; stopHaptics(); touchPad.destroy();
     if (rafId !== null) window.cancelAnimationFrame(rafId);
     if (confettiRafId !== null) window.cancelAnimationFrame(confettiRafId);
     destroyVisGuard();
