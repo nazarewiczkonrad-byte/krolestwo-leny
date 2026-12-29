@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v9.06: Tarcze Mistrzostwa, Mądry Plan Dnia & Powitanie Dnia)
- * Krok 6 | 33 czyste gry Canvas 2D (60 fps) + 3D Pupil Brawl Stars + Pauza WebGL
+ * Królestwo Leny — Główny router aplikacji (v9.00: Console Polish Edition)
+ * Krok 10B | Klub Rodzinny VS + Wspólny Cel 400 pkt + Cicha Przypominajka + 3D Lobby & 33 gry 2D
  */
 
 import {
@@ -18,6 +18,9 @@ import { launchGameSession } from './core/engine.js';
 import { renderProgressView, renderCompareView, evaluateAutoBalance } from './core/compare.js';
 import { buildModeSwitchBarHtml, bindModeSwitchBar, openModeChoiceModal, getGlassesSvg } from './core/modegate.js';
 import { buildAdventureCardHtml, bindAdventureCard } from './core/adventure.js';
+import {
+  openFamilyDuelModal, buildFamilyCoopCardHtml, bindFamilyCoopCard, checkDailyReminderBanner
+} from './core/family_club.js';
 import { buildMasteryBadgeHtml } from './core/mastery.js';
 import { shouldShowDailyWelcome, openDailyWelcomeModal } from './core/welcome.js';
 import { staggerCards } from './core/ui_juice.js';
@@ -32,7 +35,7 @@ import {
   ISLANDS, GAMES_CATALOG, getGamesByIsland, getPlGames, getPatchActionGames, loadGameModule
 } from './games/registry.js';
 
-export const APP_VERSION = 'v9.06';
+export const APP_VERSION = 'v9.00';
 const DUEL_GAME_IDS = new Set(['catcher', 'hockey', 'breaker', 'tictactoe']);
 const GYM_GAME_IDS = new Set(['catcher', 'starflight', 'hockey', 'breaker', 'fishing', 'racer', 'juggling', 'mole']);
 const $ = (id) => document.getElementById(id);
@@ -130,7 +133,7 @@ function ensureHubStyles() {
   `;
 }
 
-let activeTab = 'kingdom'; let parentSubTab = 'progress';
+let activeTab = 'kingdom'; let rewardsInitialTab = 'tasks'; let parentSubTab = 'progress';
 let activeCleanup = null; let parentSubCleanup = null;
 let hubErrorMsg = ''; let hubNoticeMsg = ''; let gymNoticeMsg = '';
 let lastBgSyncTs = 0;
@@ -193,7 +196,7 @@ function startGymWorkout() {
   runForMode(ui.lastTherapyMode === 'patch' ? 'patch' : 'dichoptic');
 }
 
-async function startSingleGame({ gameId, level, therapyMode, versusParent = false, isSurprise = false, isGym = false }) {
+async function startSingleGame({ gameId, level, therapyMode, versusParent = false, rivalName = 'Rodzic', isSurprise = false, isGym = false }) {
   hubErrorMsg = ''; hubNoticeMsg = '';
   if (loadUiState().glassesMode === 'normal') { openModeChoiceModal({ showCancel: true, requireTherapyMode: true, onSelect: () => renderTab() }); return; }
   pauseAllThreeViewports();
@@ -201,7 +204,7 @@ async function startSingleGame({ gameId, level, therapyMode, versusParent = fals
     const game = await loadGameModule(gameId);
     launchGameSession({
       game, level: Number(level) || 1, therapyMode: therapyMode === 'patch' ? 'patch' : 'dichoptic',
-      versusParent: Boolean(versusParent), duelRole: 'lena',
+      versusParent: Boolean(versusParent), rivalName: String(rivalName || 'Rodzic'), duelRole: 'lena',
       onConfigChanged: updateHeaderStatus, onSessionSaved: handleAfterSessionSaved, onCloudSyncNeeded: triggerPostRoundCloudSync,
       onSwitchMode: (otherMode) => { setSelectedTherapyMode(otherMode); resumeAllThreeViewports(); renderTab(); },
       onExit: (res) => {
@@ -244,7 +247,7 @@ function buildGameCardHtml(g, { pet, cfg, ui, launchMode, weekend }) {
       <div class="kl-lvl-grid">${lvlButtons.join('')}</div>
       <div class="kl-play-stack">
         <button type="button" class="kl-play-btn ${isPatchLaunch ? 'patch-btn' : ''}" data-launch-game="${g.id}" data-launch-mode="${launchMode}" data-launch-lvl="${selectedLvl}">${isPatchLaunch ? '🩹' : '▶'} GRAJ — Poziom ${selectedLvl}</button>
-        ${DUEL_GAME_IDS.has(g.id) ? `<button type="button" class="kl-duel-btn ${weekend ? 'weekend' : ''}" data-launch-duel="${g.id}" data-launch-mode="${launchMode}" data-launch-lvl="${selectedLvl}">${weekend ? '🏆 Turniej:' : '👨‍👧'} Rodzic vs Lena (${cup.lenaWins}:${cup.parentWins})</button>` : ''}
+        ${DUEL_GAME_IDS.has(g.id) ? `<button type="button" class="kl-duel-btn ${weekend ? 'weekend' : ''}" data-launch-duel="${g.id}" data-launch-mode="${launchMode}" data-launch-lvl="${selectedLvl}">${weekend ? '🏆 Turniej:' : '👨‍👩‍👧'} Pojedynek Rodzinny (${cup.lenaWins}:${cup.parentWins})</button>` : ''}
       </div>
     </article>`;
 }
@@ -289,12 +292,12 @@ function renderGamesHub(main) {
       <section class="kl-games-grid">${getGamesByIsland(activeIsland.id).map((g) => buildGameCardHtml(g, { pet, cfg, ui, launchMode: 'dichoptic', weekend })).join('')}</section>`;
   }
 
-  // Mądry Plan Dnia (Dzienna Wyprawa 3 Kroków) na samej górze -> Zero-Decision Play!
   main.innerHTML = `
     <div class="kl-hub-wrap">
       ${buildModeSwitchBarHtml(activeMode, glassesMode)}
       ${buildAdventureCardHtml(activeMode)}
-      ${weekend ? `<section class="kl-weekend-banner"><div><strong style="color:#ffe599;font-size:0.96rem;">🏆 Turniej Weekendowy: Rodzic vs Lena!</strong></div><span class="pill pill-g">Lena ${cup.lenaWins} : ${cup.parentWins} Rodzic</span></section>` : ''}
+      ${weekend ? `<section class="kl-weekend-banner"><div><strong style="color:#ffe599;font-size:0.96rem;">🏆 Turniej Weekendowy: Rodzina vs Lena!</strong></div><span class="pill pill-g">Lena ${cup.lenaWins} : ${cup.parentWins} Rodzina</span></section>` : ''}
+      ${buildFamilyCoopCardHtml(pet)}
       <section class="kl-goal-card">
         <div class="kl-goal-left"><div style="display:flex;justify-content:space-between;gap:8px;font-size:0.84rem;"><strong style="color:${goalDone ? '#9bf3b4' : '#ffe5a3'};">${goalDone ? '🎉 Cel 10 min zdobyty!' : '⚡ Dzisiejsza Super Moc Oczu'}</strong><span style="font-weight:800;">${goalMinDone} / 10 min</span></div><div class="kl-goal-bar"><div class="kl-goal-fill" style="width:${goalPct}%;"></div></div></div>
         <button type="button" class="kl-surprise-btn" id="kl-surprise-btn">🎲 Zaskocz mnie! (+5 💎)</button>
@@ -307,6 +310,7 @@ function renderGamesHub(main) {
 
   bindModeSwitchBar(main, () => { hapticTap(); hubErrorMsg = ''; hubNoticeMsg = ''; renderTab(); });
   bindAdventureCard(main, { onLaunch: (opts) => startSingleGame(opts), onClaimed: () => { updateHeaderStatus(); renderTab(); } });
+  bindFamilyCoopCard(main, { onClaimed: () => { updateHeaderStatus(); renderTab(); } });
   bindWeeklyCalendarCard(main, { onClaimed: () => { updateHeaderStatus(); renderTab(); } });
   main.querySelector('#kl-surprise-btn')?.addEventListener('click', (e) => {
     const pick = pickSystemGame(activeMode, pet, ui, cfg, false); if (!pick) return;
@@ -315,7 +319,18 @@ function renderGamesHub(main) {
   main.querySelectorAll('[data-island]').forEach((b) => b.addEventListener('click', () => { hapticTap(); saveUiState({ lastIsland: Number(b.dataset.island) }); renderTab(); }));
   main.querySelectorAll('[data-pick-key]').forEach((b) => b.addEventListener('click', () => { hapticTap(); const c = loadUiState(); saveUiState({ lastLevelByGame: { ...(c.lastLevelByGame || {}), [b.dataset.pickKey]: Number(b.dataset.pickLvl) } }); renderTab(); }));
   main.querySelectorAll('[data-launch-game]').forEach((b) => b.addEventListener('click', () => { hapticTap(); b.disabled = true; startSingleGame({ gameId: b.dataset.launchGame, level: Number(b.dataset.launchLvl) || 1, therapyMode: b.dataset.launchMode }); }));
-  main.querySelectorAll('[data-launch-duel]').forEach((b) => b.addEventListener('click', () => { hapticTap(); b.disabled = true; startSingleGame({ gameId: b.dataset.launchDuel, level: Number(b.dataset.launchLvl) || 1, therapyMode: b.dataset.launchMode, versusParent: true }); }));
+  main.querySelectorAll('[data-launch-duel]').forEach((b) => b.addEventListener('click', () => {
+    hapticTap();
+    const gObj = GAMES_CATALOG.find((x) => x.id === b.dataset.launchDuel);
+    openFamilyDuelModal({
+      gameName: gObj?.name || 'Pojedynek',
+      gameIcon: gObj?.icon || '⚔️',
+      onStart: (rivalName) => {
+        b.disabled = true;
+        startSingleGame({ gameId: b.dataset.launchDuel, level: Number(b.dataset.launchLvl) || 1, therapyMode: b.dataset.launchMode, versusParent: true, rivalName });
+      }
+    });
+  }));
   staggerCards(main, '.kl-gcard');
   return mountGamePreviews(main);
 }
@@ -370,7 +385,7 @@ function renderTab() {
     if (activeTab === 'kingdom') {
       activeCleanup = renderKingdomView(main, {
         onGoToGames: goToGamesWithPrompt,
-        onGoToRewards: () => { activeTab = 'rewards'; renderTab(); },
+        onGoToRewards: (tab = 'tasks') => { rewardsInitialTab = tab || 'tasks'; activeTab = 'rewards'; renderTab(); },
         onGoToParent: () => { activeTab = 'parent'; renderTab(); },
         onStartGymWorkout: startGymWorkout,
         onStateChanged: updateHeaderStatus
@@ -382,7 +397,7 @@ function renderTab() {
         window.setTimeout(() => toast.remove(), 4200);
       }
     } else if (activeTab === 'games') activeCleanup = renderGamesHub(main);
-    else if (activeTab === 'rewards') activeCleanup = renderRewardsView(main, { onStateChanged: updateHeaderStatus });
+    else if (activeTab === 'rewards') activeCleanup = renderRewardsView(main, { initialTab: rewardsInitialTab, onStateChanged: updateHeaderStatus });
     else if (activeTab === 'parent') activeCleanup = renderParentHub(main);
   } catch (err) {
     main.innerHTML = `<section class="card"><h2 style="margin:0 0 8px">⚠️ Problem z wczytaniem zakładki</h2><p class="sub">${escapeHtml(err?.message || 'Nieznany błąd.')}</p></section>`;
@@ -394,6 +409,7 @@ document.querySelectorAll('.ntab[data-tab]').forEach((b) => b.addEventListener('
   if (!b.dataset.tab) return;
   hapticTap(); hubErrorMsg = ''; hubNoticeMsg = '';
   if (b.dataset.tab === 'games' && activeTab !== 'games') { goToGamesWithPrompt(); return; }
+  if (b.dataset.tab === 'rewards') rewardsInitialTab = 'tasks';
   activeTab = b.dataset.tab; renderTab();
 }));
 
@@ -402,13 +418,18 @@ window.addEventListener('pointerdown', tryLockLandscape, { passive: true });
 window.addEventListener('resize', syncViewportHeight);
 window.addEventListener('orientationchange', () => { tryLockLandscape(); syncViewportHeight(); });
 window.visualViewport?.addEventListener('resize', syncViewportHeight);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { tryLockLandscape(); syncViewportHeight(); runQuietBackgroundSync(false); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    tryLockLandscape(); syncViewportHeight(); runQuietBackgroundSync(false); checkDailyReminderBanner();
+  }
+});
 window.addEventListener('online', () => runQuietBackgroundSync(false));
 
 tryLockLandscape(); syncViewportHeight(); updateHeaderStatus(); renderTab(); runQuietBackgroundSync(true);
 
 const maybeWelcome = () => {
   if (shouldShowDailyWelcome()) openDailyWelcomeModal({ onClaimed: () => renderTab() });
+  else checkDailyReminderBanner();
 };
 if (isGlassesPromptNeeded()) openModeChoiceModal({ showCancel: true, onSelect: () => { renderTab(); maybeWelcome(); } });
 else maybeWelcome();
