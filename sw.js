@@ -1,14 +1,15 @@
 /**
- * Królestwo Leny v9.00 — Service Worker PWA/TWA (Offline 3D + 33 Gry + Console Polish Edition)
- * Krok 10A | Cache-First dla lokalnego Three.js + Network-First dla całej aplikacji
+ * Królestwo Leny v10.00 — Service Worker PWA/TWA (Supercell Edition Offline 3D + 33 Gry)
+ * Krok 8 v10 | Cache-First dla Three.js + Network-First dla aplikacji
  */
 
-const CACHE_NAME = 'krolestwo-leny-v900';
+const CACHE_NAME = 'krolestwo-leny-v1000';
 const PRECACHE_URLS = [
   './',
   './index.html',
   './styles.css',
   './brawl_ui.css',
+  './brawl_theme.css',
   './app.js',
   './manifest.json',
   './lib/three.module.min.js'
