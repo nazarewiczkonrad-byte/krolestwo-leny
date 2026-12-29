@@ -1,11 +1,20 @@
 /**
- * Królestwo Leny MAX — Silnik Sceny „True Pou” (3 Warianty Optyczne, Kupka z Muchami, Grubasek)
- * Krok 12.2a (v7.1) | Obsługuje tryb normalny, Taśmę V=0,4 oraz skalibrowany anaglif R/G
+ * Królestwo Leny MAX — Silnik Sceny „True Pou” (3 Warianty, Sztuczki, Ogródek, Mebelki, Głaskanie, Pogoda)
+ * Krok 13.3a (v7.2) | Współpracuje z core/world_fx.js
  */
 
 import { clamp, getActiveProfile, loadParentConfig } from './storage.js';
 import { getNeedThoughtIcon } from './needs.js';
 import { computePalette, drawStar, drawCircle } from './optics.js';
+import {
+  computeTrickPose,
+  drawJuggleStars,
+  drawCompanionGlasses,
+  drawGardenPlant,
+  drawRoomDecorItem,
+  drawWeatherEffects,
+  drawShootingStar
+} from './world_fx.js';
 
 const FUR_PALETTES = Object.freeze({
   cream:    { main: '#fff1d6', light: '#fffaf0', dark: '#d6b68a', ear: '#f4a8b8' },
@@ -25,9 +34,9 @@ const ROOM_WALLS = Object.freeze({
 });
 
 const SKY_THEMES = Object.freeze({
-  sunset: { top: '#241a4a', mid: '#8b4367', low: '#f49964', hor: '#ffd58f', sea1: '#2e3369', sea2: '#1a244e', m1: '#493368', m2: '#332859' },
-  day:    { top: '#2f82d8', mid: '#6bb8f5', low: '#b8e3ff', hor: '#e9f7ff', sea1: '#2b7db8', sea2: '#1b588f', m1: '#5c8cb8', m2: '#46739c' },
-  night:  { top: '#080c24', mid: '#131d47', low: '#1e3063', hor: '#2b4378', sea1: '#0e193d', sea2: '#070d24', m1: '#18244f', m2: '#111a3c' }
+  sunset: { top: '#241a4a', mid: '#8b4367', low: '#f49964', hor: '#ffd58f', sea1: '#2e3369', sea2: '#1a244e', m1: '#493368' },
+  day:    { top: '#2f82d8', mid: '#6bb8f5', low: '#b8e3ff', hor: '#e9f7ff', sea1: '#2b7db8', sea2: '#1b588f', m1: '#5c8cb8' },
+  night:  { top: '#080c24', mid: '#131d47', low: '#1e3063', hor: '#2b4378', sea1: '#0e193d', sea2: '#070d24', m1: '#18244f' }
 });
 
 const DIRT_OFFSETS = Object.freeze([[-14, 10, 7.5], [16, 4, 6.5], [-17, -20, 6], [14, -18, 5.5]]);
@@ -50,6 +59,10 @@ function getPoopPositions(L, count) {
   return out;
 }
 
+function getPlantPos(L) {
+  return { x: L.cx + Math.min(118, L.W * 0.27), y: L.floorY + 2 };
+}
+
 function drawWindowSky(ctx, x, y, w, h, themeKey, t) {
   const th = SKY_THEMES[themeKey] || SKY_THEMES.sunset;
   ctx.save();
@@ -60,10 +73,6 @@ function drawWindowSky(ctx, x, y, w, h, themeKey, t) {
     ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
     if (themeKey === 'night') {
       ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(x + w * 0.72, y + h * 0.30, Math.min(w, h) * 0.14, 0, Math.PI * 2); ctx.fill();
-      for (let i = 0; i < 8; i += 1) {
-        ctx.fillStyle = `rgba(255,250,220,${(0.45 + 0.5 * Math.sin(t * 2 + i)).toFixed(2)})`;
-        ctx.beginPath(); ctx.arc(x + ((i * 37) % Math.max(20, w - 12)) + 6, y + ((i * 23) % Math.max(20, h - 18)) + 8, 1.8, 0, Math.PI * 2); ctx.fill();
-      }
     } else {
       ctx.fillStyle = '#fff4c8'; ctx.beginPath(); ctx.arc(x + w * 0.70, y + h * (themeKey === 'day' ? 0.28 : 0.65), Math.min(w, h) * 0.16, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.48)';
@@ -83,8 +92,7 @@ function drawWindowSky(ctx, x, y, w, h, themeKey, t) {
 function drawRoomBase(ctx, L, roomTheme, tileH = 0, isPatch = false) {
   const rw = ROOM_WALLS[roomTheme] || ROOM_WALLS.lavender;
   const g = ctx.createLinearGradient(0, 0, 0, L.floorY);
-  g.addColorStop(0, isPatch ? '#1a2442' : rw.w1);
-  g.addColorStop(1, isPatch ? '#111830' : rw.w2);
+  g.addColorStop(0, isPatch ? '#1a2442' : rw.w1); g.addColorStop(1, isPatch ? '#111830' : rw.w2);
   ctx.fillStyle = g; ctx.fillRect(0, 0, L.W, L.H);
   ctx.save();
   try {
@@ -97,10 +105,8 @@ function drawRoomBase(ctx, L, roomTheme, tileH = 0, isPatch = false) {
         for (let x = 22; x < L.W; x += 46) { ctx.fillStyle = rw.tile; ctx.fillRect(x, 0, 12, L.floorY); }
       }
     }
-    ctx.fillStyle = isPatch ? '#322926' : rw.floor;
-    ctx.fillRect(0, L.floorY - 8, L.W, L.H - L.floorY + 8);
-    ctx.fillStyle = isPatch ? '#f5cf6b' : rw.trim;
-    ctx.fillRect(0, L.floorY - 12, L.W, isPatch ? 8 : 7);
+    ctx.fillStyle = isPatch ? '#322926' : rw.floor; ctx.fillRect(0, L.floorY - 8, L.W, L.H - L.floorY + 8);
+    ctx.fillStyle = isPatch ? '#f5cf6b' : rw.trim; ctx.fillRect(0, L.floorY - 12, L.W, isPatch ? 8 : 7);
   } finally { ctx.restore(); }
 }
 
@@ -141,15 +147,9 @@ function drawBathBg(ctx, L, pet, t, spongePos, showerRect, isPatch) {
     ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, sy - 14); ctx.stroke();
     ctx.fillStyle = '#dce6f5'; ctx.beginPath(); ctx.moveTo(sx - 34, sy + 8); ctx.quadraticCurveTo(sx, sy - 22, sx + 34, sy + 8); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#7bb9eb'; ctx.fillRect(sx - 28, sy + 8, 56, 6);
-
     ctx.fillStyle = '#ff9ebe'; ctx.beginPath(); ctx.ellipse(L.cx, L.floorY + 26, clamp(L.W * 0.34, 110, 220, 150), 20, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#f5f9ff'; ctx.beginPath(); ctx.roundRect(L.cx - 88 * L.S * 0.62, L.floorY - 22, 176 * L.S * 0.62, 44, [12, 12, 34, 34]); ctx.fill();
     ctx.strokeStyle = isPatch ? '#20283d' : '#c9d7ec'; ctx.lineWidth = isPatch ? 4.5 : 4; ctx.stroke();
-
-    const dkX = L.cx + 76 * L.S * 0.56; const dkY = L.floorY - 28 + Math.sin(t * 2.5) * 2;
-    ctx.fillStyle = '#ffd954'; ctx.beginPath(); ctx.ellipse(dkX, dkY, 13, 9, 0, 0, Math.PI * 2); ctx.arc(dkX - 7, dkY - 9, 7, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ff8c42'; ctx.beginPath(); ctx.moveTo(dkX - 13, dkY - 9); ctx.lineTo(dkX - 19, dkY - 7); ctx.lineTo(dkX - 13, dkY - 5); ctx.closePath(); ctx.fill();
-
     drawSponge(ctx, spongePos.x, spongePos.y, (spongePos.dragging ? 1.15 : 1) * (isPatch ? 1.15 : 1), isPatch);
   } finally { ctx.restore(); }
 }
@@ -164,7 +164,6 @@ function drawSleepBg(ctx, L, pet, t, lampPos, isPatch) {
     ctx.fillStyle = '#734d39'; ctx.beginPath(); ctx.roundRect(L.cx - bw / 2, L.floorY - 26, bw, 46, 18); ctx.fill();
     ctx.fillStyle = '#fff5ea'; ctx.beginPath(); ctx.ellipse(L.cx, L.floorY - 22, bw * 0.44, 22, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#6c79c7'; ctx.beginPath(); ctx.roundRect(L.cx - bw / 2 + 6, L.floorY - 8, bw - 12, 36, 14); ctx.fill();
-
     const lx = lampPos.x; const ly = lampPos.y;
     ctx.strokeStyle = '#d4c39c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(lx, ly - 16); ctx.stroke();
     ctx.strokeStyle = '#f5d27a'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(lx + 16, ly + 4); ctx.lineTo(lx + 16, ly + 36); ctx.stroke();
@@ -179,7 +178,7 @@ function drawSleepBg(ctx, L, pet, t, lampPos, isPatch) {
   } finally { ctx.restore(); }
 }
 
-function drawOutdoorIslandBg(ctx, L, pet, t, isPatch) {
+function drawOutdoorIslandBg(ctx, L, pet, t, isPatch, rawGlassesMode) {
   const themeKey = pet.dayTimeTheme || 'sunset';
   const th = SKY_THEMES[themeKey] || SKY_THEMES.sunset;
   const seaY = L.H * 0.54;
@@ -233,29 +232,20 @@ function drawOutdoorIslandBg(ctx, L, pet, t, isPatch) {
     ctx.fillStyle = themeKey === 'night' ? '#4998a8' : '#ff9ebc';
     ctx.beginPath(); ctx.arc(tx + sway, L.floorY - 102, 30, 0, Math.PI * 2); ctx.arc(tx - 20 + sway, L.floorY - 88, 22, 0, Math.PI * 2); ctx.arc(tx + 22 + sway, L.floorY - 88, 22, 0, Math.PI * 2); ctx.fill();
 
-    if (garden.includes('garden_flowers')) [[-90, 26, '#ff8cb8'], [-62, 36, '#ffd96b'], [72, 32, '#ffd96b'], [102, 24, '#c7a2ff']].forEach(([ox, oy, fc]) => { ctx.fillStyle = fc; ctx.beginPath(); ctx.arc(L.cx + ox, L.floorY + oy, 6, 0, Math.PI * 2); ctx.fill(); });
-    if (garden.includes('garden_fountain')) {
-      const fx = Math.min(L.W - 60, L.cx + 115); const fy = L.floorY - 14;
-      ctx.fillStyle = '#dce8ff'; ctx.beginPath(); ctx.ellipse(fx, fy, 26, 9, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(185,240,255,0.85)'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(fx, fy - 2); ctx.quadraticCurveTo(fx - 10, fy - 22, fx - 14, fy - 2); ctx.moveTo(fx, fy - 2); ctx.quadraticCurveTo(fx + 10, fy - 22, fx + 14, fy - 2); ctx.stroke();
-    }
-    if (garden.includes('garden_lanterns')) {
-      ctx.strokeStyle = 'rgba(255,218,118,0.6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, L.H * 0.25); ctx.quadraticCurveTo(L.W * 0.5, L.H * 0.34, L.W, L.H * 0.25); ctx.stroke();
-      for (let i = 1; i <= 5; i += 1) { ctx.fillStyle = '#ffe588'; ctx.beginPath(); ctx.arc((L.W / 6) * i, L.H * (0.25 + 0.045 * Math.sin((i / 6) * Math.PI)) + 4, 5, 0, Math.PI * 2); ctx.fill(); }
-    }
     const comp = pet.equipped?.companion;
     if (comp === 'comp_puppy') {
-      const cx2 = L.cx + 92 * L.S * 0.72; const cy2 = L.floorY - 6 + Math.abs(Math.sin(t * 3.5)) * -5;
+      const cx2 = L.cx + 88 * L.S * 0.65; const cy2 = L.floorY - 38 + Math.abs(Math.sin(t * 3.5)) * -5;
       ctx.fillStyle = '#f2be63'; ctx.beginPath(); ctx.ellipse(cx2, cy2, 16, 12, 0, 0, Math.PI * 2); ctx.arc(cx2 - 10, cy2 - 10, 12, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#1d1729'; ctx.beginPath(); ctx.arc(cx2 - 13, cy2 - 11, 2.2, 0, Math.PI * 2); ctx.arc(cx2 - 6, cy2 - 11, 2.2, 0, Math.PI * 2); ctx.fill();
+      drawCompanionGlasses(ctx, cx2 - 9.5, cy2 - 11, 0.85, rawGlassesMode);
     } else if (comp === 'comp_owl') {
       const ox = L.cx - 86 * L.S * 0.65; const oy = L.floorY - 120 + Math.sin(t * 2.3) * 8;
       ctx.fillStyle = '#f7fbff'; ctx.beginPath(); ctx.ellipse(ox, oy, 14, 16, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#f5b841'; ctx.beginPath(); ctx.moveTo(ox - 3, oy); ctx.lineTo(ox + 3, oy); ctx.lineTo(ox, oy + 5); ctx.closePath(); ctx.fill();
+      drawCompanionGlasses(ctx, ox, oy - 3, 0.85, rawGlassesMode);
     } else if (comp === 'comp_dragon') {
       const dx = L.cx + 88 * L.S * 0.65; const dy = L.floorY - 115 + Math.sin(t * 3) * 8;
       ctx.fillStyle = '#73e2b2'; ctx.beginPath(); ctx.ellipse(dx, dy, 16, 11, 0, 0, Math.PI * 2); ctx.arc(dx - 11, dy - 7, 10, 0, Math.PI * 2); ctx.fill();
+      drawCompanionGlasses(ctx, dx - 11, dy - 7, 0.8, rawGlassesMode);
     } else if (comp === 'comp_butterfly') {
       const bx = L.cx + Math.cos(t * 2.1) * 95; const by = L.floorY - 115 + Math.sin(t * 3.1) * 18;
       ctx.fillStyle = '#7cd7ff'; ctx.beginPath(); ctx.ellipse(bx - 7, by, 9, 6, -0.3, 0, Math.PI * 2); ctx.ellipse(bx + 7, by, 9, 6, 0.3, 0, Math.PI * 2); ctx.fill();
@@ -263,61 +253,39 @@ function drawOutdoorIslandBg(ctx, L, pet, t, isPatch) {
   } finally { ctx.restore(); }
 }
 
-function drawAnaglyphRoom(ctx, L, pet, room, t, col, spongePos, showerPos, lampPos) {
-  ctx.fillStyle = col.bg;
-  ctx.fillRect(0, 0, L.W, L.H);
-
+function drawAnaglyphRoom(ctx, L, pet, room, t, col, spongePos, showerPos, lampPos, rawGlassesMode) {
+  ctx.fillStyle = col.bg; ctx.fillRect(0, 0, L.W, L.H);
   ctx.save();
   try {
-    // Neutralne kotwice pokoju widoczne dla OBU oczu
-    ctx.strokeStyle = col.anchorSoft;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, L.floorY - 10); ctx.lineTo(L.W, L.floorY - 10);
-    ctx.stroke();
+    ctx.strokeStyle = col.anchorSoft; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, L.floorY - 10); ctx.lineTo(L.W, L.floorY - 10); ctx.stroke();
 
     if (room === 'play') {
-      ctx.strokeStyle = col.anchorSoft;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, L.H * 0.54);
-      ctx.quadraticCurveTo(L.W * 0.28, L.H * 0.36, L.W * 0.52, L.H * 0.50);
-      ctx.quadraticCurveTo(L.W * 0.78, L.H * 0.34, L.W, L.H * 0.52);
-      ctx.stroke();
-      // Słoneczko / gwiazdy oraz domek w kanale Oka Prawego (Czerwony)
+      ctx.strokeStyle = col.anchorSoft; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, L.H * 0.54); ctx.quadraticCurveTo(L.W * 0.28, L.H * 0.36, L.W * 0.52, L.H * 0.50); ctx.quadraticCurveTo(L.W * 0.78, L.H * 0.34, L.W, L.H * 0.52); ctx.stroke();
       drawCircle(ctx, L.W * 0.78, L.H * 0.24, 22, col.obstacle, col.anchorSoft, 2);
       const px = Math.max(58, L.cx - 125 * L.S * 0.85); const py = L.floorY - 40;
-      ctx.strokeStyle = col.anchorStrong; ctx.lineWidth = 2;
-      ctx.strokeRect(px - 28, py - 42, 56, 42);
+      ctx.strokeStyle = col.anchorStrong; ctx.lineWidth = 2; ctx.strokeRect(px - 28, py - 42, 56, 42);
       ctx.fillStyle = col.obstacle;
       ctx.beginPath(); ctx.moveTo(px - 34, py - 42); ctx.lineTo(px, py - 74); ctx.lineTo(px + 34, py - 42); ctx.closePath(); ctx.fill();
-      // Kompan w kanale Oka Prawego
       if (pet.equipped?.companion) {
-        const cx2 = L.cx + 95 * L.S * 0.72; const cy2 = L.floorY - 18 + Math.sin(t * 3) * 6;
+        const cx2 = L.cx + 88 * L.S * 0.65; const cy2 = L.floorY - 52 + Math.sin(t * 3) * 5;
         drawCircle(ctx, cx2, cy2, 14, col.obstacle, col.anchorSoft, 2);
+        drawCompanionGlasses(ctx, cx2, cy2 - 2, 0.85, rawGlassesMode, col);
       }
     } else {
-      const wx = clamp(L.W * 0.08, 16, 80, 28);
-      const wy = L.H * 0.19;
-      const ww = clamp(L.W * 0.24, 86, 170, 120);
-      const wh = clamp(L.H * 0.20, 78, 130, 104);
-      ctx.strokeStyle = col.anchorStrong;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(wx, wy, ww, wh);
+      const wx = clamp(L.W * 0.08, 16, 80, 28); const wy = L.H * 0.19; const ww = clamp(L.W * 0.24, 86, 170, 120); const wh = clamp(L.H * 0.20, 78, 130, 104);
+      ctx.strokeStyle = col.anchorStrong; ctx.lineWidth = 3; ctx.strokeRect(wx, wy, ww, wh);
       ctx.beginPath(); ctx.moveTo(wx + ww / 2, wy); ctx.lineTo(wx + ww / 2, wy + wh); ctx.moveTo(wx, wy + wh / 2); ctx.lineTo(wx + ww, wy + wh / 2); ctx.stroke();
       drawCircle(ctx, wx + ww * 0.72, wy + wh * 0.34, 12, col.obstacle, null);
-
       if (room === 'bath') {
-        ctx.strokeStyle = col.anchorStrong; ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.moveTo(showerPos.x, 0); ctx.lineTo(showerPos.x, showerPos.y); ctx.stroke();
+        ctx.strokeStyle = col.anchorStrong; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(showerPos.x, 0); ctx.lineTo(showerPos.x, showerPos.y); ctx.stroke();
         ctx.fillStyle = col.anchorSoft; ctx.fillRect(showerPos.x - 24, showerPos.y, 48, 8);
-        // Gąbka w kanale Oka Lewego (Zielony)
         ctx.fillStyle = col.target; ctx.strokeStyle = col.anchorStrong; ctx.lineWidth = 2.5;
         ctx.beginPath(); ctx.roundRect(spongePos.x - 26, spongePos.y - 15, 52, 30, 10); ctx.fill(); ctx.stroke();
       } else if (room === 'sleep') {
         const lx = lampPos.x; const ly = lampPos.y;
-        ctx.strokeStyle = col.anchorStrong; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(lx, ly); ctx.stroke();
+        ctx.strokeStyle = col.anchorStrong; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(lx, ly); ctx.stroke();
         ctx.fillStyle = pet.isSleeping ? col.anchorSoft : col.obstacle;
         ctx.beginPath(); ctx.moveTo(lx - 26, ly + 8); ctx.quadraticCurveTo(lx, ly - 26, lx + 26, ly + 8); ctx.closePath(); ctx.fill();
       } else {
@@ -331,44 +299,23 @@ function drawAnaglyphRoom(ctx, L, pet, room, t, col, spongePos, showerPos, lampP
 function drawPoopAndFlies(ctx, x, y, t, scale = 1, anaglyphCol = null, isPatch = false) {
   ctx.save();
   try {
-    ctx.translate(x, y);
-    ctx.scale(scale, scale);
-
+    ctx.translate(x, y); ctx.scale(scale, scale);
     const bodyCol = anaglyphCol ? anaglyphCol.obstacle : '#7a4b2a';
     const shadeCol = anaglyphCol ? anaglyphCol.obstacle : '#5c351b';
     const strokeCol = anaglyphCol ? anaglyphCol.anchorStrong : (isPatch ? '#161b2a' : '#3d2210');
-
-    if (!anaglyphCol) {
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      ctx.beginPath(); ctx.ellipse(0, 6, 20, 6, 0, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // Dolny, środkowy i górny zwój kupki 💩
     ctx.fillStyle = bodyCol; ctx.strokeStyle = strokeCol; ctx.lineWidth = isPatch ? 2.6 : 1.8;
     ctx.beginPath(); ctx.ellipse(0, 0, 18, 7.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.ellipse(0, -7, 13, 6.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = shadeCol;
     ctx.beginPath(); ctx.moveTo(-7, -11); ctx.quadraticCurveTo(0, -23, 6, -15); ctx.quadraticCurveTo(9, -11, 6, -9); ctx.closePath(); ctx.fill(); ctx.stroke();
-
-    // Zabawne oczka
     ctx.fillStyle = anaglyphCol ? anaglyphCol.bg : '#fff';
     ctx.beginPath(); ctx.arc(-4.5, -6, 2.3, 0, Math.PI * 2); ctx.arc(4.5, -6, 2.3, 0, Math.PI * 2); ctx.fill();
-    if (!anaglyphCol) {
-      ctx.fillStyle = '#1b1626';
-      ctx.beginPath(); ctx.arc(-4.5, -6, 1.1, 0, Math.PI * 2); ctx.arc(4.5, -6, 1.1, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // Latające muszki!
-    const flyCol = anaglyphCol ? anaglyphCol.obstacle : '#202432';
-    const wingCol = anaglyphCol ? anaglyphCol.anchorStrong : 'rgba(235,245,255,0.82)';
     for (let f = 0; f < 3; f += 1) {
       const ang = t * (4.2 + f * 1.1) + f * 2.1;
-      const fx = Math.cos(ang) * (18 + f * 4);
-      const fy = -22 + Math.sin(ang * 1.5) * 7 - f * 3;
-      const flap = Math.sin(t * 28 + f) * 2.5;
-      ctx.fillStyle = wingCol;
-      ctx.beginPath(); ctx.ellipse(fx - 3, fy - 2 + flap * 0.3, 3.5, 2, -0.4, 0, Math.PI * 2); ctx.ellipse(fx + 3, fy - 2 - flap * 0.3, 3.5, 2, 0.4, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = flyCol;
+      const fx = Math.cos(ang) * (18 + f * 4); const fy = -22 + Math.sin(ang * 1.5) * 7 - f * 3;
+      ctx.fillStyle = anaglyphCol ? anaglyphCol.anchorStrong : 'rgba(235,245,255,0.82)';
+      ctx.beginPath(); ctx.ellipse(fx - 3, fy - 2, 3.5, 2, -0.4, 0, Math.PI * 2); ctx.ellipse(fx + 3, fy - 2, 3.5, 2, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = anaglyphCol ? anaglyphCol.obstacle : '#202432';
       ctx.beginPath(); ctx.arc(fx, fy, 2.4, 0, Math.PI * 2); ctx.fill();
     }
   } finally { ctx.restore(); }
@@ -377,13 +324,7 @@ function drawPoopAndFlies(ctx, x, y, t, scale = 1, anaglyphCol = null, isPatch =
 function drawMysteryChest(ctx, x, y, t, anaglyphCol = null, isPatch = false) {
   ctx.save();
   try {
-    if (!anaglyphCol) {
-      const glow = ctx.createRadialGradient(x, y, 6, x, y, 42);
-      glow.addColorStop(0, 'rgba(255,224,112,0.55)'); glow.addColorStop(1, 'rgba(255,224,112,0)');
-      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, 42, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.translate(x, y);
-    ctx.rotate(Math.sin(t * 5) * 0.08);
+    ctx.translate(x, y); ctx.rotate(Math.sin(t * 5) * 0.08);
     ctx.fillStyle = anaglyphCol ? anaglyphCol.obstacle : '#a85a2a';
     ctx.strokeStyle = anaglyphCol ? anaglyphCol.anchorStrong : (isPatch ? '#ffe585' : '#ffd562');
     ctx.lineWidth = isPatch ? 3.5 : 3;
@@ -396,7 +337,7 @@ function drawMysteryChest(ctx, x, y, t, anaglyphCol = null, isPatch = false) {
   } finally { ctx.restore(); }
 }
 
-function drawPetBig(ctx, L, pet, t, state, room, visualMode, anaglyphCol) {
+function drawPetBig(ctx, L, pet, t, state, room, visualMode, anaglyphCol, pose) {
   const chubRatio = clamp(pet.chubbiness ?? 28, 0, 100, 28) / 100;
   const kgExtra = clamp(((pet.weightKg ?? 4) - 4) / 8, 0, 1, 0);
   const fat = Math.max(chubRatio, kgExtra);
@@ -406,7 +347,7 @@ function drawPetBig(ctx, L, pet, t, state, room, visualMode, anaglyphCol) {
   const sleeping = Boolean(pet.isSleeping);
   const breathe = Math.sin(t * (sleeping ? 1.5 : 2.6)) * (sleeping ? 2.4 : 1.6);
   const headShake = state.shakeNoTimer > 0 ? Math.sin(t * 34) * 10 : 0;
-  const wobble = fat >= 0.55 && !sleeping ? Math.sin(t * 3.1) * 0.05 : 0;
+  const wobble = (fat >= 0.55 && !sleeping ? Math.sin(t * 3.1) * 0.05 : 0) + (pose.rot || 0);
   const pal = FUR_PALETTES[pet.furColor] || FUR_PALETTES.cream;
   const eq = pet.equipped || {};
   const isAnaglyph = visualMode === 'dichoptic' && Boolean(anaglyphCol);
@@ -416,36 +357,27 @@ function drawPetBig(ctx, L, pet, t, state, room, visualMode, anaglyphCol) {
   try {
     if (!isAnaglyph) {
       ctx.fillStyle = 'rgba(10,16,28,0.28)';
-      ctx.beginPath(); ctx.ellipse(L.cx, L.floorY + 2, (bodyRx + 14) * L.S * 0.72, 11 * L.S * 0.65, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(L.cx + (pose.dx || 0), L.floorY + 2, (bodyRx + 14) * L.S * 0.72, 11 * L.S * 0.65, 0, 0, Math.PI * 2); ctx.fill();
     }
 
-    ctx.translate(L.cx, L.floorY - state.bounceY);
-    ctx.scale(L.S * state.squashX, L.S * state.squashY);
+    ctx.translate(L.cx + (pose.dx || 0), L.floorY - state.bounceY - (pose.dy || 0));
+    ctx.scale(L.S * state.squashX * (pose.sx || 1), L.S * state.squashY * (pose.sy || 1));
     ctx.rotate(wobble);
 
     const cy = -30 - fat * 6 + breathe * 0.5;
     const headY = cy - 26 - fat * 5;
 
-    if (!isAnaglyph && eq.aura) {
-      const ag = ctx.createRadialGradient(0, cy - 10, 14, 0, cy - 10, 72 + fat * 14);
-      ag.addColorStop(0, eq.aura === 'aura_hearts' ? 'rgba(255,132,188,0.34)' : (eq.aura === 'aura_rainbow' ? 'rgba(130,225,255,0.34)' : 'rgba(255,222,122,0.36)'));
-      ag.addColorStop(1, 'rgba(255,222,122,0)');
-      ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(0, cy - 10, 72 + fat * 14, 0, Math.PI * 2); ctx.fill();
-    }
     if (eq.wings) {
       const wf = sleeping ? 0 : Math.sin(t * 4.5) * 6;
       ctx.fillStyle = isAnaglyph ? anaglyphCol.obstacle : (eq.wings === 'wings_angel' ? 'rgba(255,252,245,0.88)' : (eq.wings === 'wings_crystal' ? 'rgba(148,236,255,0.78)' : 'rgba(255,190,235,0.78)'));
       ctx.beginPath(); ctx.ellipse(-bodyRx - 10, cy - 14 + wf, 24, 14, -0.42, 0, Math.PI * 2); ctx.ellipse(bodyRx + 10, cy - 14 + wf, 24, 14, 0.42, 0, Math.PI * 2); ctx.fill();
     }
 
-    ctx.strokeStyle = isAnaglyph ? anaglyphCol.obstacle : pal.dark;
-    ctx.lineWidth = 9; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(bodyRx - 4, cy + 10); ctx.quadraticCurveTo(bodyRx + 20, cy + Math.sin(t * (sleeping ? 1.2 : 3.8)) * 7, bodyRx + 16, cy - 16); ctx.stroke();
+    ctx.strokeStyle = isAnaglyph ? anaglyphCol.obstacle : pal.dark; ctx.lineWidth = 9; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(bodyRx - 4, cy + 10); ctx.quadraticCurveTo(bodyRx + 20, cy + Math.sin(t * 3.8) * 7, bodyRx + 16, cy - 16); ctx.stroke();
 
     if (isAnaglyph) {
-      ctx.fillStyle = anaglyphCol.target;
-      ctx.strokeStyle = anaglyphCol.anchorStrong;
-      ctx.lineWidth = 2.5;
+      ctx.fillStyle = anaglyphCol.target; ctx.strokeStyle = anaglyphCol.anchorStrong; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.ellipse(0, cy + 5, bodyRx, bodyRy, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else {
       const bg = ctx.createRadialGradient(-9, cy - 4, 5, 0, cy + 6, bodyRx + 6);
@@ -457,7 +389,6 @@ function drawPetBig(ctx, L, pet, t, state, room, visualMode, anaglyphCol) {
 
     ctx.save();
     ctx.translate(headShake, 0);
-
     const earMain = isAnaglyph ? anaglyphCol.target : pal.main;
     const earInner = isAnaglyph ? anaglyphCol.obstacle : pal.ear;
 
@@ -477,9 +408,7 @@ function drawPetBig(ctx, L, pet, t, state, room, visualMode, anaglyphCol) {
     }
 
     if (isAnaglyph) {
-      ctx.fillStyle = anaglyphCol.target;
-      ctx.strokeStyle = anaglyphCol.anchorStrong;
-      ctx.lineWidth = 2.5;
+      ctx.fillStyle = anaglyphCol.target; ctx.strokeStyle = anaglyphCol.anchorStrong; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.ellipse(0, headY, headRx, headRy, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else {
       const hg = ctx.createRadialGradient(-9, headY - 10, 5, 0, headY, headRx + 4);
@@ -495,45 +424,38 @@ function drawPetBig(ctx, L, pet, t, state, room, visualMode, anaglyphCol) {
       ctx.beginPath(); ctx.ellipse(dx, cy + dy, dr, dr * 0.72, i * 0.5, 0, Math.PI * 2); ctx.fill();
     }
 
-    const blink = (sleeping && !state.mouthOpen) || state.showerTimer > 0.2 || (t % 4.6) > 4.44;
+    const happySquint = state.pettingTimer > 0;
+    const blink = happySquint || (sleeping && !state.mouthOpen) || state.showerTimer > 0.2 || (t % 4.6) > 4.44;
     const tired = !sleeping && (pet.energy ?? 90) < 42;
     const lookX = sleeping ? 0 : clamp(state.lookDx, -3.2, 3.2, 0);
     const lookY = sleeping ? 0 : clamp(state.lookDy, -2.6, 2.6, 0);
 
-    [-11, 11].forEach((dx) => {
-      if (blink) {
+    [-11, 11].forEach((dx, eIdx) => {
+      const winkClosed = pose.wink && eIdx === 1;
+      if (blink || winkClosed) {
         ctx.strokeStyle = isAnaglyph ? anaglyphCol.bg : '#241c2e'; ctx.lineWidth = 2.8;
-        ctx.beginPath(); ctx.arc(dx, headY - 1, 5.2, 0.15, Math.PI - 0.15); ctx.stroke();
+        ctx.beginPath();
+        if (happySquint || winkClosed) ctx.arc(dx, headY + 1, 5.2, Math.PI + 0.15, Math.PI * 2 - 0.15);
+        else ctx.arc(dx, headY - 1, 5.2, 0.15, Math.PI - 0.15);
+        ctx.stroke();
       } else {
         ctx.fillStyle = isAnaglyph ? anaglyphCol.anchorStrong : '#ffffff';
         ctx.beginPath(); ctx.ellipse(dx, headY - 2, 6.2, tired ? 4.4 : 7.0, 0, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = isAnaglyph ? anaglyphCol.bg : '#1d1729';
         ctx.beginPath(); ctx.ellipse(dx + lookX * 0.75, headY - 2 + lookY * 0.65, 4.1, tired ? 3.2 : 4.8, 0, 0, Math.PI * 2); ctx.fill();
-        if (!isAnaglyph) {
-          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(dx + lookX * 0.75 - 1.4, headY - 4 + lookY * 0.6, 1.7, 0, Math.PI * 2); ctx.fill();
-        }
+        if (!isAnaglyph) { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(dx + lookX * 0.75 - 1.4, headY - 4 + lookY * 0.6, 1.7, 0, Math.PI * 2); ctx.fill(); }
       }
     });
 
-    ctx.fillStyle = isAnaglyph ? anaglyphCol.obstacle : 'rgba(255,140,168,0.44)';
+    ctx.fillStyle = isAnaglyph ? anaglyphCol.obstacle : 'rgba(255,140,168,0.46)';
     ctx.beginPath(); ctx.ellipse(-18 - fat * 5, headY + 5, 5.5 + fat * 2.5, 3.4, 0, 0, Math.PI * 2); ctx.ellipse(18 + fat * 5, headY + 5, 5.5 + fat * 2.5, 3.4, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = isAnaglyph ? anaglyphCol.bg : '#e07a94'; ctx.beginPath(); ctx.arc(0, headY + 3, 2.8, 0, Math.PI * 2); ctx.fill();
 
     const mDark = isAnaglyph ? anaglyphCol.bg : '#7f2c46';
     const mLine = isAnaglyph ? anaglyphCol.bg : '#47303f';
-    if (state.mouthOpen) {
-      ctx.fillStyle = mDark; ctx.beginPath(); ctx.ellipse(0, headY + 11, 8.5, 9.5, 0, 0, Math.PI * 2); ctx.fill();
-    } else if (state.chewTimer > 0) {
-      const mR = 4 + Math.abs(Math.sin(t * 26)) * 4.5;
-      ctx.fillStyle = mDark; ctx.beginPath(); ctx.ellipse(0, headY + 10, mR + 2, mR, 0, 0, Math.PI * 2); ctx.fill();
-    } else if (state.shakeNoTimer > 0) {
-      ctx.strokeStyle = mLine; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(-7, headY + 11); ctx.lineTo(7, headY + 11); ctx.stroke();
-    } else if ((pet.hunger ?? 82) < 48 && !sleeping) {
-      ctx.strokeStyle = mLine; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(0, headY + 13, 5, Math.PI + 0.3, Math.PI * 2 - 0.3); ctx.stroke();
-    } else {
-      ctx.strokeStyle = mLine; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.arc(-3.5, headY + 6.5, 3.5, 0.1, Math.PI - 0.1); ctx.arc(3.5, headY + 6.5, 3.5, 0.1, Math.PI - 0.1); ctx.stroke();
-    }
+    if (state.mouthOpen) { ctx.fillStyle = mDark; ctx.beginPath(); ctx.ellipse(0, headY + 11, 8.5, 9.5, 0, 0, Math.PI * 2); ctx.fill(); }
+    else if (state.chewTimer > 0) { const mR = 4 + Math.abs(Math.sin(t * 26)) * 4.5; ctx.fillStyle = mDark; ctx.beginPath(); ctx.ellipse(0, headY + 10, mR + 2, mR, 0, 0, Math.PI * 2); ctx.fill(); }
+    else { ctx.strokeStyle = mLine; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(-3.5, headY + 6.5, 3.5, 0.1, Math.PI - 0.1); ctx.arc(3.5, headY + 6.5, 3.5, 0.1, Math.PI - 0.1); ctx.stroke(); }
 
     const hatCol = isAnaglyph ? anaglyphCol.obstacle : null;
     if (sleeping && room === 'sleep') {
@@ -561,8 +483,7 @@ function drawPetBig(ctx, L, pet, t, state, room, visualMode, anaglyphCol) {
         const bx = headRx + 18; const by = headY - 26 + Math.sin(t * 2.5) * 3;
         ctx.fillStyle = 'rgba(255,252,245,0.95)';
         ctx.beginPath(); ctx.arc(bx - 16, by + 18, 3.8, 0, Math.PI * 2); ctx.arc(bx - 10, by + 11, 5.5, 0, Math.PI * 2); ctx.arc(bx, by, 17, 0, Math.PI * 2); ctx.fill();
-        ctx.font = '19px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(thought, bx, by + 1);
+        ctx.font = '19px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(thought, bx, by + 1);
       }
     }
   } finally { ctx.restore(); }
@@ -571,10 +492,6 @@ function drawPetBig(ctx, L, pet, t, state, room, visualMode, anaglyphCol) {
 function drawBall(ctx, ball, floorY, anaglyphCol = null, isPatch = false) {
   ctx.save();
   try {
-    if (!anaglyphCol) {
-      ctx.fillStyle = 'rgba(10,20,25,0.28)';
-      ctx.beginPath(); ctx.ellipse(ball.x, floorY + 12, Math.max(10, ball.r - (floorY - ball.y) * 0.08), 7, 0, 0, Math.PI * 2); ctx.fill();
-    }
     ctx.translate(ball.x, ball.y); ctx.rotate(ball.rot);
     if (anaglyphCol) {
       drawCircle(ctx, 0, 0, ball.r, anaglyphCol.target, anaglyphCol.anchorStrong, 3);
@@ -583,22 +500,24 @@ function drawBall(ctx, ball, floorY, anaglyphCol = null, isPatch = false) {
       ctx.fillStyle = '#ff85b3'; ctx.beginPath(); ctx.arc(0, 0, ball.r, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#ffe57f'; ctx.beginPath(); ctx.arc(0, 0, ball.r, 0, Math.PI); ctx.fill();
       ctx.fillStyle = '#6ec6ff'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, ball.r, -Math.PI * 0.5, 0.2); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = isPatch ? '#191f30' : '#fff'; ctx.lineWidth = isPatch ? 3.5 : 2.5;
-      ctx.beginPath(); ctx.arc(0, 0, ball.r - 1, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = isPatch ? '#191f30' : '#fff'; ctx.lineWidth = isPatch ? 3.5 : 2.5; ctx.beginPath(); ctx.arc(0, 0, ball.r - 1, 0, Math.PI * 2); ctx.stroke();
     }
   } finally { ctx.restore(); }
 }
 
 export function mountWorldScene(canvas, opts = {}) {
   const {
-    getPetState, getRoom, getVisualMode, onPetTap, onWakeByAction,
-    onMysteryBoxTap, onPoopTap, onBallBounce, onSoapAdd, onBathClean, onLampToggle, onFoodDropped
+    getPetState, getRoom, getVisualMode, getRawGlassesMode,
+    onPetTap, onPetPurr, onWakeByAction, onMysteryBoxTap, onPoopTap,
+    onPlantTap, onStarCatch, onDecorMoved, onBallBounce, onSoapAdd, onBathClean, onLampToggle, onFoodDropped
   } = opts;
-  if (!canvas) return { startFoodDrag: () => {}, feedAnimated: () => {}, triggerCelebration: () => {}, triggerBoxOpen: () => {}, triggerShakeNo: () => {}, startShower: () => {}, getFoamCount: () => 0, destroy: () => {} };
+  if (!canvas) return { startFoodDrag: () => {}, feedAnimated: () => {}, triggerCelebration: () => {}, triggerTrick: () => {}, triggerPlantBloom: () => {}, triggerBoxOpen: () => {}, triggerShakeNo: () => {}, startShower: () => {}, getFoamCount: () => 0, destroy: () => {} };
 
   const ctx = canvas.getContext('2d');
   let cssW = 390; let cssH = 480; let dpr = 1;
   let L = computeLayout(cssW, cssH, false);
+
+  const weatherParts = Array.from({ length: 12 }, (_, i) => ({ x: (i * 53) % 400, y: (i * 41) % 340, vx: 12 + (i % 3) * 6, vy: 14 + (i % 4) * 5 }));
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -607,8 +526,7 @@ export function mountWorldScene(canvas, opts = {}) {
     dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
     canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const vm = getVisualMode?.() || 'normal';
-    L = computeLayout(cssW, cssH, vm === 'patch');
+    L = computeLayout(cssW, cssH, (getVisualMode?.() || 'normal') === 'patch');
     if (!sponge.dragging) { sponge.x = Math.max(54, L.cx - 102); sponge.y = L.floorY - 8; }
     if (ball.y === 0) { ball.x = Math.min(L.W - 50, L.cx + 95); ball.y = L.floorY - 12; }
   }
@@ -616,74 +534,58 @@ export function mountWorldScene(canvas, opts = {}) {
   let rafId = null; let lastRaw = performance.now(); let t = 0; let destroyed = false;
   let bounceY = 0; let bounceVel = 0; let squashX = 1; let squashY = 1;
   let chewTimer = 0; let shakeNoTimer = 0; let showerTimer = 0; let zzzTimer = 0;
+  let petting = false; let pettingTimer = 0; let lastPurrAt = 0; let rainbowTimer = 0;
   let lookDx = 0; let lookDy = 0;
+  let activeTrick = null;
+  let shootingStar = null; let nextStarTimer = 6;
+  let dragDecor = null;
 
   const sparks = []; const foam = []; const drops = []; const crumbs = [];
   const sponge = { x: 120, y: 340, dragging: false };
   const ball = { x: 260, y: 0, vx: 0, vy: 0, r: 26, rot: 0 };
   let activeFood = null;
 
-  function toLocal(clientX, clientY) {
-    const r = canvas.getBoundingClientRect();
-    return { x: clientX - r.left, y: clientY - r.top };
-  }
+  function toLocal(clientX, clientY) { const r = canvas.getBoundingClientRect(); return { x: clientX - r.left, y: clientY - r.top }; }
 
   function triggerCelebration(kind = 'pet', customIco = null) {
     bounceVel = kind === 'levelup' ? 230 : (kind === 'clean' ? 190 : 140);
     squashX = 1.16; squashY = 0.86;
     const count = kind === 'levelup' ? 12 : (kind === 'clean' ? 10 : 5);
     const ico = customIco || (kind === 'clean' ? '✨' : (kind === 'levelup' ? '⭐' : '💛'));
-    for (let i = 0; i < count; i += 1) {
-      sparks.push({ x: L.cx + (Math.random() - 0.5) * 90, y: L.bodyY - 26 + (Math.random() - 0.5) * 40, vy: -42 - Math.random() * 38, life: 1.1 + Math.random() * 0.4, maxLife: 1.4, icon: ico });
-    }
+    for (let i = 0; i < count; i += 1) sparks.push({ x: L.cx + (Math.random() - 0.5) * 90, y: L.bodyY - 26 + (Math.random() - 0.5) * 40, vy: -42 - Math.random() * 38, life: 1.1 + Math.random() * 0.4, maxLife: 1.4, icon: ico });
+  }
+
+  function triggerTrick(trickId) {
+    activeTrick = { id: trickId, life: 1.15, dur: 1.15 };
+    if (trickId === 'wink_heart') triggerCelebration('pet', '💖');
+  }
+
+  function triggerPlantBloom() {
+    const pp = getPlantPos(L);
+    ['🌸', '✨', '💎', '🦋'].forEach((ic, idx) => sparks.push({ x: pp.x + (idx - 1.5) * 14, y: pp.y - 42, vy: -45 - idx * 8, life: 1.5, maxLife: 1.5, icon: ic }));
   }
 
   function triggerBoxOpen(rewardIco = '🧁') {
     bounceVel = 240; squashX = 1.18; squashY = 0.84;
-    const boxPos = getMysteryBoxPos(getRoom?.() || 'kitchen');
-    ['✨', '💎', rewardIco, '⭐', '🎉', rewardIco].forEach((ic, idx) => {
-      sparks.push({ x: boxPos.x + (idx - 2.5) * 18, y: boxPos.y - 16, vy: -52 - idx * 8, life: 1.5, maxLife: 1.5, icon: ic });
-    });
+    const bp = getMysteryBoxPos(getRoom?.() || 'kitchen');
+    ['✨', '💎', rewardIco, '⭐', '🎉', rewardIco].forEach((ic, idx) => sparks.push({ x: bp.x + (idx - 2.5) * 18, y: bp.y - 16, vy: -52 - idx * 8, life: 1.5, maxLife: 1.5, icon: ic }));
   }
 
-  function triggerShakeNo() {
-    shakeNoTimer = 0.72;
-    sparks.push({ x: L.cx, y: L.mouthY - 46 * L.S, vy: -30, life: 0.9, maxLife: 0.9, icon: '🙅' });
-  }
-
-  function spawnCrumbs(x, y, color = '#ffe08a') {
-    for (let i = 0; i < 6; i += 1) crumbs.push({ x, y, vx: (Math.random() - 0.5) * 180, vy: -60 - Math.random() * 110, life: 0.65, r: 3 + Math.random() * 3, color });
-  }
+  function triggerShakeNo() { shakeNoTimer = 0.72; sparks.push({ x: L.cx, y: L.mouthY - 46 * L.S, vy: -30, life: 0.9, maxLife: 0.9, icon: '🙅' }); }
+  function spawnCrumbs(x, y, color = '#ffe08a') { for (let i = 0; i < 6; i += 1) crumbs.push({ x, y, vx: (Math.random() - 0.5) * 180, vy: -60 - Math.random() * 110, life: 0.65, r: 3 + Math.random() * 3, color }); }
 
   function beginBiting(food) {
     activeFood = { ...food, x: L.cx, y: L.mouthY, mode: 'bite', timer: 0.96, bites: 3 };
     chewTimer = 0.96; spawnCrumbs(L.cx, L.mouthY);
-    squashX = food.overfed ? 1.24 : 1.12;
-    squashY = food.overfed ? 0.80 : 0.90;
-    if (food.overfed) {
-      sparks.push({ x: L.cx, y: L.mouthY - 36 * L.S, vy: -36, life: 1.0, maxLife: 1.0, icon: '🎈' });
-    }
+    squashX = food.overfed ? 1.24 : 1.12; squashY = food.overfed ? 0.80 : 0.90;
+    if (food.overfed) sparks.push({ x: L.cx, y: L.mouthY - 36 * L.S, vy: -36, life: 1.0, maxLife: 1.0, icon: '🎈' });
   }
 
-  function startFoodDrag(foodId, ico, clientX, clientY) {
-    const p = toLocal(clientX, clientY);
-    activeFood = { id: foodId, ico, x: p.x, y: p.y, mode: 'drag', timer: 0, bites: 3, vx: 0, vy: 0, overfed: false };
-  }
-
-  function feedAnimated(foodId, ico, isFull = false, overfed = false) {
-    if (isFull) { activeFood = { id: foodId, ico, x: L.cx, y: L.floorY - 12, mode: 'reject', timer: 0.65, bites: 3, vx: 70, vy: -230 }; triggerShakeNo(); return; }
-    activeFood = { id: foodId, ico, x: L.cx, y: L.H - 26, mode: 'fly', timer: 0, bites: 3, vx: 0, vy: 0, overfed };
-  }
-
-  function startShower() {
-    onWakeByAction?.();
-    showerTimer = 1.75; drops.length = 0;
-    for (let i = 0; i < 20; i += 1) drops.push({ x: L.cx - 56 + Math.random() * 112, y: 74 + Math.random() * 140, vy: 340 + Math.random() * 150 });
-  }
-
+  function startFoodDrag(foodId, ico, clientX, clientY) { const p = toLocal(clientX, clientY); activeFood = { id: foodId, ico, x: p.x, y: p.y, mode: 'drag', timer: 0, bites: 3, vx: 0, vy: 0, overfed: false }; }
+  function feedAnimated(foodId, ico, isFull = false, overfed = false) { activeFood = { id: foodId, ico, x: L.cx, y: L.H - 26, mode: 'fly', timer: 0, bites: 3, vx: 0, vy: 0, overfed }; }
+  function startShower() { onWakeByAction?.(); showerTimer = 1.75; drops.length = 0; for (let i = 0; i < 20; i += 1) drops.push({ x: L.cx - 56 + Math.random() * 112, y: 74 + Math.random() * 140, vy: 340 + Math.random() * 150 }); }
   function addSoapAt(x, y) {
-    if (Math.hypot(x - L.cx, y - L.bodyY) > 62 * L.S) return;
-    if (foam.length >= 28) return;
+    if (Math.hypot(x - L.cx, y - L.bodyY) > 62 * L.S || foam.length >= 28) return;
     onWakeByAction?.();
     foam.push({ x: x + (Math.random() - 0.5) * 26, y: y + (Math.random() - 0.5) * 22, r: (10 + Math.random() * 9) * clamp(L.S * 0.65, 0.9, 1.5, 1) });
     onSoapAdd?.(foam.length); squashX = 1.06; squashY = 0.95;
@@ -701,21 +603,29 @@ export function mountWorldScene(canvas, opts = {}) {
     const room = getRoom?.() || 'play';
     const pet = getPetState?.();
 
-    // Kliknięcie na kupkę 💩 sprząta ją (w każdym pokoju, nie tylko w Łazience!)
+    if (shootingStar && Math.hypot(p.x - shootingStar.x, p.y - shootingStar.y) <= 38) {
+      sparks.push({ x: shootingStar.x, y: shootingStar.y, vy: -42, life: 1.2, maxLife: 1.2, icon: '💎' });
+      shootingStar = null; onStarCatch?.(); return;
+    }
+
     const poops = getPoopPositions(L, pet?.poopCount || 0);
     for (let i = 0; i < poops.length; i += 1) {
-      if (Math.hypot(p.x - poops[i].x, p.y - poops[i].y) <= 34) {
-        triggerCelebration('clean', '✨');
-        onPoopTap?.();
-        return;
-      }
+      if (Math.hypot(p.x - poops[i].x, p.y - poops[i].y) <= 34) { triggerCelebration('clean', '✨'); onPoopTap?.(); return; }
     }
 
     if (room !== 'sleep' && pet?.daily?.mysteryBoxReady && !pet?.daily?.mysteryBoxOpened) {
       const bp = getMysteryBoxPos(room);
-      if (Math.hypot(p.x - bp.x, p.y - bp.y) <= 46) {
-        onMysteryBoxTap?.();
-        return;
+      if (Math.hypot(p.x - bp.x, p.y - bp.y) <= 46) { onMysteryBoxTap?.(); return; }
+    }
+
+    if (room === 'play') {
+      const pp = getPlantPos(L);
+      if (Math.hypot(p.x - pp.x, p.y - (pp.y - 26)) <= 36) { onPlantTap?.(); return; }
+      if (Math.hypot(p.x - ball.x, p.y - ball.y) <= ball.r + 28) {
+        ball.vy = -380; ball.vx = p.x < ball.x ? 150 : -150;
+        bounceVel = 140; squashX = 1.14; squashY = 0.88;
+        sparks.push({ x: ball.x, y: ball.y - 24, vy: -40, life: 0.8, maxLife: 0.8, icon: '⚽' });
+        onBallBounce?.(); return;
       }
     }
 
@@ -729,23 +639,49 @@ export function mountWorldScene(canvas, opts = {}) {
       if (Math.hypot(p.x - sponge.x, p.y - sponge.y) <= 44) { sponge.dragging = true; sponge.x = p.x; sponge.y = p.y; return; }
       if (Math.hypot(p.x - L.cx, p.y - L.bodyY) <= 68 * L.S) { sponge.dragging = true; sponge.x = p.x; sponge.y = p.y; addSoapAt(p.x, p.y); return; }
     }
-    if (room === 'play' && Math.hypot(p.x - ball.x, p.y - ball.y) <= ball.r + 28) {
-      ball.vy = -380; ball.vx = p.x < ball.x ? 150 : -150;
-      bounceVel = 140; squashX = 1.14; squashY = 0.88;
-      sparks.push({ x: ball.x, y: ball.y - 24, vy: -40, life: 0.8, maxLife: 0.8, icon: '⚽' });
-      onBallBounce?.(); return;
+
+    if (Math.hypot(p.x - L.cx, p.y - L.bodyY) <= 72 * L.S) {
+      petting = true; pettingTimer = 0.35;
+      triggerCelebration('pet'); onPetTap?.(); return;
     }
-    if (Math.hypot(p.x - L.cx, p.y - L.bodyY) <= 72 * L.S) { triggerCelebration('pet'); onPetTap?.(); }
+
+    // Przeciągane mebelki/ozdoby w pokoju!
+    const decors = (pet?.roomDecors?.placed || []).filter((d) => d.room === room);
+    for (let i = decors.length - 1; i >= 0; i -= 1) {
+      const dx = (decors[i].xPct / 100) * L.W;
+      const dy = (decors[i].yPct / 100) * L.H;
+      if (Math.hypot(p.x - dx, p.y - dy) <= 32) {
+        dragDecor = { id: decors[i].id, room, x: p.x, y: p.y };
+        return;
+      }
+    }
   }
 
   function onPointerMove(e) {
     const p = toLocal(e.clientX, e.clientY);
     lookDx = (p.x - L.cx) / 48; lookDy = (p.y - L.mouthY) / 48;
     if (activeFood && activeFood.mode === 'drag') { activeFood.x = p.x; activeFood.y = p.y; return; }
-    if (sponge.dragging && (getRoom?.() || 'play') === 'bath') { sponge.x = p.x; sponge.y = p.y; addSoapAt(p.x, p.y); }
+    if (sponge.dragging && (getRoom?.() || 'play') === 'bath') { sponge.x = p.x; sponge.y = p.y; addSoapAt(p.x, p.y); return; }
+    if (dragDecor) { dragDecor.x = clamp(p.x, L.W * 0.1, L.W * 0.9, p.x); dragDecor.y = clamp(p.y, L.H * 0.24, L.H * 0.78, p.y); return; }
+    if (petting && Math.hypot(p.x - L.cx, p.y - L.bodyY) <= 76 * L.S) {
+      pettingTimer = 0.45;
+      const nowMs = performance.now();
+      if (nowMs - lastPurrAt >= 260) {
+        lastPurrAt = nowMs;
+        sparks.push({ x: p.x + (Math.random() - 0.5) * 20, y: p.y - 14, vy: -36, life: 0.9, maxLife: 0.9, icon: '💖' });
+        onPetPurr?.();
+      }
+    }
   }
 
   function onPointerUp() {
+    petting = false;
+    if (dragDecor) {
+      const xPct = Math.round((dragDecor.x / Math.max(1, L.W)) * 100);
+      const yPct = Math.round((dragDecor.y / Math.max(1, L.H)) * 100);
+      onDecorMoved?.(dragDecor.id, dragDecor.room, xPct, yPct);
+      dragDecor = null;
+    }
     if (activeFood && activeFood.mode === 'drag') {
       const f = activeFood;
       if (Math.hypot(f.x - L.cx, f.y - L.mouthY) <= 76 * L.S) {
@@ -775,12 +711,16 @@ export function mountWorldScene(canvas, opts = {}) {
     t += dt;
     if (chewTimer > 0) chewTimer = Math.max(0, chewTimer - dt);
     if (shakeNoTimer > 0) shakeNoTimer = Math.max(0, shakeNoTimer - dt);
+    if (pettingTimer > 0) pettingTimer = Math.max(0, pettingTimer - dt);
+    if (rainbowTimer > 0) rainbowTimer = Math.max(0, rainbowTimer - dt);
+    if (activeTrick) { activeTrick.life -= dt; if (activeTrick.life <= 0) activeTrick = null; }
     squashX += (1 - squashX) * Math.min(1, dt * 10); squashY += (1 - squashY) * Math.min(1, dt * 10);
     if (bounceY > 0 || bounceVel > 0) { bounceY += bounceVel * dt; bounceVel -= 620 * dt; if (bounceY < 0) { bounceY = 0; bounceVel = 0; } }
 
-    const pet = getPetState?.() || { species: 'cat', furColor: 'cream', dayTimeTheme: 'sunset', roomTheme: 'lavender', houseLevel: 1, chubbiness: 28, weightKg: 4, dirtSpots: 0, poopCount: 0, isSleeping: false, equipped: { garden: [] }, daily: {} };
+    const pet = getPetState?.() || { species: 'cat', furColor: 'cream', dayTimeTheme: 'sunset', roomTheme: 'lavender', houseLevel: 1, chubbiness: 28, weightKg: 4, dirtSpots: 0, poopCount: 0, isSleeping: false, equipped: { garden: [] }, daily: {}, gardenPlant: {}, roomDecors: { placed: [] } };
     const room = getRoom?.() || 'play';
     const visualMode = getVisualMode?.() || 'normal';
+    const rawGlasses = getRawGlassesMode?.() || visualMode;
     const isPatch = visualMode === 'patch';
     const isAnaglyph = visualMode === 'dichoptic';
     L = computeLayout(cssW, cssH, isPatch);
@@ -790,10 +730,27 @@ export function mountWorldScene(canvas, opts = {}) {
       const cfg = loadParentConfig();
       anaglyphCol = computePalette(getActiveProfile(), {
         level: 1, rightEyeContrast: cfg.rightEyeContrast, scaleTargetContrast: false,
-        allowRoleRotation: cfg.allowRoleRotation, rolesSwapped: cfg.rolesSwapped,
-        previewMode: 'anaglyph', therapyMode: 'dichoptic'
+        allowRoleRotation: cfg.allowRoleRotation, rolesSwapped: cfg.rolesSwapped, previewMode: 'anaglyph', therapyMode: 'dichoptic'
       });
     }
+
+    // Pogoda & Spadająca gwiazda
+    weatherParts.forEach((p, idx) => {
+      p.x = (p.x + p.vx * dt) % (L.W + 20);
+      p.y = (p.y + ((pet.dayTimeTheme === 'night' ? Math.sin(t * 2 + idx) * 12 : p.vy)) * dt + L.H * 0.65) % (L.H * 0.65);
+    });
+    if (room === 'play') {
+      if (shootingStar) {
+        shootingStar.x += shootingStar.vx * dt; shootingStar.y += shootingStar.vy * dt;
+        if (shootingStar.x > L.W + 40 || shootingStar.y > L.H * 0.55) shootingStar = null;
+      } else {
+        nextStarTimer -= dt;
+        if (nextStarTimer <= 0) {
+          nextStarTimer = 15 + Math.random() * 8;
+          shootingStar = { x: -20, y: L.H * (0.14 + Math.random() * 0.18), vx: 95, vy: 24 };
+        }
+      }
+    } else shootingStar = null;
 
     let mouthOpen = false;
     if (activeFood) {
@@ -803,9 +760,6 @@ export function mountWorldScene(canvas, opts = {}) {
       else if (activeFood.mode === 'bite') {
         activeFood.timer -= dt; const prevB = activeFood.bites; activeFood.bites = Math.max(0, Math.ceil(activeFood.timer / 0.32));
         if (activeFood.bites < prevB) spawnCrumbs(L.cx, L.mouthY, isAnaglyph ? anaglyphCol.target : '#ffe08a');
-        if (activeFood.timer <= 0) activeFood = null;
-      } else if (activeFood.mode === 'reject') {
-        activeFood.timer -= dt; activeFood.x += activeFood.vx * dt; activeFood.y += activeFood.vy * dt; activeFood.vy += 680 * dt;
         if (activeFood.timer <= 0) activeFood = null;
       }
     }
@@ -819,29 +773,35 @@ export function mountWorldScene(canvas, opts = {}) {
 
     if (showerTimer > 0) {
       showerTimer -= dt;
-      for (let i = 0; i < drops.length; i += 1) {
-        drops[i].y += drops[i].vy * dt;
-        if (drops[i].y > L.floorY + 12) { drops[i].y = getShowerPos().y + 12; drops[i].x = L.cx - 56 + Math.random() * 112; }
-      }
+      for (let i = 0; i < drops.length; i += 1) { drops[i].y += drops[i].vy * dt; if (drops[i].y > L.floorY + 12) { drops[i].y = getShowerPos().y + 12; drops[i].x = L.cx - 56 + Math.random() * 112; } }
       if (foam.length > 0 && Math.random() < dt * 18) foam.pop();
-      if (showerTimer <= 0) { drops.length = 0; foam.length = 0; triggerCelebration('clean'); onBathClean?.(); }
+      if (showerTimer <= 0) { drops.length = 0; foam.length = 0; rainbowTimer = 6.5; triggerCelebration('clean'); onBathClean?.(); }
     }
 
-    if (pet.isSleeping && room === 'sleep') {
-      zzzTimer -= dt;
-      if (zzzTimer <= 0) { zzzTimer = 1.05; sparks.push({ x: L.cx + 28 * L.S * 0.7, y: L.mouthY - 26 * L.S * 0.7, vy: -28, life: 1.7, maxLife: 1.7, icon: '💤' }); }
+    if (pet.isSleeping && room === 'sleep') { zzzTimer -= dt; if (zzzTimer <= 0) { zzzTimer = 1.05; sparks.push({ x: L.cx + 28 * L.S * 0.7, y: L.mouthY - 26 * L.S * 0.7, vy: -28, life: 1.7, maxLife: 1.7, icon: '💤' }); } }
+
+    if (isAnaglyph) drawAnaglyphRoom(ctx, L, pet, room, t, anaglyphCol, sponge, getShowerPos(), getLampPos(), rawGlasses);
+    else if (room === 'kitchen') drawKitchenBg(ctx, L, pet, t, isPatch);
+    else if (room === 'bath') drawBathBg(ctx, L, pet, t, sponge, getShowerPos(), isPatch);
+    else if (room === 'sleep') drawSleepBg(ctx, L, pet, t, getLampPos(), isPatch);
+    else drawOutdoorIslandBg(ctx, L, pet, t, isPatch, rawGlasses);
+
+    drawWeatherEffects(ctx, L, room, pet.dayTimeTheme || 'sunset', t, weatherParts, rainbowTimer / 6.5, isAnaglyph);
+    if (shootingStar) drawShootingStar(ctx, shootingStar, anaglyphCol);
+
+    // Przeciągane mebelki pokoju
+    const placedDecors = (pet.roomDecors?.placed || []).filter((d) => d.room === room);
+    for (let i = 0; i < placedDecors.length; i += 1) {
+      const d = placedDecors[i];
+      const isDrag = dragDecor && dragDecor.id === d.id && dragDecor.room === room;
+      const dx = isDrag ? dragDecor.x : (d.xPct / 100) * L.W;
+      const dy = isDrag ? dragDecor.y : (d.yPct / 100) * L.H;
+      drawRoomDecorItem(ctx, d.id, dx, dy, anaglyphCol, isPatch);
     }
 
-    if (isAnaglyph) {
-      drawAnaglyphRoom(ctx, L, pet, room, t, anaglyphCol, sponge, getShowerPos(), getLampPos());
-    } else if (room === 'kitchen') {
-      drawKitchenBg(ctx, L, pet, t, isPatch);
-    } else if (room === 'bath') {
-      drawBathBg(ctx, L, pet, t, sponge, getShowerPos(), isPatch);
-    } else if (room === 'sleep') {
-      drawSleepBg(ctx, L, pet, t, getLampPos(), isPatch);
-    } else {
-      drawOutdoorIslandBg(ctx, L, pet, t, isPatch);
+    if (room === 'play') {
+      const pp = getPlantPos(L);
+      drawGardenPlant(ctx, pp.x, pp.y, pet.gardenPlant, t, anaglyphCol, isPatch);
     }
 
     if (room !== 'sleep' && pet.daily?.mysteryBoxReady && !pet.daily?.mysteryBoxOpened) {
@@ -849,13 +809,12 @@ export function mountWorldScene(canvas, opts = {}) {
       drawMysteryChest(ctx, bp.x, bp.y - Math.abs(Math.sin(t * 4.2)) * 12, t, anaglyphCol, isPatch);
     }
 
-    drawPetBig(ctx, L, pet, t, { bounceY, squashX, squashY, chewTimer, shakeNoTimer, showerTimer, mouthOpen, lookDx, lookDy }, room, visualMode, anaglyphCol);
+    const pose = computeTrickPose(activeTrick, t);
+    drawPetBig(ctx, L, pet, t, { bounceY, squashX, squashY, chewTimer, shakeNoTimer, showerTimer, pettingTimer, mouthOpen, lookDx, lookDy }, room, visualMode, anaglyphCol, pose);
+    if (pose.juggle) drawJuggleStars(ctx, L.cx, L.mouthY, L.S, t, anaglyphCol);
 
-    // Kupka z latającymi muchami na podłodze!
     const poops = getPoopPositions(L, pet.poopCount || 0);
-    for (let i = 0; i < poops.length; i += 1) {
-      drawPoopAndFlies(ctx, poops[i].x, poops[i].y, t + i * 0.7, isPatch ? 1.15 : 1, anaglyphCol, isPatch);
-    }
+    for (let i = 0; i < poops.length; i += 1) drawPoopAndFlies(ctx, poops[i].x, poops[i].y, t + i * 0.7, isPatch ? 1.15 : 1, anaglyphCol, isPatch);
 
     if (room === 'play') drawBall(ctx, ball, L.floorY, anaglyphCol, isPatch);
 
@@ -866,9 +825,6 @@ export function mountWorldScene(canvas, opts = {}) {
           const b = foam[i];
           ctx.fillStyle = isAnaglyph ? anaglyphCol.target : 'rgba(244,250,255,0.90)';
           ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
-          if (!isAnaglyph) {
-            ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.28, 0, Math.PI * 2); ctx.fill();
-          }
         }
       } finally { ctx.restore(); }
     }
@@ -876,36 +832,19 @@ export function mountWorldScene(canvas, opts = {}) {
     if (showerTimer > 0) {
       ctx.save();
       try {
-        ctx.strokeStyle = isAnaglyph ? anaglyphCol.target : 'rgba(138,220,255,0.85)';
-        ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+        ctx.strokeStyle = isAnaglyph ? anaglyphCol.target : 'rgba(138,220,255,0.85)'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
         for (let i = 0; i < drops.length; i += 1) { ctx.beginPath(); ctx.moveTo(drops[i].x, drops[i].y); ctx.lineTo(drops[i].x, drops[i].y + 20); ctx.stroke(); }
       } finally { ctx.restore(); }
     }
 
     if (activeFood) {
       const fScale = activeFood.mode === 'bite' ? clamp(activeFood.bites / 3, 0.35, 1, 0.5) : 1;
-      if (isAnaglyph) {
-        drawCircle(ctx, activeFood.x, activeFood.y, 20 * fScale, anaglyphCol.target, anaglyphCol.anchorStrong, 2.5);
-      } else {
-        ctx.save();
-        try {
-          ctx.translate(activeFood.x, activeFood.y); ctx.scale(fScale, fScale);
-          ctx.font = `${Math.round(clamp(54 * L.S * 0.58, 42, 76, 56))}px system-ui, sans-serif`;
-          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(activeFood.ico, 0, 0);
-        } finally { ctx.restore(); }
-      }
+      if (isAnaglyph) drawCircle(ctx, activeFood.x, activeFood.y, 20 * fScale, anaglyphCol.target, anaglyphCol.anchorStrong, 2.5);
+      else { ctx.save(); try { ctx.translate(activeFood.x, activeFood.y); ctx.scale(fScale, fScale); ctx.font = `${Math.round(clamp(54 * L.S * 0.58, 42, 76, 56))}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(activeFood.ico, 0, 0); } finally { ctx.restore(); } }
     }
 
-    for (let i = crumbs.length - 1; i >= 0; i -= 1) {
-      const c = crumbs[i]; c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 420 * dt; c.life -= dt;
-      if (c.life <= 0) { crumbs.splice(i, 1); continue; }
-      ctx.fillStyle = c.color; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.fill();
-    }
-
-    if (pet.isSleeping && room === 'sleep' && !isAnaglyph) {
-      ctx.fillStyle = 'rgba(8,12,34,0.42)';
-      ctx.fillRect(0, 0, L.W, L.H);
-    }
+    for (let i = crumbs.length - 1; i >= 0; i -= 1) { const c = crumbs[i]; c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 420 * dt; c.life -= dt; if (c.life <= 0) { crumbs.splice(i, 1); continue; } ctx.fillStyle = c.color; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.fill(); }
+    if (pet.isSleeping && room === 'sleep' && !isAnaglyph) { ctx.fillStyle = 'rgba(8,12,34,0.42)'; ctx.fillRect(0, 0, L.W, L.H); }
 
     if (!isAnaglyph) {
       ctx.save();
@@ -914,8 +853,7 @@ export function mountWorldScene(canvas, opts = {}) {
         for (let i = sparks.length - 1; i >= 0; i -= 1) {
           const sp = sparks[i]; sp.y += sp.vy * dt; sp.life -= dt;
           if (sp.life <= 0) { sparks.splice(i, 1); continue; }
-          ctx.globalAlpha = clamp(sp.life / sp.maxLife, 0, 1, 0);
-          ctx.fillText(sp.icon, sp.x, sp.y);
+          ctx.globalAlpha = clamp(sp.life / sp.maxLife, 0, 1, 0); ctx.fillText(sp.icon, sp.x, sp.y);
         }
       } finally { ctx.restore(); }
     }
@@ -924,16 +862,12 @@ export function mountWorldScene(canvas, opts = {}) {
   rafId = window.requestAnimationFrame(tick);
 
   return {
-    startFoodDrag, feedAnimated, triggerCelebration, triggerBoxOpen, triggerShakeNo, startShower,
+    startFoodDrag, feedAnimated, triggerCelebration, triggerTrick, triggerPlantBloom, triggerBoxOpen, triggerShakeNo, startShower,
     getFoamCount: () => foam.length,
     destroy() {
-      destroyed = true;
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-      ro?.disconnect();
-      canvas.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerUp);
+      destroyed = true; if (rafId !== null) window.cancelAnimationFrame(rafId); ro?.disconnect();
+      canvas.removeEventListener('pointerdown', onPointerDown); window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('pointercancel', onPointerUp);
     }
   };
 }
