@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny Silnik Gier 60fps (v7.2: Gwiezdne Dropy po rundzie + Puchar Rodziny + Konfetti)
- * Krok 13.2a | ZERO dźwięku | Delikatna haptyka + tura Rodzica w pełni izolowana
+ * Królestwo Leny — Główny Silnik Gier 60fps (v8.01: Fullscreen Drop Fix + Stała Blokada Poziomu)
+ * 100% klinicznie czyste Canvas 2D | ZERO dźwięku | Delikatna haptyka + izolowana tura Rodzica
  */
 
 import {
@@ -134,35 +134,36 @@ function ensureEngineStyles() {
     .kl-eng-hbtn-ico { padding:5px 8px; font-size:0.9rem; line-height:1.1; }
     .kl-eng-canvas-shell { width:100%; height:100%; padding:52px 18px 18px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; }
     #kl-game-canvas { display:block; max-width:100%; max-height:100%; width:auto; height:auto; aspect-ratio:820 / 520; border-radius:8px; }
-    .kl-eng-overlay { position:absolute; inset:0; z-index:10; background:rgba(6,10,22,.88); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:18px; touch-action:manipulation; cursor:default; overflow:hidden; }
+    .kl-eng-overlay { position:absolute; inset:0; z-index:10; background:rgba(6,10,22,.88); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:12px; touch-action:manipulation; cursor:default; overflow:hidden; }
     .kl-eng-overlay.hidden { display:none; }
     .kl-eng-confetti { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; }
-    .kl-eng-card { position:relative; z-index:1; width:100%; max-width:540px; max-height:92vh; overflow-y:auto; box-sizing:border-box; background:linear-gradient(155deg,rgba(22,31,58,.96),rgba(12,18,36,.98)); border:1.5px solid rgba(246,206,114,.48); border-radius:22px; padding:20px; text-align:center; box-shadow:0 22px 54px rgba(0,0,0,.6); }
-    .kl-eng-card h2 { margin:0 0 6px; font-size:1.3rem; color:#ffe39d; }
-    .kl-eng-card p { margin:0 0 10px; font-size:0.9rem; color:#ccd7f2; line-height:1.45; }
-    .kl-eng-stars { font-size:2.05rem; letter-spacing:6px; margin:6px 0 8px; line-height:1.1; }
-    .kl-eng-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)); gap:8px; margin:12px 0; }
-    .kl-eng-kpi { background:rgba(10,16,34,.78); border:1px solid rgba(246,206,114,.22); border-radius:12px; padding:9px 8px; }
-    .kl-eng-kpi-k { font-size:0.73rem; color:#aebce0; }
-    .kl-eng-kpi-v { font-size:1.0rem; font-weight:800; color:#ffe5a3; margin-top:2px; }
-    .kl-eng-rewards { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; margin:10px 0 10px; }
-    .kl-eng-pill { padding:5px 11px; border-radius:999px; background:rgba(246,206,114,.16); border:1px solid rgba(246,206,114,.45); color:#ffe7ac; font-size:0.83rem; font-weight:800; }
-    .kl-eng-faces { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin:8px 0 12px; }
-    .kl-eng-face { appearance:none; border:1.5px solid rgba(255,255,255,.2); background:rgba(16,24,48,.88); color:#eef3ff; border-radius:13px; padding:10px 8px; font-size:0.88rem; font-weight:700; cursor:pointer; touch-action:manipulation; }
+    .kl-eng-card { position:relative; z-index:1; width:100%; max-width:580px; max-height:94vh; max-height:94dvh; overflow-y:auto; box-sizing:border-box; background:linear-gradient(155deg,rgba(22,31,58,.96),rgba(12,18,36,.98)); border:2px solid rgba(246,206,114,.52); border-radius:22px; padding:16px 18px; text-align:center; box-shadow:0 22px 54px rgba(0,0,0,.6); }
+    .kl-eng-card h2 { margin:0 0 4px; font-size:1.22rem; color:#ffe39d; }
+    .kl-eng-card p { margin:0 0 8px; font-size:0.88rem; color:#ccd7f2; line-height:1.4; }
+    .kl-eng-stars { font-size:1.9rem; letter-spacing:6px; margin:4px 0 6px; line-height:1.1; }
+    .kl-eng-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; margin:9px 0; }
+    .kl-eng-kpi { background:rgba(10,16,34,.78); border:1px solid rgba(246,206,114,.22); border-radius:11px; padding:7px 5px; }
+    .kl-eng-kpi-k { font-size:0.7rem; color:#aebce0; }
+    .kl-eng-kpi-v { font-size:0.96rem; font-weight:800; color:#ffe5a3; margin-top:2px; }
+    .kl-eng-rewards { display:flex; justify-content:center; flex-wrap:wrap; gap:7px; margin:8px 0; }
+    .kl-eng-pill { padding:4px 10px; border-radius:999px; background:rgba(246,206,114,.16); border:1px solid rgba(246,206,114,.45); color:#ffe7ac; font-size:0.8rem; font-weight:800; }
+    .kl-eng-faces { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:6px 0 10px; }
+    .kl-eng-face { appearance:none; border:1.5px solid rgba(255,255,255,.2); background:rgba(16,24,48,.88); color:#eef3ff; border-radius:11px; padding:7px 4px; font-size:0.78rem; font-weight:700; cursor:pointer; touch-action:manipulation; }
     .kl-eng-face.active { background:linear-gradient(180deg,rgba(243,196,95,.28),rgba(204,145,41,.34)); border-color:#ffd978; color:#fff3cf; }
-    .kl-eng-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; margin-top:12px; }
-    .kl-eng-btn { appearance:none; border:1.5px solid rgba(246,206,114,.45); background:linear-gradient(180deg,rgba(54,74,128,.92),rgba(30,44,82,.96)); color:#fff8e7; font-weight:800; font-size:0.92rem; padding:10px 15px; border-radius:14px; cursor:pointer; touch-action:manipulation; }
+    .kl-eng-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    .kl-eng-btn { appearance:none; border:1.5px solid rgba(246,206,114,.45); background:linear-gradient(180deg,rgba(54,74,128,.92),rgba(30,44,82,.96)); color:#fff8e7; font-weight:800; font-size:0.88rem; padding:9px 14px; border-radius:13px; cursor:pointer; touch-action:manipulation; }
     .kl-eng-btn-gold { background:linear-gradient(180deg,#f3c45f,#cc9129); color:#1c1304; border-color:#ffeaad; }
-    .kl-eng-btn-drop { width:100%; background:linear-gradient(135deg,#9f46c9,#f59e0b); color:#fff; border-color:#fff0bd; font-size:1rem; padding:12px 16px; box-shadow:0 8px 22px rgba(176,72,168,.38); }
+    .kl-eng-btn-drop { width:100%; background:linear-gradient(135deg,#9f46c9,#f59e0b); color:#fff; border-color:#fff0bd; font-size:0.96rem; padding:10px 16px; box-shadow:0 8px 22px rgba(176,72,168,.38); }
     .kl-eng-btn-drop:disabled { opacity:.7; cursor:default; }
     .kl-eng-btn-danger { background:linear-gradient(180deg,rgba(164,44,58,.92),rgba(112,26,38,.96)); border-color:rgba(255,148,158,.5); }
-    .kl-eng-badge-test { display:inline-block; margin-bottom:8px; padding:4px 11px; border-radius:999px; background:rgba(212,112,46,.24); border:1px solid rgba(255,179,97,.6); color:#ffdfb8; font-size:0.8rem; font-weight:800; }
-    .kl-eng-note { background:rgba(130,195,255,.12); border:1px solid rgba(130,195,255,.34); border-radius:12px; padding:8px 11px; font-size:0.83rem; color:#d7e8ff; margin:8px 0; }
-    .kl-eng-ease { background:rgba(104,224,158,.12); border:1px solid rgba(104,224,158,.38); border-radius:12px; padding:8px 11px; font-size:0.83rem; color:#caf9dc; margin:8px 0; font-weight:700; }
-    .kl-eng-pou { background:rgba(98,212,154,.12); border:1px solid rgba(98,212,154,.36); border-radius:12px; padding:7px 11px; font-size:0.82rem; color:#baf5d0; margin:6px 0 10px; font-weight:700; }
-    .kl-eng-duel { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0; }
-    .kl-eng-duel-box { background:rgba(10,16,34,.82); border:1.5px solid rgba(246,206,114,.32); border-radius:15px; padding:12px 8px; }
+    .kl-eng-badge-test { display:inline-block; margin-bottom:6px; padding:3px 10px; border-radius:999px; background:rgba(212,112,46,.24); border:1px solid rgba(255,179,97,.6); color:#ffdfb8; font-size:0.78rem; font-weight:800; }
+    .kl-eng-note { background:rgba(130,195,255,.12); border:1px solid rgba(130,195,255,.34); border-radius:11px; padding:6px 10px; font-size:0.8rem; color:#d7e8ff; margin:6px 0; }
+    .kl-eng-ease { background:rgba(104,224,158,.12); border:1px solid rgba(104,224,158,.38); border-radius:11px; padding:6px 10px; font-size:0.8rem; color:#caf9dc; margin:6px 0; font-weight:700; }
+    .kl-eng-pou { background:rgba(98,212,154,.12); border:1px solid rgba(98,212,154,.36); border-radius:11px; padding:6px 10px; font-size:0.79rem; color:#baf5d0; margin:5px 0 8px; font-weight:700; }
+    .kl-eng-duel { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:10px 0; }
+    .kl-eng-duel-box { background:rgba(10,16,34,.82); border:1.5px solid rgba(246,206,114,.32); border-radius:14px; padding:10px 8px; }
     .kl-eng-duel-box.win { border-color:#68e09e; background:linear-gradient(160deg,rgba(24,62,48,.75),rgba(12,18,36,.94)); }
+    @media (max-width: 520px) { .kl-eng-grid { grid-template-columns:repeat(2,1fr); } .kl-eng-faces { grid-template-columns:repeat(2,1fr); } }
   `;
 }
 
@@ -346,9 +347,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
       telemetry.recordMiss(opts);
       if (isPlGame) {
         const after = telemetry.getLiveStats();
-        if (after.attempts <= 20 && Math.floor(after.attempts / 4) > Math.floor(before.attempts / 4)) {
-          hapticFusion();
-        }
+        if (after.attempts <= 20 && Math.floor(after.attempts / 4) > Math.floor(before.attempts / 4)) hapticFusion();
       }
     },
     col(arg) { if (state === 'playing') telemetry.recordCollision(arg && typeof arg === 'object' ? arg : {}); },
@@ -409,8 +408,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
 
       let alive = 0;
       for (let i = 0; i < parts.length; i += 1) {
-        const p = parts[i];
-        p.life -= dt;
+        const p = parts[i]; p.life -= dt;
         if (p.life <= 0 || p.y > h + 20) continue;
         alive += 1;
         p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 85 * dt; p.rot += p.vrot * dt;
@@ -587,9 +585,9 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
           <div class="kl-eng-kpi"><div class="kl-eng-kpi-k">Punkty</div><div class="kl-eng-kpi-v">${session.score}</div></div>
         </div>
         ${reward ? `<div class="kl-eng-rewards"><span class="kl-eng-pill">+${reward.xpGain} XP</span><span class="kl-eng-pill">+${reward.emeraldGain} 💎</span>${reward.leveledUp ? `<span class="kl-eng-pill">🎉 Poz. ${reward.levelAfter}!</span>` : ''}${unlockedNext ? `<span class="kl-eng-pill">🔓 Poz. ${level + 1}!</span>` : ''}</div>` : ''}
-        ${queuedDrop ? '<div style="margin:8px 0;"><button type="button" class="kl-eng-btn kl-eng-btn-drop" id="kl-fin-drop">🌟 Otwórz Gwiezdny Drop!</button></div>' : ''}
+        ${queuedDrop ? '<div style="margin:6px 0;"><button type="button" class="kl-eng-btn kl-eng-btn-drop" id="kl-fin-drop">🌟 Otwórz Gwiezdny Drop!</button></div>' : ''}
         ${pouStatusLine ? `<div class="kl-eng-pou">${escapeHtml(pouStatusLine)}</div>` : ''}
-        ${savedLocally ? `<div style="font-size:0.84rem;color:#c8d5f0;font-weight:700;margin-bottom:6px;">Jak się czują Twoje oczy?</div><div class="kl-eng-faces"><button type="button" class="kl-eng-face active" data-fat="1">😄 Świeże</button><button type="button" class="kl-eng-face" data-fat="2">🙂 OK</button><button type="button" class="kl-eng-face" data-fat="4">🥱 Zmęczone</button><button type="button" class="kl-eng-face" data-fat="5">😵 Podwójne</button></div>` : ''}
+        ${savedLocally ? `<div style="font-size:0.8rem;color:#c8d5f0;font-weight:700;margin-bottom:4px;">Jak się czują Twoje oczy?</div><div class="kl-eng-faces"><button type="button" class="kl-eng-face active" data-fat="1">😄 Świeże</button><button type="button" class="kl-eng-face" data-fat="2">🙂 OK</button><button type="button" class="kl-eng-face" data-fat="4">🥱 Zmęczone</button><button type="button" class="kl-eng-face" data-fat="5">😵 Podwójne</button></div>` : ''}
         <div class="kl-eng-actions">
           ${versusParent
             ? `<button type="button" class="kl-eng-btn kl-eng-btn-gold" id="kl-duel-next">🧑 Teraz kolej Rodzica! (Podaj ekran)</button>
@@ -646,7 +644,10 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   }
 
   const onContextMenu = (e) => e.preventDefault();
-  const onTouchBlock = (e) => { if (!e.target?.closest?.('button, .kl-eng-overlay')) e.preventDefault(); };
+  const onTouchBlock = (e) => {
+    if (state === 'finished') return;
+    if (!e.target?.closest?.('button, .kl-eng-overlay, .kl-drp-overlay')) e.preventDefault();
+  };
   const onMouseMove = (e) => {
     if (state !== 'playing' && state !== 'countdown') return;
     input.mode = 'mouse'; const pos = mapClientToCanvas(e.clientX, e.clientY, 'mouse');
@@ -654,7 +655,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     if (state === 'playing' && Math.hypot(pos.x - lastActX, pos.y - lastActY) > 8) { lastActX = pos.x; lastActY = pos.y; telemetry.recordAction(performance.now(), 'mouse'); }
   };
   const onPointerDown = (e) => {
-    if (e.target?.closest?.('button, .kl-eng-overlay')) return;
+    if (state === 'finished' || e.target?.closest?.('button, .kl-eng-overlay, .kl-drp-overlay')) return;
     const pType = e.pointerType === 'touch' ? 'touch' : 'mouse';
     input.mode = pType; input.down = true; const pos = mapClientToCanvas(e.clientX, e.clientY, pType);
     input.px = pos.x; input.py = pos.y; lastActX = pos.x; lastActY = pos.y; updateCursorVisibility();
@@ -785,7 +786,11 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     window.removeEventListener('mousemove', onMouseMove);
     window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('resize', checkOrientation); window.removeEventListener('orientationchange', checkOrientation);
-    try { if (document.fullscreenElement === stage && document.exitFullscreen) document.exitFullscreen().catch(() => {}); window.screen?.orientation?.unlock?.(); } catch { /* ok */ }
+    try {
+      if (document.fullscreenElement === stage && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      // Utrzymujemy stały tryb poziomy (landscape) zamiast odblokowywać do pionu!
+      window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {});
+    } catch { /* ok */ }
     stage.parentNode?.removeChild(stage);
     if (activeEngineDestroy === cleanup) activeEngineDestroy = null;
   }
