@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v7.21: Stały Tryb Poziomy & Czysty Górny Pasek)
- * Krok 14.1 | 33 gry + pełnoekranowy True Pou od razu w układzie poziomym
+ * Królestwo Leny — Główny router aplikacji (v8.00: 3D Lobby Brawl Stars + Pauza WebGL pod 33 Gry)
+ * Krok 7 | 33 czyste gry Canvas 2D (60 fps) + 3D True Pou w stałym układzie poziomym
  */
 
 import {
@@ -22,6 +22,7 @@ import {
   isGlassesPromptNeeded
 } from './core/storage.js';
 import { renderKingdomView } from './core/pou.js';
+import { pauseAllThreeViewports, resumeAllThreeViewports } from './core/three_engine.js';
 import {
   renderRewardsView,
   buildWeeklyCalendarCardHtml,
@@ -60,15 +61,13 @@ import {
   loadGameModule
 } from './games/registry.js';
 
-export const APP_VERSION = 'v7.20';
+export const APP_VERSION = 'v8.00';
 const DUEL_GAME_IDS = new Set(['catcher', 'hockey', 'breaker', 'tictactoe']);
 const GYM_GAME_IDS = new Set(['catcher', 'starflight', 'hockey', 'breaker', 'fishing', 'racer', 'juggling', 'mole']);
 const $ = (id) => document.getElementById(id);
 
 function tryLockLandscape() {
-  try {
-    window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {});
-  } catch { /* ok */ }
+  try { window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ }
 }
 
 function syncViewportHeight() {
@@ -98,10 +97,7 @@ function formatPlBest(gameId, val) {
   return `${Math.round(v)}%`;
 }
 
-function isWeekendNow() {
-  const d = new Date().getDay();
-  return d === 0 || d === 6;
-}
+function isWeekendNow() { const d = new Date().getDay(); return d === 0 || d === 6; }
 
 function pickSystemGame(activeMode, pet, ui, cfg, gymOnly = false) {
   let pool = GAMES_CATALOG.filter((g) => g.available && (activeMode === 'patch' ? (g.mode === 'patch' || g.patchReady) : g.mode === 'dichoptic'));
@@ -141,7 +137,7 @@ function ensureHubStyles() {
     .brand { flex: 0 1 auto !important; min-width: 0 !important; }
     .brand-ico { width: 28px !important; height: 28px !important; border-radius: 8px !important; }
     .brand h1 { font-size: 0.98rem !important; line-height: 1.1 !important; margin: 0 !important; white-space: nowrap !important; }
-    .nav-tabs { display: flex !important; align-items: center !important; gap: 5px !important; flex-wrap: nowrap !important; }
+    .nav-tabs { display: flex !important; align-items: center !important; gap: 6px !important; flex-wrap: nowrap !important; }
     .ntab { padding: 6px 10px !important; font-size: 0.78rem !important; white-space: nowrap !important; border-radius: 11px !important; }
     #top-glasses-btn { flex: 0 0 auto !important; padding: 6px 10px !important; font-size: 0.78rem !important; }
 
@@ -156,7 +152,7 @@ function ensureHubStyles() {
       flex: 1 1 0% !important; min-height: 0 !important; height: 0 !important; overflow: hidden !important;
       display: flex !important; flex-direction: column !important;
       padding: 4px 8px max(6px, env(safe-area-inset-bottom)) !important;
-      max-width: 1020px !important; width: 100% !important; margin: 0 auto !important; box-sizing: border-box !important;
+      max-width: 1040px !important; width: 100% !important; margin: 0 auto !important; box-sizing: border-box !important;
     }
     .app-shell.kl-room-active .footer { display: none !important; }
 
@@ -170,43 +166,39 @@ function ensureHubStyles() {
     .kl-port-card { max-width:340px; background:linear-gradient(155deg,rgba(24,34,64,.96),rgba(12,18,36,.98)); border:2px solid rgba(246,206,114,.55); border-radius:22px; padding:22px 18px; display:flex; flex-direction:column; align-items:center; gap:10px; }
 
     .kl-hub-wrap { display:flex; flex-direction:column; gap:12px; max-width:1020px; width:100%; min-width:0; margin:0 auto; padding:2px 0 24px; box-sizing:border-box; touch-action:manipulation; }
-    .kl-hub-banner { background:linear-gradient(150deg,rgba(25,36,68,.88),rgba(13,19,39,.92)); border:1.5px solid rgba(246,206,114,.38); border-radius:20px; padding:12px 15px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
-    .kl-weekend-banner { background:linear-gradient(135deg,rgba(104,54,18,.86),rgba(48,26,74,.92)); border:2px solid #ffd978; border-radius:18px; padding:10px 14px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; box-shadow:0 8px 22px rgba(245,198,91,.24); }
-    .kl-goal-card { background:linear-gradient(150deg,rgba(26,42,74,.90),rgba(13,20,40,.94)); border:1.5px solid rgba(104,224,158,.44); border-radius:18px; padding:11px 14px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+    .kl-hub-banner { background:linear-gradient(150deg,rgba(25,36,68,.90),rgba(13,19,39,.94)); border-radius:20px; padding:12px 15px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+    .kl-weekend-banner { background:linear-gradient(135deg,rgba(104,54,18,.90),rgba(48,26,74,.94)); border:2.5px solid #ffd978; border-radius:18px; padding:10px 14px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+    .kl-goal-card { background:linear-gradient(150deg,rgba(26,42,78,.92),rgba(13,20,42,.96)); border-radius:18px; padding:11px 14px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
     .kl-goal-left { flex:1 1 220px; min-width:0; display:flex; flex-direction:column; gap:5px; }
-    .kl-goal-bar { width:100%; height:9px; border-radius:999px; background:rgba(255,255,255,.12); overflow:hidden; }
-    .kl-goal-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#5ee098,#f7cf6a); transition:width .25s ease; }
-    .kl-surprise-btn { appearance:none; flex:0 1 auto; border:1.5px solid #ffd4f2; background:linear-gradient(135deg,#9f46c9,#e8589a); color:#fff; font-weight:900; font-size:0.86rem; padding:9px 14px; border-radius:14px; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 18px rgba(176,72,168,.35); white-space:nowrap; }
+    .kl-goal-bar { width:100%; height:10px; border-radius:999px; background:rgba(0,0,0,.35); border:1.5px solid #101526; overflow:hidden; }
+    .kl-goal-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#5ee098,#ffd84d); transition:width .25s ease; }
+    .kl-surprise-btn { appearance:none; flex:0 1 auto; font-size:0.86rem; padding:9px 14px; border-radius:14px; cursor:pointer; touch-action:manipulation; white-space:nowrap; }
     .kl-surprise-btn:disabled { opacity:.55; cursor:not-allowed; }
-    .kl-hub-sec-title { margin:4px 2px 0; font-size:1rem; font-weight:900; color:#ffe5a3; }
+    .kl-hub-sec-title { margin:4px 2px 0; font-size:1rem; font-weight:900; color:#ffe5a3; text-shadow:0 2px 0 #11162a; }
     .kl-games-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr)); gap:12px; }
-    .kl-gcard { background:linear-gradient(155deg,rgba(22,31,58,.88),rgba(13,19,38,.93)); border:1.5px solid rgba(246,206,114,.36); border-radius:20px; padding:13px; display:flex; flex-direction:column; gap:8px; box-shadow:0 12px 28px rgba(4,7,18,.4); }
-    .kl-gcard.patch-card { border-color:rgba(135,196,255,.42); background:linear-gradient(155deg,rgba(24,38,66,.90),rgba(13,20,38,.94)); }
+    .kl-gcard { padding:13px; display:flex; flex-direction:column; gap:8px; }
     .kl-gcard-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    .kl-gcard-title { margin:0; font-size:1.02rem; font-weight:800; color:#ffe5a3; }
-    .kl-prev-box { width:100%; border-radius:14px; overflow:hidden; border:1.5px solid rgba(255,255,255,.16); background:#070a14; }
+    .kl-gcard-title { margin:0; font-size:1.02rem; font-weight:900; }
+    .kl-prev-box { width:100%; border-radius:14px; overflow:hidden; background:#070a14; }
     .kl-prev-cv { display:block; width:100%; height:auto; aspect-ratio:300 / 136; }
-    .kl-gcard-hint { font-size:0.82rem; font-weight:700; color:#dce6ff; background:rgba(10,16,34,.66); border-radius:10px; padding:5px 8px; text-align:center; }
+    .kl-gcard-hint { font-size:0.82rem; font-weight:800; color:#dce6ff; background:rgba(10,16,34,.72); border-radius:10px; padding:5px 8px; text-align:center; }
     .kl-lvl-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; }
-    .kl-lvl-btn { appearance:none; border:1px solid rgba(255,255,255,.18); background:rgba(10,16,34,.82); color:#e4ecff; border-radius:10px; padding:5px 2px; font-size:0.76rem; font-weight:800; cursor:pointer; touch-action:manipulation; display:flex; flex-direction:column; align-items:center; line-height:1.15; }
-    .kl-lvl-btn.active { background:linear-gradient(180deg,#f3c45f,#cc9129); color:#1c1304; border-color:#ffeaad; }
+    .kl-lvl-btn { appearance:none; background:rgba(10,16,34,.86); color:#e4ecff; border-radius:10px; padding:5px 2px; font-size:0.76rem; font-weight:800; cursor:pointer; touch-action:manipulation; display:flex; flex-direction:column; align-items:center; line-height:1.15; }
     .kl-lvl-btn.locked { opacity:.42; cursor:not-allowed; }
     .kl-lvl-stars { font-size:0.66rem; letter-spacing:-1px; margin-top:2px; }
     .kl-play-stack { margin-top:auto; display:flex; flex-direction:column; gap:6px; }
-    .kl-play-btn { appearance:none; width:100%; border:1.5px solid #ffeaad; background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; font-weight:900; font-size:0.94rem; padding:10px 14px; border-radius:14px; cursor:pointer; touch-action:manipulation; }
-    .kl-play-btn.patch-btn { background:linear-gradient(180deg,#8ec8ff,#4f91e0); border-color:#dceeff; color:#0b182c; }
+    .kl-play-btn { appearance:none; width:100%; font-size:0.94rem; padding:10px 14px; border-radius:14px; cursor:pointer; touch-action:manipulation; }
     .kl-play-btn:disabled { opacity:.55; cursor:not-allowed; }
-    .kl-duel-btn { appearance:none; width:100%; border:1.5px solid rgba(255,186,232,.52); background:linear-gradient(135deg,rgba(128,50,145,.92),rgba(66,44,128,.95)); color:#fff3fc; font-weight:800; font-size:0.84rem; padding:8px 12px; border-radius:12px; cursor:pointer; touch-action:manipulation; }
-    .kl-duel-btn.weekend { border-color:#ffe588; background:linear-gradient(135deg,#a8521c,#803291); color:#fff9e2; box-shadow:0 4px 14px rgba(245,198,91,.3); }
+    .kl-duel-btn { appearance:none; width:100%; font-size:0.84rem; padding:8px 12px; border-radius:12px; cursor:pointer; touch-action:manipulation; }
     .kl-duel-btn:disabled { opacity:.55; cursor:not-allowed; }
-    .kl-hub-err { background:rgba(164,44,58,.24); border:1px solid rgba(255,148,158,.5); color:#ffd5da; padding:10px 14px; border-radius:12px; font-size:0.88rem; font-weight:700; }
-    .kl-hub-ok { background:rgba(46,138,94,.26); border:1px solid rgba(116,242,174,.52); color:#c5ffe0; padding:10px 14px; border-radius:12px; font-size:0.88rem; font-weight:800; }
-    .kl-lock-card { background:linear-gradient(155deg,rgba(32,38,68,.94),rgba(14,19,38,.96)); border:2px solid rgba(246,206,114,.52); border-radius:22px; padding:20px 16px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:10px; }
-    .kl-gym-toast { position:absolute; top:52px; left:50%; transform:translateX(-50%); z-index:9; background:linear-gradient(135deg,rgba(34,112,78,.96),rgba(18,52,44,.98)); border:1.5px solid #8cf2ad; color:#ecfff2; padding:7px 14px; border-radius:999px; font-size:0.82rem; font-weight:800; box-shadow:0 8px 22px rgba(0,0,0,.45); white-space:nowrap; max-width:92%; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
-    .kl-par-bar { background:linear-gradient(150deg,rgba(22,31,58,.90),rgba(13,19,38,.94)); border:1.5px solid rgba(246,206,114,.38); border-radius:18px; padding:11px; display:flex; flex-direction:column; gap:8px; }
+    .kl-hub-err { background:rgba(164,44,58,.28); border:2px solid #ff7a8a; color:#ffd5da; padding:10px 14px; border-radius:14px; font-size:0.88rem; font-weight:800; }
+    .kl-hub-ok { background:rgba(46,138,94,.30); border:2px solid #6ff2a6; color:#c5ffe0; padding:10px 14px; border-radius:14px; font-size:0.88rem; font-weight:800; }
+    .kl-lock-card { background:linear-gradient(155deg,rgba(32,38,72,.95),rgba(14,19,42,.98)); border-radius:22px; padding:20px 16px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:10px; }
+    .kl-gym-toast { position:absolute; top:52px; left:50%; transform:translateX(-50%); z-index:9; background:linear-gradient(135deg,#27a367,#155c3c); border:2px solid #12172c; color:#ecfff2; padding:7px 14px; border-radius:999px; font-size:0.82rem; font-weight:900; box-shadow:0 5px 0 #0a3320; white-space:nowrap; max-width:92%; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
+    .kl-par-bar { background:linear-gradient(150deg,rgba(22,31,58,.92),rgba(13,19,38,.96)); border:2px solid #12172c; border-radius:18px; padding:11px; display:flex; flex-direction:column; gap:8px; }
     .kl-par-tabs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr)); gap:7px; }
-    .kl-par-tab { appearance:none; border:1.5px solid rgba(255,255,255,.16); background:rgba(11,17,36,.84); color:#d8e3fb; border-radius:12px; padding:8px 8px; font-size:0.82rem; font-weight:800; cursor:pointer; touch-action:manipulation; }
-    .kl-par-tab.active { background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; border-color:#ffeaad; }
+    .kl-par-tab { appearance:none; border:2px solid #12172c; background:#1c264d; color:#d8e3fb; border-radius:12px; padding:8px; font-size:0.82rem; font-weight:900; cursor:pointer; touch-action:manipulation; }
+    .kl-par-tab.active { background:linear-gradient(180deg,#ffe047,#e89617); color:#1b1204; }
     .kl-par-opt { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; font-size:0.8rem; color:#c4d3f2; padding-top:4px; border-top:1px solid rgba(255,255,255,.08); }
   `;
 }
@@ -225,10 +217,7 @@ function updatePortraitGuard() {
   const existing = $('kl-portrait-guard');
   const inGame = Boolean($('game-stage'));
   const show = !inGame && isPortraitSmallScreen() && !(activeTab === 'parent' && allowPortraitInParent);
-  if (!show) {
-    existing?.remove();
-    return;
-  }
+  if (!show) { existing?.remove(); return; }
   if (existing) {
     const pBtn = existing.querySelector('#kl-port-parent');
     if (pBtn) pBtn.style.display = activeTab === 'parent' ? 'inline-block' : 'none';
@@ -242,7 +231,7 @@ function updatePortraitGuard() {
       <div style="font-size:2.4rem;">📱🔄</div>
       <strong style="font-size:1.12rem;color:#ffe5a3;">Obróć telefon poziomo!</strong>
       <p style="margin:0;font-size:0.88rem;color:#cad6f4;line-height:1.45;">
-        Całe Królestwo Leny (Pupil i wszystkie 33 gry) działa teraz wygodnie w układzie poziomym.
+        Całe Królestwo Leny (3D Pupil i wszystkie 33 gry) działa najwygodniej w układzie poziomym.
       </p>
       <button type="button" id="kl-port-lock" class="kl-play-btn" style="width:auto;padding:9px 16px;">🔒 Ustaw poziomo</button>
       <button type="button" id="kl-port-parent" class="kl-duel-btn" style="width:auto;padding:7px 12px;display:${activeTab === 'parent' ? 'inline-block' : 'none'};">Zostań w pionie (Rodzic)</button>
@@ -253,8 +242,9 @@ function updatePortraitGuard() {
 }
 
 function updateHeaderStatus() {
-  const cfg = loadParentConfig(); const ui = loadUiState();
+  const cfg = loadParentConfig(); const ui = loadUiState(); const pet = loadPetState();
   if ($('app-ver')) $('app-ver').textContent = APP_VERSION;
+  if ($('htop-lvl')) $('htop-lvl').textContent = `⭐ Poz. ${pet.level || 1}`;
 
   const testBadge = $('htest-badge');
   if (testBadge) testBadge.classList.toggle('hidden', !cfg.testMode);
@@ -335,6 +325,8 @@ async function startSingleGame({ gameId, level, therapyMode, versusParent = fals
     openModeChoiceModal({ showCancel: true, requireTherapyMode: true, onSelect: () => renderTab() });
     return;
   }
+  // Twarda pauza WebGL przed startem dowolnej z 33 gier -> stabilne 60 fps w Canvas 2D!
+  pauseAllThreeViewports();
   try {
     const game = await loadGameModule(gameId);
     launchGameSession({
@@ -344,7 +336,7 @@ async function startSingleGame({ gameId, level, therapyMode, versusParent = fals
       onConfigChanged: updateHeaderStatus,
       onSessionSaved: handleAfterSessionSaved,
       onCloudSyncNeeded: triggerPostRoundCloudSync,
-      onSwitchMode: (otherMode) => { setSelectedTherapyMode(otherMode); renderTab(); },
+      onSwitchMode: (otherMode) => { setSelectedTherapyMode(otherMode); resumeAllThreeViewports(); renderTab(); },
       onExit: (res) => {
         if (isSurprise && res?.saved) {
           grantSurpriseBonus();
@@ -359,10 +351,12 @@ async function startSingleGame({ gameId, level, therapyMode, versusParent = fals
             ? `🤸 Gimnastyka zaliczona! Mruczek nabiera skoczności (zostało 🎈×${puffsLeft})!`
             : '🤸 Gimnastyka zaliczona! Mruczek znowu jest super zwinny i skoczny ⚡!';
         }
+        resumeAllThreeViewports();
         renderTab();
       }
     });
   } catch (err) {
+    resumeAllThreeViewports();
     hubErrorMsg = err?.message || 'Nie udało się uruchomić gry.';
     renderTab();
   }
@@ -456,7 +450,7 @@ function renderGamesHub(main) {
     const plGames = getPlGames(); const actionGames = getPatchActionGames();
     const plStars = plGames.reduce((sum, g) => sum + getGameStars(pet, g.id).total, 0);
     contentHtml = `
-      <section class="kl-hub-banner" style="border-color:rgba(135,196,255,.48);">
+      <section class="kl-hub-banner">
         <div><strong style="color:#a8d8ff;font-size:1rem;">🩹 Tryb w Matowej Taśmie (Oko Prawe zaklejone)</strong><div style="font-size:0.82rem;color:#c8d8f5;margin-top:2px;">Bez okularów R/G! 9 ćwiczeń badawczych PL + 8 gier akcji.</div></div>
         <div style="text-align:right;font-size:0.82rem;color:#d6e6ff;">⏱️ Dziś: <strong>${formatMinSec(daily.patchPlayedSec)} / ${daily.patchLimitMin} min</strong><br/>⭐ PL: <strong>${plStars} / ${plGames.length * 30}</strong></div>
       </section>
