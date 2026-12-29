@@ -1,17 +1,22 @@
 /**
- * Królestwo Leny v11.1 — Silnik 2.5D „Living Toy-Box Physics” (Brawl Stars × Nintendo)
- * Podwójna warstwa cross-fade | Fizyka sprężyn (squash & stretch) | Głaskanie | Idle Life | 100% cisza
+ * Królestwo Leny v11.2 — Silnik 2.5D „LIVE CHROMA VIDEO + TOY-BOX PHYSICS”
+ * Odtwarza assets/video/lena_idle.mp4 (+ auto-detect happy/mruczek!) w WebGL Chroma-Key 60 fps
+ * Płynny cross-fade, sprężyny, głaskanie, portal, iskry, Fotobudka PNG | 100% cisza
  */
 
 import { clamp } from './storage.js';
 import { pauseAllThreeViewports } from './three_engine.js';
+import { createChromaVideoLayer } from './chroma_video.js';
 
 export const STAGE_ASSETS = Object.freeze({
-  bgPortal:    './assets/img/stage_portal.png',
-  lenaIdle:    './assets/img/lena_idle.png',
-  lenaHappy:   './assets/img/lena_happy.png',
-  lenaVictory: './assets/img/lena_victory.png',
-  mruczekIdle: './assets/img/mruczek_idle.png'
+  bgPortal:     './assets/img/stage_portal.png',
+  lenaIdle:     './assets/img/lena_idle.png',
+  lenaHappy:    './assets/img/lena_happy.png',
+  lenaVictory:  './assets/img/lena_victory.png',
+  mruczekIdle:  './assets/img/mruczek_idle.png',
+  vidLenaIdle:    './assets/video/lena_idle.mp4',
+  vidLenaHappy:   './assets/video/lena_happy.mp4',
+  vidMruczekIdle: './assets/video/mruczek_idle.mp4'
 });
 
 const spriteCache = new Map();
@@ -55,7 +60,6 @@ function removeOuterWhiteBackground(img) {
     const r = d[o]; const g = d[o + 1]; const b = d[o + 2];
     return r >= 230 && g >= 230 && b >= 230 && (Math.max(r, g, b) - Math.min(r, g, b)) <= 28;
   };
-
   const total = w * h;
   const visited = new Uint8Array(total);
   const queue = new Int32Array(total);
@@ -136,28 +140,29 @@ function ensureStage25DStyles() {
     .s25-rays { position:absolute; left:50%; top:44%; width:min(90vh,700px); height:min(90vh,700px); transform:translate(-50%,-50%); pointer-events:none; opacity:0.16; background:repeating-conic-gradient(from 0deg, rgba(255,246,180,0.65) 0deg 8deg, rgba(255,255,255,0) 8deg 24deg); -webkit-mask-image:radial-gradient(circle, #000 0%, rgba(0,0,0,0) 64%); mask-image:radial-gradient(circle, #000 0%, rgba(0,0,0,0) 64%); animation:s25Rays 34s linear infinite; mix-blend-mode:screen; }
     @keyframes s25Rays { from { transform:translate(-50%,-50%) rotate(0deg); } to { transform:translate(-50%,-50%) rotate(360deg); } }
     .s25-fx-cv { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:6; }
-    .s25-stage { position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:center; padding-bottom:clamp(54px, 11vh, 96px); z-index:3; pointer-events:none; will-change:transform; }
-    .s25-actors { position:relative; display:flex; align-items:flex-end; justify-content:center; height:min(68vh, 420px); }
+    .s25-stage { position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:center; padding-bottom:clamp(48px, 10vh, 88px); z-index:3; pointer-events:none; will-change:transform; }
+    .s25-actors { position:relative; display:flex; align-items:flex-end; justify-content:center; height:min(72vh, 450px); }
     .s25-hero-wrap { position:relative; height:100%; aspect-ratio:1/1; pointer-events:auto; cursor:pointer; z-index:3; -webkit-tap-highlight-color:transparent; }
-    .s25-pet-wrap { position:relative; height:42%; aspect-ratio:1/1; margin-left:-14%; margin-bottom:2%; pointer-events:auto; cursor:pointer; z-index:4; -webkit-tap-highlight-color:transparent; }
-    .s25-shadow { position:absolute; bottom:4%; left:50%; width:56%; height:12%; border-radius:50%; transform:translateX(-50%); background:radial-gradient(ellipse, rgba(6,10,32,0.62) 0%, rgba(6,10,32,0.22) 55%, rgba(6,10,32,0) 78%); pointer-events:none; will-change:transform,opacity; }
+    .s25-pet-wrap { position:relative; height:40%; aspect-ratio:1/1; margin-left:-16%; margin-bottom:3%; pointer-events:auto; cursor:pointer; z-index:4; -webkit-tap-highlight-color:transparent; }
+    .s25-shadow { position:absolute; bottom:4%; left:50%; width:54%; height:12%; border-radius:50%; transform:translateX(-50%); background:radial-gradient(ellipse, rgba(6,10,32,0.62) 0%, rgba(6,10,32,0.22) 55%, rgba(6,10,32,0) 78%); pointer-events:none; will-change:transform,opacity; }
     .s25-shadow.pet { width:62%; height:14%; bottom:2%; }
     .s25-ring { position:absolute; bottom:6%; left:50%; width:52%; height:14%; border-radius:50%; border:3.5px solid #ffe866; opacity:0; transform:translateX(-50%) scale(0.4); pointer-events:none; box-shadow:0 0 12px rgba(255,232,102,0.8); }
     .s25-ring.go { animation:s25RingOut .52s cubic-bezier(.16,.88,.32,1) forwards; }
     @keyframes s25RingOut { 0% { opacity:0.92; transform:translateX(-50%) scale(0.42); } 100% { opacity:0; transform:translateX(-50%) scale(1.75); } }
     .s25-rig { position:absolute; inset:0; transform-origin:50% 94%; will-change:transform,filter; }
-    .s25-rig.mood-sunset { filter:drop-shadow(0 -2px 10px rgba(255,214,130,0.28)) drop-shadow(0 0 1px rgba(255,255,255,0.25)); }
-    .s25-rig.mood-day { filter:brightness(1.04) saturate(1.06) drop-shadow(0 -2px 12px rgba(135,230,255,0.34)); }
-    .s25-rig.mood-night { filter:brightness(0.92) saturate(1.06) drop-shadow(0 -2px 14px rgba(125,211,252,0.46)); }
+    .s25-rig.mood-sunset { filter:drop-shadow(0 -2px 10px rgba(255,214,130,0.26)); }
+    .s25-rig.mood-day { filter:brightness(1.04) saturate(1.06) drop-shadow(0 -2px 12px rgba(135,230,255,0.32)); }
+    .s25-rig.mood-night { filter:brightness(0.92) saturate(1.06) drop-shadow(0 -2px 14px rgba(125,211,252,0.44)); }
     .s25-rig.mood-sleep { filter:brightness(0.78) saturate(0.84) drop-shadow(0 -2px 8px rgba(125,211,252,0.2)); }
-    .s25-layer { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:center bottom; pointer-events:none; transition:opacity 160ms ease-out; will-change:opacity; }
+    .s25-layer { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:center bottom; pointer-events:none; transition:opacity 240ms ease-out; will-change:opacity; }
+    .s25-layer.vid { transform:scale(1.12); transform-origin:50% 94%; }
     .s25-layer.hidden { opacity:0; }
     .s25-layer.shown { opacity:1; }
-    .s25-flash { position:absolute; inset:8%; border-radius:50%; pointer-events:none; opacity:0; background:radial-gradient(circle, rgba(255,255,255,0.72) 0%, rgba(255,236,128,0.28) 45%, rgba(255,255,255,0) 72%); mix-blend-mode:screen; transition:opacity 180ms ease; }
+    .s25-flash { position:absolute; inset:8%; border-radius:50%; pointer-events:none; opacity:0; background:radial-gradient(circle, rgba(255,255,255,0.68) 0%, rgba(255,236,128,0.25) 45%, rgba(255,255,255,0) 72%); mix-blend-mode:screen; transition:opacity 180ms ease; }
     .s25-flash.on { opacity:0.85; }
     .s25-pop-ico { position:absolute; font-size:clamp(1.35rem,3.2vw,1.95rem); pointer-events:none; z-index:8; animation:s25FloatUp 1.05s cubic-bezier(.15,.85,.35,1) forwards; filter:drop-shadow(0 3px 0 rgba(9,13,31,.45)); }
     @keyframes s25FloatUp { 0% { opacity:0; transform:translate(-50%, 0) scale(0.45) rotate(-10deg); } 22% { opacity:1; transform:translate(-50%, -22px) scale(1.22) rotate(6deg); } 100% { opacity:0; transform:translate(-50%, -94px) scale(0.86) rotate(-4deg); } }
-    @media (max-height: 430px) { .s25-stage { padding-bottom:46px; } .s25-actors { height:min(76vh, 330px); } }
+    @media (max-height: 430px) { .s25-stage { padding-bottom:44px; } .s25-actors { height:min(80vh, 345px); } }
   `;
   document.head.appendChild(s);
 }
@@ -171,7 +176,6 @@ export function mountStage25D(host, callbacks = {}) {
   let rafId = 0;
   let happyTimer = 0;
   let comboTimer = 0;
-  let autoIdleTimer = 3.8 + Math.random() * 2.5;
   let pointerX = 0; let pointerY = 0;
   let smoothX = 0; let smoothY = 0;
   let activePose = 'idle';
@@ -180,8 +184,12 @@ export function mountStage25D(host, callbacks = {}) {
   let zzzTimer = 0;
   let rubbing = false;
   let lastRubFx = 0;
+  let spinMode = null; let spinT = 0;
 
-  // Fizyka sprężyn Leny i Mruczka (Brawl Stars Toy-Box!)
+  let vidIdle = null;
+  let vidHappy = null;
+  let vidPet = null;
+
   const hY = makeSpring(250, 14);
   const hSx = makeSpring(310, 15); hSx.v = 1; hSx.target = 1;
   const hSy = makeSpring(310, 15); hSy.v = 1; hSy.target = 1;
@@ -192,9 +200,6 @@ export function mountStage25D(host, callbacks = {}) {
   const pSx = makeSpring(330, 15); pSx.v = 1; pSx.target = 1;
   const pSy = makeSpring(330, 15); pSy.v = 1; pSy.target = 1;
   const pRot = makeSpring(220, 13);
-
-  let spinMode = null; // 'spin' | 'flip' | 'dance' | null
-  let spinT = 0;
 
   host.innerHTML = `
     <div class="s25-root" id="s25-root">
@@ -211,12 +216,15 @@ export function mountStage25D(host, callbacks = {}) {
               <div class="s25-flash" id="s25-hero-flash"></div>
               <img class="s25-layer shown" id="s25-img-idle" alt="Lena" draggable="false" />
               <img class="s25-layer hidden" id="s25-img-happy" alt="Lena uśmiechnięta" draggable="false" />
+              <canvas class="s25-layer vid hidden" id="s25-vid-idle"></canvas>
+              <canvas class="s25-layer vid hidden" id="s25-vid-happy"></canvas>
             </div>
           </div>
           <div class="s25-pet-wrap" id="s25-pet" role="button" aria-label="Mruczek">
             <div class="s25-shadow pet" id="s25-pet-shadow"></div>
             <div class="s25-rig mood-sunset" id="s25-pet-rig">
               <img class="s25-layer shown" id="s25-pet-img" alt="Mruczek" draggable="false" />
+              <canvas class="s25-layer vid hidden" id="s25-vid-pet"></canvas>
             </div>
           </div>
         </div>
@@ -235,12 +243,43 @@ export function mountStage25D(host, callbacks = {}) {
   const heroFlash = host.querySelector('#s25-hero-flash');
   const imgIdle = host.querySelector('#s25-img-idle');
   const imgHappy = host.querySelector('#s25-img-happy');
+  const cvVidIdle = host.querySelector('#s25-vid-idle');
+  const cvVidHappy = host.querySelector('#s25-vid-happy');
   const petWrap = host.querySelector('#s25-pet');
   const petRig = host.querySelector('#s25-pet-rig');
   const petShadow = host.querySelector('#s25-pet-shadow');
   const petImg = host.querySelector('#s25-pet-img');
+  const cvVidPet = host.querySelector('#s25-vid-pet');
   const fxCanvas = host.querySelector('#s25-fx-cv');
   const fxCtx = fxCanvas?.getContext('2d') || null;
+
+  const setShow = (el, on) => {
+    if (!el) return;
+    el.classList.toggle('shown', Boolean(on));
+    el.classList.toggle('hidden', !on);
+  };
+
+  const applyPoseLayers = () => {
+    const useHappy = activePose === 'happy';
+    const hasIdleVid = vidIdle?.isReady();
+    const hasHappyVid = vidHappy?.isReady();
+
+    if (useHappy) {
+      setShow(cvVidIdle, false);
+      setShow(imgIdle, false);
+      setShow(cvVidHappy, Boolean(hasHappyVid));
+      setShow(imgHappy, !hasHappyVid);
+      vidIdle?.setVisible(false);
+      if (hasHappyVid) { vidHappy.setVisible(true); vidHappy.restart(); }
+    } else {
+      setShow(cvVidHappy, false);
+      setShow(imgHappy, false);
+      setShow(cvVidIdle, Boolean(hasIdleVid));
+      setShow(imgIdle, !hasIdleVid);
+      vidHappy?.setVisible(false);
+      if (hasIdleVid) vidIdle.setVisible(true);
+    }
+  };
 
   const motes = Array.from({ length: 24 }, (_, i) => ({
     x: Math.random(), y: Math.random(), r: 1.8 + Math.random() * 3.2,
@@ -283,80 +322,41 @@ export function mountStage25D(host, callbacks = {}) {
     const rr = rootEl.getBoundingClientRect();
     if (!rr.width || !rr.height) return;
     const el = document.createElement('span');
-    el.className = 's25-pop-ico';
-    el.textContent = emoji;
+    el.className = 's25-pop-ico'; el.textContent = emoji;
     el.style.left = `${(tr.left + tr.width * 0.5 - rr.left) + offsetX}px`;
     el.style.top = `${Math.max(20, tr.top + tr.height * 0.16 - rr.top)}px`;
     rootEl.appendChild(el);
     window.setTimeout(() => el.remove(), 1100);
   };
 
-  const triggerRing = () => {
-    heroRing.classList.remove('go');
-    void heroRing.offsetWidth;
-    heroRing.classList.add('go');
-  };
-
-  const setPose = (pose) => {
-    if (activePose === pose) return;
-    activePose = pose;
-    if (pose === 'happy') {
-      imgHappy.classList.remove('hidden'); imgHappy.classList.add('shown');
-      imgIdle.classList.remove('shown'); imgIdle.classList.add('hidden');
-    } else {
-      imgIdle.classList.remove('hidden'); imgIdle.classList.add('shown');
-      imgHappy.classList.remove('shown'); imgHappy.classList.add('hidden');
-    }
-  };
-
   const triggerPetBounce = (big = false) => {
     pSx.v = big ? 1.18 : 1.12; pSy.v = big ? 0.84 : 0.89;
     pY.vel = big ? -340 : -240;
     pRot.vel = (Math.random() > 0.5 ? 1 : -1) * (big ? 190 : 120);
-    if (big) {
-      spawnDomEmoji(petWrap, '🐾', 0);
-      spawnBurst(0.60, 0.65, 7, 'star');
-    }
+    if (big) { spawnDomEmoji(petWrap, '🐾', 0); spawnBurst(0.60, 0.65, 7, 'star'); }
   };
 
-  const triggerHeroJoy = ({ durationMs = 1900, emoji = '💖', big = true, withRing = true } = {}) => {
+  const triggerHeroJoy = ({ durationMs = 2100, emoji = '💖', big = true, withRing = true } = {}) => {
     if (destroyed) return;
-    window.clearTimeout(happyTimer);
-    window.clearTimeout(comboTimer);
-
-    // 1) Anticipation (krótki sprężysty przysiad)
-    hSx.v = big ? 1.14 : 1.07;
-    hSy.v = big ? 0.85 : 0.92;
-    hY.v = 10;
-
-    // 2) Po 55 ms wyskok + błysk + cross-fade na uśmiechniętą Lenę!
+    window.clearTimeout(happyTimer); window.clearTimeout(comboTimer);
+    hSx.v = big ? 1.13 : 1.06; hSy.v = big ? 0.86 : 0.93; hY.v = 9;
     window.setTimeout(() => {
       if (destroyed) return;
-      setPose('happy');
-      hY.vel = big ? -430 : -220;
-      hSx.v = big ? 0.90 : 0.95;
-      hSy.v = big ? 1.14 : 1.06;
-      hRot.vel = (Math.random() > 0.5 ? 1 : -1) * (big ? 145 : 70);
+      activePose = 'happy'; applyPoseLayers();
+      hY.vel = big ? -410 : -210; hSx.v = big ? 0.91 : 0.96; hSy.v = big ? 1.12 : 1.05;
+      hRot.vel = (Math.random() > 0.5 ? 1 : -1) * (big ? 120 : 60);
       if (big) {
-        heroFlash.classList.add('on');
-        window.setTimeout(() => heroFlash.classList.remove('on'), 190);
-        if (withRing) triggerRing();
+        heroFlash.classList.add('on'); window.setTimeout(() => heroFlash.classList.remove('on'), 190);
+        if (withRing) { heroRing.classList.remove('go'); void heroRing.offsetWidth; heroRing.classList.add('go'); }
         spawnDomEmoji(heroWrap, emoji, (Math.random() - 0.5) * 34);
         spawnBurst(0.47, 0.44, 12, 'star');
       }
     }, 55);
-
-    // 3) Reakcja łańcuchowa Mruczka z opóźnieniem 140 ms (secondary motion!)
-    if (big) {
-      comboTimer = window.setTimeout(() => { if (!destroyed) triggerPetBounce(false); }, 140);
-    }
-
-    // 4) Miękki powrót do idle z delikatnym kiwnięciem
+    if (big) comboTimer = window.setTimeout(() => { if (!destroyed) triggerPetBounce(false); }, 140);
     happyTimer = window.setTimeout(() => {
       if (destroyed) return;
-      setPose('idle');
-      hRot.vel += 48;
-      hSx.v = 1.04; hSy.v = 0.96;
+      activePose = 'idle'; applyPoseLayers();
+      hRot.vel += 42; hSx.v = 1.03; hSy.v = 0.97;
     }, durationMs);
   };
 
@@ -364,10 +364,11 @@ export function mountStage25D(host, callbacks = {}) {
     if (destroyed) return;
     spinMode = (id === 'spin' || id === 'flip' || id === 'dance' || id === 'juggle') ? id : null;
     spinT = 0;
-    triggerHeroJoy({ durationMs: 1400, emoji: id === 'wink_heart' ? '💖' : (id === 'dance' ? '✨' : '⭐'), big: true });
+    triggerHeroJoy({ durationMs: 1800, emoji: id === 'wink_heart' ? '💖' : (id === 'dance' ? '✨' : '⭐'), big: true });
     if (id === 'juggle') spawnBurst(0.48, 0.34, 16, 'star');
   };
 
+  // 1) Natychmiast ładujemy obrazy PNG jako błyskawiczny start + fallback
   Promise.all([
     loadImageEl(STAGE_ASSETS.bgPortal),
     getCleanSpriteUrl(STAGE_ASSETS.lenaIdle),
@@ -382,28 +383,47 @@ export function mountStage25D(host, callbacks = {}) {
     imgHappy.src = cHappy || cIdle;
     if (cPet) { petImg.src = cPet; petWrap.style.display = 'flex'; }
     else petWrap.style.display = 'none';
-    // Powitalny mały podskok na start!
-    triggerHeroJoy({ durationMs: 1300, emoji: '✨', big: false, withRing: false });
+    applyPoseLayers();
   });
 
-  // Dotyk + głaskanie palcem (drag rub!)
+  // 2) Równolegle odpalamy żywe pętle WebGL Chroma-Key (samo się włączy gdy gotowe!)
+  vidIdle = createChromaVideoLayer(cvVidIdle, {
+    src: STAGE_ASSETS.vidLenaIdle,
+    keyColor: 'green',
+    keyLow: 0.08,
+    keyHigh: 0.25,
+    onReady: () => { if (!destroyed) applyPoseLayers(); }
+  });
+  // Automatycznie wykrywa przyszłe pliki lena_happy.mp4 i mruczek_idle.mp4!
+  vidHappy = createChromaVideoLayer(cvVidHappy, {
+    src: STAGE_ASSETS.vidLenaHappy,
+    keyColor: 'green',
+    keyLow: 0.08,
+    keyHigh: 0.25,
+    onReady: () => { if (!destroyed && activePose === 'happy') applyPoseLayers(); }
+  });
+  vidPet = createChromaVideoLayer(cvVidPet, {
+    src: STAGE_ASSETS.vidMruczekIdle,
+    keyColor: 'magenta',
+    keyLow: 0.1,
+    keyHigh: 0.26,
+    onReady: () => {
+      if (destroyed) return;
+      setShow(petImg, false);
+      setShow(cvVidPet, true);
+    }
+  });
+
   heroWrap.addEventListener('pointerdown', (e) => {
-    e.stopPropagation();
-    rubbing = true;
-    callbacks.onWakeByAction?.();
-    callbacks.onPetTap?.();
-    callbacks.onPetPurr?.();
-    triggerHeroJoy({ durationMs: 2050, emoji: '💖', big: true });
-    autoIdleTimer = 5.5 + Math.random() * 2.5;
+    e.stopPropagation(); rubbing = true;
+    callbacks.onWakeByAction?.(); callbacks.onPetTap?.(); callbacks.onPetPurr?.();
+    triggerHeroJoy({ durationMs: 2250, emoji: '💖', big: true });
   });
   heroWrap.addEventListener('pointermove', (e) => {
     if (!rubbing) return;
-    const now = performance.now();
-    if (now - lastRubFx < 140) return;
-    lastRubFx = now;
-    hRot.vel += (e.movementX || 6) * 6;
-    hX.vel += (e.movementX || 0) * 1.4;
-    if (activePose !== 'happy') setPose('happy');
+    const now = performance.now(); if (now - lastRubFx < 140) return; lastRubFx = now;
+    hRot.vel += (e.movementX || 6) * 5.5; hX.vel += (e.movementX || 0) * 1.2;
+    if (activePose !== 'happy') { activePose = 'happy'; applyPoseLayers(); }
     spawnBurst(0.47, 0.38, 3, 'star');
   });
   const stopRub = () => { rubbing = false; };
@@ -412,9 +432,7 @@ export function mountStage25D(host, callbacks = {}) {
 
   petWrap.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
-    callbacks.onWakeByAction?.();
-    callbacks.onPetTap?.();
-    callbacks.onPetPurr?.();
+    callbacks.onWakeByAction?.(); callbacks.onPetTap?.(); callbacks.onPetPurr?.();
     triggerPetBounce(true);
   });
 
@@ -446,8 +464,12 @@ export function mountStage25D(host, callbacks = {}) {
     rafId = window.requestAnimationFrame(tick);
     if (document.hidden) { prev = now; return; }
     const dt = Math.min(0.04, Math.max(0, (now - prev) / 1000));
-    prev = now;
-    clock += dt;
+    prev = now; clock += dt;
+
+    // Klatka Chroma-Key WebGL (60 fps, tylko aktywna warstwa!)
+    vidIdle?.tick();
+    vidHappy?.tick();
+    vidPet?.tick();
 
     smoothX += (pointerX - smoothX) * Math.min(1, dt * 7);
     smoothY += (pointerY - smoothY) * Math.min(1, dt * 7);
@@ -465,57 +487,46 @@ export function mountStage25D(host, callbacks = {}) {
       petRig.className = `s25-rig mood-${moodKey}`;
       haloEl.classList.toggle('sleep', sleeping);
     }
-
-    // Spontaniczne „żywe” machnięcie Leny co 5–8 s, gdy nie śpi
-    if (!sleeping && activePose === 'idle' && !spinMode) {
-      autoIdleTimer -= dt;
-      if (autoIdleTimer <= 0) {
-        autoIdleTimer = 5.2 + Math.random() * 3.2;
-        triggerHeroJoy({ durationMs: 1450, emoji: '👋', big: false, withRing: false });
-      }
-    }
     if (sleeping) {
       zzzTimer += dt;
       if (zzzTimer > 1.7) { zzzTimer = 0; spawnDomEmoji(heroWrap, '💤', 18); }
     }
 
-    // Krok sprężyn + naturalny oddech i przenoszenie ciężaru ciała
     hY.step(dt); hSx.step(dt); hSy.step(dt); hRot.step(dt); hX.step(dt);
     pY.step(dt); pSx.step(dt); pSy.step(dt); pRot.step(dt);
 
-    const idleAmp = sleeping ? 0.5 : 1.0;
+    // Przy żywym wideo zostawiamy mniejszy sztuczny oddech (wideo już oddycha naturalnie!)
+    const videoLive = Boolean(vidIdle?.isReady() && activePose === 'idle');
+    const breathAmp = videoLive ? 0.005 : 0.017;
+    const swayAmp = videoLive ? 0.55 : 1.55;
+    const idleAmp = sleeping ? 0.45 : 1.0;
     const breath = Math.sin(clock * (sleeping ? 1.55 : 2.55));
-    const sway = Math.sin(clock * 1.18) * 1.55 * idleAmp;
-    const bob = Math.sin(clock * 2.36) * 2.2 * idleAmp;
     let extraRot = 0; let extraY = 0;
     if (spinMode) {
       spinT += dt;
       if (spinMode === 'spin' || spinMode === 'flip') {
         const p = Math.min(1, spinT / 0.72);
-        extraRot = p * 360;
-        extraY = -Math.sin(p * Math.PI) * (spinMode === 'flip' ? 46 : 22);
+        extraRot = p * 360; extraY = -Math.sin(p * Math.PI) * (spinMode === 'flip' ? 46 : 22);
         if (p >= 1) spinMode = null;
       } else {
         const p = Math.min(1, spinT / 0.92);
-        extraRot = Math.sin(p * Math.PI * 4) * 9;
-        extraY = -Math.abs(Math.sin(p * Math.PI * 4)) * 12;
+        extraRot = Math.sin(p * Math.PI * 4) * 9; extraY = -Math.abs(Math.sin(p * Math.PI * 4)) * 12;
         if (p >= 1) spinMode = null;
       }
     }
 
-    const totHY = hY.v + bob + extraY;
-    const totHSx = hSx.v + breath * 0.017;
-    const totHSy = hSy.v - breath * 0.022;
-    const totHRot = hRot.v + sway + smoothX * 2.2 + extraRot;
-    heroRig.style.transform = `translate3d(${hX.v.toFixed(1)}px, ${totHY.toFixed(1)}px, 0) rotate(${totHRot.toFixed(2)}deg) scale(${totHSx.toFixed(3)}, ${totHSy.toFixed(3)})`;
+    const totHY = hY.v + (videoLive ? 0 : Math.sin(clock * 2.36) * 2.2 * idleAmp) + extraY;
+    const totHRot = hRot.v + Math.sin(clock * 1.18) * swayAmp * idleAmp + smoothX * 2.0 + extraRot;
+    heroRig.style.transform = `translate3d(${hX.v.toFixed(1)}px, ${totHY.toFixed(1)}px, 0) rotate(${totHRot.toFixed(2)}deg) scale(${(hSx.v + breath * breathAmp).toFixed(3)}, ${(hSy.v - breath * breathAmp).toFixed(3)})`;
     const hLift = clamp(-totHY / 75, 0, 0.45, 0);
     heroShadow.style.transform = `translateX(-50%) scale(${(1 - hLift * 0.62).toFixed(3)})`;
     heroShadow.style.opacity = `${(1 - hLift * 0.72).toFixed(2)}`;
 
     const pBreath = Math.sin(clock * 2.9 + 1.1);
-    const totPY = pY.v + Math.sin(clock * 2.7 + 0.8) * 3.8 * idleAmp;
-    const totPRot = pRot.v + Math.sin(clock * 1.5 + 0.6) * 2.4 * idleAmp;
-    petRig.style.transform = `translate3d(0, ${totPY.toFixed(1)}px, 0) rotate(${totPRot.toFixed(2)}deg) scale(${(pSx.v + pBreath * 0.022).toFixed(3)}, ${(pSy.v - pBreath * 0.026).toFixed(3)})`;
+    const petLive = Boolean(vidPet?.isReady());
+    const totPY = pY.v + (petLive ? 0 : Math.sin(clock * 2.7 + 0.8) * 3.8 * idleAmp);
+    const totPRot = pRot.v + Math.sin(clock * 1.5 + 0.6) * (petLive ? 0.8 : 2.4) * idleAmp;
+    petRig.style.transform = `translate3d(0, ${totPY.toFixed(1)}px, 0) rotate(${totPRot.toFixed(2)}deg) scale(${(pSx.v + pBreath * (petLive ? 0.008 : 0.022)).toFixed(3)}, ${(pSy.v - pBreath * (petLive ? 0.008 : 0.026)).toFixed(3)})`;
     const pLift = clamp(-totPY / 60, 0, 0.45, 0);
     petShadow.style.transform = `translateX(-50%) scale(${(1 - pLift * 0.6).toFixed(3)})`;
     petShadow.style.opacity = `${(1 - pLift * 0.7).toFixed(2)}`;
@@ -523,18 +534,14 @@ export function mountStage25D(host, callbacks = {}) {
     if (!fxCtx || !fxCanvas) return;
     const w = rootEl.clientWidth || 1; const h = rootEl.clientHeight || 1;
     fxCtx.clearRect(0, 0, w, h);
-
     for (let i = 0; i < motes.length; i += 1) {
       const m = motes[i];
       m.y -= m.vy * dt; m.x += Math.sin(now * 0.001 + m.phase) * 0.006 * dt + m.vx * dt;
       if (m.y < -0.04) { m.y = 1.04; m.x = Math.random(); }
       fxCtx.save();
       fxCtx.globalAlpha = sleeping ? 0.2 : (0.34 + 0.46 * (0.5 + 0.5 * Math.sin(now * 0.0028 + m.phase)));
-      fxCtx.fillStyle = m.hue;
-      fxCtx.beginPath(); fxCtx.arc(m.x * w, m.y * h, m.r, 0, Math.PI * 2); fxCtx.fill();
-      fxCtx.restore();
+      fxCtx.fillStyle = m.hue; fxCtx.beginPath(); fxCtx.arc(m.x * w, m.y * h, m.r, 0, Math.PI * 2); fxCtx.fill(); fxCtx.restore();
     }
-
     for (let i = fxParts.length - 1; i >= 0; i -= 1) {
       const p = fxParts[i];
       p.life -= dt; if (p.life <= 0) { fxParts.splice(i, 1); continue; }
@@ -549,8 +556,7 @@ export function mountStage25D(host, callbacks = {}) {
         fxCtx.strokeStyle = '#93c5fd'; fxCtx.lineWidth = 2.6;
         fxCtx.beginPath(); fxCtx.moveTo(p.x * w, p.y * h); fxCtx.lineTo(p.x * w, p.y * h + 16); fxCtx.stroke();
       } else {
-        fxCtx.fillStyle = p.color;
-        drawStar(fxCtx, p.x * w, p.y * h, p.r * (0.6 + 0.5 * (p.life / p.maxLife)), p.rot);
+        fxCtx.fillStyle = p.color; drawStar(fxCtx, p.x * w, p.y * h, p.r * (0.6 + 0.5 * (p.life / p.maxLife)), p.rot);
       }
       fxCtx.restore();
     }
@@ -559,16 +565,16 @@ export function mountStage25D(host, callbacks = {}) {
 
   return {
     triggerTrick,
-    triggerSkinShowcase() { triggerHeroJoy({ durationMs: 1700, emoji: '✨', big: true }); triggerPetBounce(true); },
-    triggerCelebration(_kind = 'levelup', emoji = '🎉') { triggerHeroJoy({ durationMs: 1850, emoji, big: true }); spawnBurst(0.5, 0.42, 20, 'star'); },
-    triggerPlantBloom() { triggerHeroJoy({ durationMs: 1700, emoji: '🌸', big: true }); spawnBurst(0.5, 0.45, 16, 'star'); },
-    triggerBoxOpen(emoji = '🧁') { triggerHeroJoy({ durationMs: 1700, emoji, big: true }); spawnBurst(0.5, 0.45, 18, 'star'); },
-    feedAnimated(_foodId, emoji = '🍎') { callbacks.onWakeByAction?.(); triggerHeroJoy({ durationMs: 1550, emoji, big: true }); triggerPetBounce(true); },
+    triggerSkinShowcase() { triggerHeroJoy({ durationMs: 1850, emoji: '✨', big: true }); triggerPetBounce(true); },
+    triggerCelebration(_kind = 'levelup', emoji = '🎉') { triggerHeroJoy({ durationMs: 2000, emoji, big: true }); spawnBurst(0.5, 0.42, 20, 'star'); },
+    triggerPlantBloom() { triggerHeroJoy({ durationMs: 1850, emoji: '🌸', big: true }); spawnBurst(0.5, 0.45, 16, 'star'); },
+    triggerBoxOpen(emoji = '🧁') { triggerHeroJoy({ durationMs: 1850, emoji, big: true }); spawnBurst(0.5, 0.45, 18, 'star'); },
+    feedAnimated(_foodId, emoji = '🍎') { callbacks.onWakeByAction?.(); triggerHeroJoy({ durationMs: 1750, emoji, big: true }); triggerPetBounce(true); },
     addSoapQuick() { callbacks.onWakeByAction?.(); spawnBurst(0.48, 0.52, 9, 'bubble'); spawnDomEmoji(heroWrap, '🫧', (Math.random() - 0.5) * 44); hSx.v = 1.08; hSy.v = 0.92; callbacks.onSoapAdd?.(); },
     startShower() {
       callbacks.onWakeByAction?.();
       for (let i = 0; i < 4; i += 1) window.setTimeout(() => { if (!destroyed) spawnBurst(0.47, 0.14, 9, 'rain'); }, i * 160);
-      window.setTimeout(() => { if (!destroyed) { triggerHeroJoy({ durationMs: 1550, emoji: '✨', big: true }); callbacks.onBathClean?.(); } }, 620);
+      window.setTimeout(() => { if (!destroyed) { triggerHeroJoy({ durationMs: 1750, emoji: '✨', big: true }); callbacks.onBathClean?.(); } }, 620);
     },
     captureSnapshotDataUrl() {
       try {
@@ -581,10 +587,16 @@ export function mountStage25D(host, callbacks = {}) {
           const s = Math.max(w / bw0, h / bh0);
           ctx.drawImage(bg, (w - bw0 * s) / 2, (h - bh0 * s) / 2, bw0 * s, bh0 * s);
         } else { ctx.fillStyle = '#0d47d9'; ctx.fillRect(0, 0, w, h); }
-        const hImg = rawImageCache.get(activePose === 'happy' ? STAGE_ASSETS.lenaHappy : STAGE_ASSETS.lenaIdle) || rawImageCache.get(STAGE_ASSETS.lenaIdle);
-        const pImg = rawImageCache.get(STAGE_ASSETS.mruczekIdle);
-        if (hImg) ctx.drawImage(hImg, w * 0.25, h * 0.08, 410, 410);
-        if (pImg) ctx.drawImage(pImg, w * 0.56, h * 0.45, 190, 190);
+        const drewHeroVid = (activePose === 'happy' ? vidHappy?.drawToCtx : vidIdle?.drawToCtx)?.(ctx, w * 0.22, h * 0.04, 460, 460);
+        if (!drewHeroVid) {
+          const hImg = rawImageCache.get(activePose === 'happy' ? STAGE_ASSETS.lenaHappy : STAGE_ASSETS.lenaIdle) || rawImageCache.get(STAGE_ASSETS.lenaIdle);
+          if (hImg) ctx.drawImage(hImg, w * 0.25, h * 0.08, 410, 410);
+        }
+        const drewPetVid = vidPet?.drawToCtx?.(ctx, w * 0.56, h * 0.44, 195, 195);
+        if (!drewPetVid) {
+          const pImg = rawImageCache.get(STAGE_ASSETS.mruczekIdle);
+          if (pImg) ctx.drawImage(pImg, w * 0.56, h * 0.45, 190, 190);
+        }
         return cv.toDataURL('image/png');
       } catch { return null; }
     },
@@ -593,6 +605,7 @@ export function mountStage25D(host, callbacks = {}) {
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(happyTimer);
       window.clearTimeout(comboTimer);
+      vidIdle?.destroy(); vidHappy?.destroy(); vidPet?.destroy();
       window.removeEventListener('resize', resizeFx);
       window.removeEventListener('pointerup', stopRub);
       window.removeEventListener('pointercancel', stopRub);
