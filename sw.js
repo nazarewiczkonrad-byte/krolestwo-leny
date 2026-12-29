@@ -1,9 +1,9 @@
 /**
- * Królestwo Leny v8.00 — Service Worker PWA/TWA (Offline 3D + 33 Gry)
- * Krok 10 | Cache-First dla lokalnego Three.js + Network-First dla całej aplikacji
+ * Królestwo Leny v9.00 — Service Worker PWA/TWA (Offline 3D + 33 Gry + Console Polish Edition)
+ * Krok 10A | Cache-First dla lokalnego Three.js + Network-First dla całej aplikacji
  */
 
-const CACHE_NAME = 'krolestwo-leny-v800';
+const CACHE_NAME = 'krolestwo-leny-v900';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -36,7 +36,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Lokalny silnik 3D (stała wersja r169): Cache-First -> błyskawiczny start 100% offline!
   if (url.pathname.endsWith('/lib/three.module.min.js')) {
     event.respondWith(
       caches.match(event.request).then((cached) => {
@@ -53,7 +52,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cała aplikacja (HTML/CSS/ES Modules): Network-First z bezpiecznym fallbackiem offline
   event.respondWith(
     fetch(event.request)
       .then((res) => {
