@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v7.2 — Pełnoekranowy „True Pou” (Dropy, Sztuczki, Ogródek, Mebelki, Mruczenie)
- * Krok 13.3b | ZERO dźwięku | Ultra-delikatna haptyka + 3 warianty okularów
+ * Królestwo Leny v7.21 — Pełnoekranowy „True Pou” (Zoptymalizowany pod Stały Układ Poziomy)
+ * Krok 14.2 | Szafa z prawej strony w poziomie + Dropy, Sztuczki, Ogródek, Mebelki, Mruczenie
  */
 
 import {
@@ -155,50 +155,61 @@ function ensurePouStyles() {
     .kl-tp-stage { position:relative; flex:1 1 0%; min-height:0; width:100%; max-width:980px; margin:0 auto max(4px, env(safe-area-inset-bottom)); border-radius:20px; overflow:hidden; border:2px solid rgba(246,206,114,.52); background:#231d44; box-shadow:0 12px 32px rgba(4,7,20,.52); user-select:none; -webkit-user-select:none; box-sizing:border-box; }
     .kl-tp-stage.kl-tp-patch { border-color:rgba(135,196,255,.78); }
     .kl-tp-stage.kl-tp-dichoptic { border-color:rgba(120,140,165,.55); background:#060606; }
-    .kl-tp-cv { position:absolute; inset:0; display:block; width:100%; height:100%; touch-action:none; cursor:pointer; }
+    .kl-tp-cv { position:absolute; inset:0; display:block; width:100%; height:100%; touch-action:none; cursor:pointer; transition:transform .22s ease; }
     .kl-tp-top { position:absolute; top:8px; left:8px; right:8px; display:flex; align-items:center; justify-content:space-between; gap:5px; pointer-events:none; z-index:4; }
     .kl-tp-gauges { display:flex; align-items:center; gap:5px; pointer-events:auto; }
     .kl-tp-ring-btn { appearance:none; border:none; background:transparent; padding:0; cursor:pointer; touch-action:manipulation; }
-    .kl-tp-ring { width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; padding:3.5px; box-sizing:border-box; box-shadow:0 4px 10px rgba(0,0,0,.35); }
-    .kl-tp-ring-in { width:100%; height:100%; border-radius:50%; background:rgba(16,22,44,.90); display:flex; align-items:center; justify-content:center; font-size:1.1rem; }
+    .kl-tp-ring { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; padding:3px; box-sizing:border-box; box-shadow:0 4px 10px rgba(0,0,0,.35); }
+    .kl-tp-ring-in { width:100%; height:100%; border-radius:50%; background:rgba(16,22,44,.90); display:flex; align-items:center; justify-content:center; font-size:1.05rem; }
     .kl-tp-right { display:flex; align-items:center; gap:4px; pointer-events:auto; flex-wrap:nowrap; }
-    .kl-tp-chip { display:inline-flex; align-items:center; gap:3px; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.55); color:#ffe7a8; font-weight:900; font-size:0.78rem; padding:4px 8px; border-radius:999px; box-shadow:0 4px 10px rgba(0,0,0,.28); white-space:nowrap; }
+    .kl-tp-chip { display:inline-flex; align-items:center; gap:3px; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.55); color:#ffe7a8; font-weight:900; font-size:0.76rem; padding:4px 8px; border-radius:999px; box-shadow:0 4px 10px rgba(0,0,0,.28); white-space:nowrap; }
     .kl-tp-chip.chub { border-color:rgba(255,168,214,.62); color:#ffd2ec; }
-    .kl-tp-ico-btn { appearance:none; width:36px; height:36px; border-radius:50%; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.50); color:#fff; font-size:1.05rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 4px 10px rgba(0,0,0,.3); flex-shrink:0; }
-    .kl-tp-drop-float { position:absolute; top:54px; left:10px; z-index:4; appearance:none; border:1.5px solid #fff0bd; background:linear-gradient(135deg,#9f46c9,#f59e0b); color:#fff; font-weight:900; font-size:0.82rem; padding:6px 12px; border-radius:999px; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 16px rgba(159,70,201,.48); }
-    .kl-tp-tricks { position:absolute; top:54px; right:10px; z-index:4; display:flex; gap:5px; }
+    .kl-tp-ico-btn { appearance:none; width:34px; height:34px; border-radius:50%; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.50); color:#fff; font-size:1rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 4px 10px rgba(0,0,0,.3); flex-shrink:0; }
+    .kl-tp-drop-float { position:absolute; top:50px; left:10px; z-index:4; appearance:none; border:1.5px solid #fff0bd; background:linear-gradient(135deg,#9f46c9,#f59e0b); color:#fff; font-weight:900; font-size:0.8rem; padding:5px 11px; border-radius:999px; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 16px rgba(159,70,201,.48); }
+    .kl-tp-tricks { position:absolute; top:50px; right:10px; z-index:4; display:flex; gap:5px; }
     .kl-tp-trick-btn { appearance:none; width:34px; height:34px; border-radius:50%; border:1.5px solid rgba(246,206,114,.52); background:rgba(14,20,42,.76); color:#fff; font-size:1rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
-    @media (max-width: 420px) { .kl-tp-ring { width:33px; height:33px; } .kl-tp-ring-in { font-size:0.96rem; } .kl-tp-chip { font-size:0.71rem; padding:3px 6px; } .kl-tp-ico-btn { width:32px; height:32px; font-size:0.95rem; } }
-    .kl-tp-arrow { position:absolute; top:48%; transform:translateY(-50%); z-index:4; appearance:none; width:36px; height:50px; border-radius:14px; border:1.5px solid rgba(255,255,255,.32); background:rgba(14,20,42,.48); backdrop-filter:blur(4px); color:#fff; font-size:1.2rem; font-weight:900; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
+    .kl-tp-arrow { position:absolute; top:48%; transform:translateY(-50%); z-index:4; appearance:none; width:34px; height:48px; border-radius:14px; border:1.5px solid rgba(255,255,255,.32); background:rgba(14,20,42,.48); backdrop-filter:blur(4px); color:#fff; font-size:1.15rem; font-weight:900; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
     .kl-tp-arrow.l { left:6px; } .kl-tp-arrow.r { right:6px; }
-    .kl-tp-tray { position:absolute; bottom:max(14px, calc(env(safe-area-inset-bottom) + 10px)); left:8px; right:8px; z-index:4; display:flex; align-items:center; justify-content:center; gap:8px; pointer-events:none; }
-    @media (pointer: coarse) { .kl-tp-tray { bottom:max(22px, calc(env(safe-area-inset-bottom) + 16px)); } }
+    .kl-tp-tray { position:absolute; bottom:max(10px, env(safe-area-inset-bottom)); left:8px; right:8px; z-index:4; display:flex; align-items:center; justify-content:center; gap:8px; pointer-events:none; }
     .kl-tp-scroll { display:flex; align-items:center; gap:7px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding:5px 7px; max-width:100%; border-radius:18px; background:rgba(12,18,38,.66); backdrop-filter:blur(6px); border:1.5px solid rgba(255,255,255,.24); pointer-events:auto; touch-action:pan-x; }
-    .kl-tp-food { appearance:none; flex-shrink:0; width:54px; height:56px; border-radius:14px; border:1.5px solid rgba(255,255,255,.22); background:rgba(20,28,54,.88); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:grab; touch-action:pan-x; padding:0; }
+    .kl-tp-food { appearance:none; flex-shrink:0; width:50px; height:52px; border-radius:14px; border:1.5px solid rgba(255,255,255,.22); background:rgba(20,28,54,.88); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:grab; touch-action:pan-x; padding:0; }
     .kl-tp-food.free { border-color:#68e09e; box-shadow:0 0 10px rgba(104,224,158,.4); }
     .kl-tp-food.magic { border-color:#ff9de2; background:linear-gradient(160deg,rgba(82,36,88,.88),rgba(24,28,64,.92)); box-shadow:0 0 12px rgba(255,157,226,.5); }
     .kl-tp-food:disabled { opacity:.42; }
-    .kl-tp-food-ico { font-size:1.62rem; line-height:1.05; pointer-events:none; }
-    .kl-tp-food-p { font-size:0.64rem; font-weight:800; color:#ffe39d; pointer-events:none; }
-    .kl-tp-dock-btn { appearance:none; position:relative; pointer-events:auto; width:56px; height:56px; border-radius:18px; border:2px solid rgba(255,255,255,.32); background:rgba(14,20,42,.74); backdrop-filter:blur(6px); color:#fff; font-size:1.6rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 16px rgba(0,0,0,.35); flex-shrink:0; }
+    .kl-tp-food-ico { font-size:1.5rem; line-height:1.05; pointer-events:none; }
+    .kl-tp-food-p { font-size:0.62rem; font-weight:800; color:#ffe39d; pointer-events:none; }
+    .kl-tp-dock-btn { appearance:none; position:relative; pointer-events:auto; width:52px; height:52px; border-radius:16px; border:2px solid rgba(255,255,255,.32); background:rgba(14,20,42,.74); backdrop-filter:blur(6px); color:#fff; font-size:1.5rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 16px rgba(0,0,0,.35); flex-shrink:0; }
     .kl-tp-dock-btn.gold { background:linear-gradient(180deg,#f5c965,#cd9228); border-color:#fff0bd; color:#1b1204; }
     .kl-tp-dock-btn.gym { background:linear-gradient(180deg,#7ce6a8,#34986a); border-color:#d8ffe9; color:#092417; }
     .kl-tp-dock-btn.water { background:linear-gradient(180deg,#74c8ff,#2a78c8); border-color:#dff3ff; color:#fff; }
-    .kl-tp-dock-badge { position:absolute; top:-6px; right:-6px; background:#ff6a98; color:#fff; border:1.5px solid #fff; border-radius:999px; font-size:0.63rem; font-weight:900; padding:1px 5px; line-height:1.2; }
-    .kl-tp-stage.kl-tp-patch .kl-tp-food { width:66px; height:68px; border-width:2px; }
-    .kl-tp-stage.kl-tp-patch .kl-tp-food-ico { font-size:1.95rem; }
-    .kl-tp-stage.kl-tp-patch .kl-tp-dock-btn { width:64px; height:64px; font-size:1.85rem; border-width:2.5px; }
-    .kl-tp-drawer { position:absolute; left:0; right:0; bottom:0; height:48%; min-height:190px; max-height:295px; z-index:8; background:linear-gradient(180deg,rgba(20,28,54,.95),rgba(11,16,34,.98)); backdrop-filter:blur(10px); border-top:2px solid rgba(246,206,114,.55); border-radius:20px 20px 0 0; display:flex; flex-direction:column; padding:9px 11px max(16px, calc(env(safe-area-inset-bottom) + 10px)); box-sizing:border-box; }
+    .kl-tp-dock-badge { position:absolute; top:-6px; right:-6px; background:#ff6a98; color:#fff; border:1.5px solid #fff; border-radius:999px; font-size:0.62rem; font-weight:900; padding:1px 5px; line-height:1.2; }
+    .kl-tp-stage.kl-tp-patch .kl-tp-food { width:60px; height:62px; border-width:2px; }
+    .kl-tp-stage.kl-tp-patch .kl-tp-food-ico { font-size:1.8rem; }
+    .kl-tp-stage.kl-tp-patch .kl-tp-dock-btn { width:60px; height:60px; font-size:1.75rem; border-width:2.5px; }
+
+    .kl-tp-drawer { position:absolute; left:0; right:0; bottom:0; height:48%; min-height:180px; max-height:295px; z-index:8; background:linear-gradient(180deg,rgba(20,28,54,.95),rgba(11,16,34,.98)); backdrop-filter:blur(10px); border-top:2px solid rgba(246,206,114,.55); border-radius:20px 20px 0 0; display:flex; flex-direction:column; padding:9px 11px max(12px, env(safe-area-inset-bottom)); box-sizing:border-box; }
     .kl-tp-drawer.hidden { display:none; }
     .kl-tp-dhead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; }
     .kl-tp-cats { display:flex; gap:6px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px; }
     .kl-tp-cat { appearance:none; flex-shrink:0; border:1.5px solid rgba(255,255,255,.18); background:rgba(12,18,36,.85); color:#d8e3fb; border-radius:999px; padding:5px 10px; font-size:0.78rem; font-weight:800; cursor:pointer; touch-action:manipulation; }
     .kl-tp-cat.active { background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; border-color:#fff0bd; }
-    .kl-tp-items { flex:1; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,84px),1fr)); gap:7px; padding-top:4px; align-content:start; }
-    .kl-tp-item { appearance:none; background:rgba(10,16,34,.88); border:1.5px solid rgba(255,255,255,.16); border-radius:14px; padding:8px 4px; color:#fff; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer; touch-action:manipulation; }
+    .kl-tp-items { flex:1; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,82px),1fr)); gap:7px; padding-top:4px; align-content:start; }
+    .kl-tp-item { appearance:none; background:rgba(10,16,34,.88); border:1.5px solid rgba(255,255,255,.16); border-radius:14px; padding:7px 4px; color:#fff; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer; touch-action:manipulation; }
     .kl-tp-item.eq { border-color:#ffd978; background:linear-gradient(160deg,rgba(72,56,22,.78),rgba(18,24,48,.94)); }
     .kl-tp-item:disabled { opacity:.42; cursor:not-allowed; }
     .kl-tp-name-inp { background:rgba(9,14,30,.9); border:1.5px solid rgba(246,206,114,.38); border-radius:10px; color:#fff; padding:4px 8px; font-size:0.84rem; width:112px; }
+
+    /* Tryb poziomy na telefonie: Szafa z prawej strony, Mruczek przesunięty w lewo! */
+    @media (orientation: landscape) and (max-height: 540px) {
+      .kl-tp-drawer { left:auto; right:0; top:0; bottom:0; width:min(48%, 390px); height:100%; min-height:0; max-height:none; border-top:none; border-left:2px solid rgba(246,206,114,.55); border-radius:20px 0 0 20px; padding:8px 10px; }
+      .kl-tp-stage.kl-tp-drawer-open .kl-tp-cv { transform:translateX(-20%); }
+      .kl-tp-stage.kl-tp-drawer-open .kl-tp-top, .kl-tp-stage.kl-tp-drawer-open .kl-tp-tricks, .kl-tp-stage.kl-tp-drawer-open .kl-tp-arrow.r { opacity:0; pointer-events:none; }
+      .kl-tp-food { width:48px; height:48px; }
+      .kl-tp-food-ico { font-size:1.38rem; }
+      .kl-tp-dock-btn { width:48px; height:48px; font-size:1.4rem; }
+      .kl-tp-stage.kl-tp-patch .kl-tp-food { width:56px; height:56px; }
+      .kl-tp-stage.kl-tp-patch .kl-tp-dock-btn { width:54px; height:54px; }
+    }
   `;
 }
 
@@ -259,7 +270,11 @@ export function renderKingdomView(container, callbacks = {}) {
     const pet = refreshPet();
     const vm = getEffectiveVisualMode();
     const stageEl = container.querySelector('.kl-tp-stage');
-    if (stageEl) { stageEl.classList.toggle('kl-tp-patch', vm === 'patch'); stageEl.classList.toggle('kl-tp-dichoptic', vm === 'dichoptic'); }
+    if (stageEl) {
+      stageEl.classList.toggle('kl-tp-patch', vm === 'patch');
+      stageEl.classList.toggle('kl-tp-dichoptic', vm === 'dichoptic');
+      stageEl.classList.toggle('kl-tp-drawer-open', drawerOpen);
+    }
 
     const gHost = container.querySelector('#kl-tp-gauges');
     const emEl = container.querySelector('#kl-tp-emeralds');
@@ -282,9 +297,7 @@ export function renderKingdomView(container, callbacks = {}) {
       const unlocked = pet.unlockedTricks || ['spin'];
       trickBar.innerHTML = TRICK_BTNS.filter((tr) => unlocked.includes(tr.id))
         .map((tr) => `<button type="button" class="kl-tp-trick-btn" data-trick="${tr.id}" title="${tr.label}">${tr.ico}</button>`).join('');
-      trickBar.querySelectorAll('[data-trick]').forEach((b) => b.addEventListener('click', () => {
-        hapticTap(); worldCtrl?.triggerTrick(b.dataset.trick);
-      }));
+      trickBar.querySelectorAll('[data-trick]').forEach((b) => b.addEventListener('click', () => { hapticTap(); worldCtrl?.triggerTrick(b.dataset.trick); }));
     }
 
     if (!gHost) return;
@@ -350,13 +363,10 @@ export function renderKingdomView(container, callbacks = {}) {
       const p = loadPetState();
       if (!p.roomDecors.unlocked.includes(id)) {
         if (p.emeralds < meta.price) return;
-        hapticChest(); p.emeralds -= meta.price; p.roomDecors.unlocked.push(id); savePetState(p, true);
-        saveRoomDecorPos(id, room, 24, 66);
+        hapticChest(); p.emeralds -= meta.price; p.roomDecors.unlocked.push(id); savePetState(p, true); saveRoomDecorPos(id, room, 24, 66);
       } else if (p.roomDecors.placed.some((x) => x.id === id && x.room === room)) {
         hapticTap(); p.roomDecors.placed = p.roomDecors.placed.filter((x) => !(x.id === id && x.room === room)); savePetState(p, true);
-      } else {
-        hapticTap(); saveRoomDecorPos(id, room, 24, 66);
-      }
+      } else { hapticTap(); saveRoomDecorPos(id, room, 24, 66); }
       syncCloudQuiet(); callbacks.onStateChanged?.(); updateTopOverlay(); renderDrawer();
     }));
 
