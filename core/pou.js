@@ -1,12 +1,14 @@
 /**
- * Królestwo Leny v7.0 — Pełnoekranowy „True Pou” + Tajemnicza Skrzynia & Delikatna Haptyka
- * Krok 11.2 | ZERO dźwięku | Mikro-wibracje przy karmieniu, kąpieli, piłeczce i otwarciu Skrzyni
+ * Królestwo Leny v7.1 — Pełnoekranowy „True Pou” (3 Warianty Okularów, Przekarmianie, Kupka, Siłownia)
+ * Krok 12.2b | ZERO dźwięku | Powiekszony tryb V=0,4 + wskaźnik wagi + przycisk Siłowni
  */
 
 import {
   loadPetState,
   savePetState,
-  openDailyMysteryBox
+  openDailyMysteryBox,
+  loadParentConfig,
+  loadUiState
 } from './storage.js';
 import {
   FOOD_CATALOG,
@@ -16,6 +18,7 @@ import {
   applyLazyNeedsDecay,
   feedPet,
   finishPetBath,
+  cleanOnePoop,
   togglePetSleep,
   tickActiveSleepBoost,
   recordBallBounce
@@ -34,6 +37,7 @@ function escapeHtml(str) {
 const ROOM_ORDER = Object.freeze(['kitchen', 'bath', 'sleep', 'play']);
 const DAY_CYCLE = Object.freeze(['sunset', 'day', 'night']);
 const DAY_ICONS = Object.freeze({ sunset: '🌅', day: '☀️', night: '🌌' });
+const GLASSES_ICONS = Object.freeze({ dichoptic: '👓', patch: '🩹', normal: '🤓' });
 
 export const SHOP_CATEGORIES = Object.freeze([
   { id: 'wallpaper', label: '🎨 Tapety' }, { id: 'hat', label: '👑 Głowa' },
@@ -120,11 +124,20 @@ export function getMasterTitle(level) {
 
 function needColor(val) { return val >= 65 ? '#58e096' : (val >= 40 ? '#f6ca5e' : '#ff7e70'); }
 
+function getEffectiveVisualMode() {
+  const cfg = loadParentConfig();
+  if (cfg.adaptivePouOptics === false) return 'normal';
+  const gMode = loadUiState().glassesMode || 'dichoptic';
+  return ['dichoptic', 'patch', 'normal'].includes(gMode) ? gMode : 'normal';
+}
+
 function ensurePouStyles() {
   let style = document.getElementById('kl-pou-styles');
   if (!style) { style = document.createElement('style'); style.id = 'kl-pou-styles'; document.head.appendChild(style); }
   style.textContent = `
     .kl-tp-stage { position:relative; flex:1 1 0%; min-height:0; width:100%; max-width:980px; margin:0 auto max(4px, env(safe-area-inset-bottom)); border-radius:20px; overflow:hidden; border:2px solid rgba(246,206,114,.52); background:#231d44; box-shadow:0 12px 32px rgba(4,7,20,.52); user-select:none; -webkit-user-select:none; box-sizing:border-box; }
+    .kl-tp-stage.kl-tp-patch { border-color:rgba(135,196,255,.78); }
+    .kl-tp-stage.kl-tp-dichoptic { border-color:rgba(120,140,165,.55); background:#060606; }
     .kl-tp-cv { position:absolute; inset:0; display:block; width:100%; height:100%; touch-action:none; cursor:pointer; }
 
     .kl-tp-top { position:absolute; top:8px; left:8px; right:8px; display:flex; align-items:center; justify-content:space-between; gap:5px; pointer-events:none; z-index:4; }
@@ -132,9 +145,16 @@ function ensurePouStyles() {
     .kl-tp-ring-btn { appearance:none; border:none; background:transparent; padding:0; cursor:pointer; touch-action:manipulation; }
     .kl-tp-ring { width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; padding:3.5px; box-sizing:border-box; box-shadow:0 4px 10px rgba(0,0,0,.35); }
     .kl-tp-ring-in { width:100%; height:100%; border-radius:50%; background:rgba(16,22,44,.90); display:flex; align-items:center; justify-content:center; font-size:1.1rem; }
-    .kl-tp-right { display:flex; align-items:center; gap:5px; pointer-events:auto; }
-    .kl-tp-chip { display:inline-flex; align-items:center; gap:3px; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.55); color:#ffe7a8; font-weight:900; font-size:0.8rem; padding:4px 8px; border-radius:999px; box-shadow:0 4px 10px rgba(0,0,0,.28); }
-    .kl-tp-ico-btn { appearance:none; width:36px; height:36px; border-radius:50%; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.50); color:#fff; font-size:1.08rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 4px 10px rgba(0,0,0,.3); }
+    .kl-tp-right { display:flex; align-items:center; gap:4px; pointer-events:auto; flex-wrap:nowrap; }
+    .kl-tp-chip { display:inline-flex; align-items:center; gap:3px; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.55); color:#ffe7a8; font-weight:900; font-size:0.78rem; padding:4px 8px; border-radius:999px; box-shadow:0 4px 10px rgba(0,0,0,.28); white-space:nowrap; }
+    .kl-tp-chip.chub { border-color:rgba(255,168,214,.62); color:#ffd2ec; }
+    .kl-tp-ico-btn { appearance:none; width:36px; height:36px; border-radius:50%; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.50); color:#fff; font-size:1.05rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 4px 10px rgba(0,0,0,.3); flex-shrink:0; }
+    @media (max-width: 420px) {
+      .kl-tp-ring { width:33px; height:33px; }
+      .kl-tp-ring-in { font-size:0.96rem; }
+      .kl-tp-chip { font-size:0.72rem; padding:3px 6px; }
+      .kl-tp-ico-btn { width:32px; height:32px; font-size:0.95rem; }
+    }
 
     .kl-tp-arrow { position:absolute; top:48%; transform:translateY(-50%); z-index:4; appearance:none; width:36px; height:50px; border-radius:14px; border:1.5px solid rgba(255,255,255,.32); background:rgba(14,20,42,.48); backdrop-filter:blur(4px); color:#fff; font-size:1.2rem; font-weight:900; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
     .kl-tp-arrow:active { transform:translateY(-50%) scale(.93); }
@@ -152,8 +172,16 @@ function ensurePouStyles() {
     .kl-tp-food:disabled { opacity:.42; }
     .kl-tp-food-ico { font-size:1.62rem; line-height:1.05; pointer-events:none; }
     .kl-tp-food-p { font-size:0.64rem; font-weight:800; color:#ffe39d; pointer-events:none; }
-    .kl-tp-dock-btn { appearance:none; pointer-events:auto; width:56px; height:56px; border-radius:18px; border:2px solid rgba(255,255,255,.32); background:rgba(14,20,42,.74); backdrop-filter:blur(6px); color:#fff; font-size:1.65rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 16px rgba(0,0,0,.35); }
+    .kl-tp-dock-btn { appearance:none; position:relative; pointer-events:auto; width:56px; height:56px; border-radius:18px; border:2px solid rgba(255,255,255,.32); background:rgba(14,20,42,.74); backdrop-filter:blur(6px); color:#fff; font-size:1.65rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 16px rgba(0,0,0,.35); flex-shrink:0; }
     .kl-tp-dock-btn.gold { background:linear-gradient(180deg,#f5c965,#cd9228); border-color:#fff0bd; color:#1b1204; }
+    .kl-tp-dock-btn.gym { background:linear-gradient(180deg,#7ce6a8,#34986a); border-color:#d8ffe9; color:#092417; }
+    .kl-tp-dock-badge { position:absolute; top:-6px; right:-6px; background:#ff6a98; color:#fff; border:1.5px solid #fff; border-radius:999px; font-size:0.63rem; font-weight:900; padding:1px 5px; line-height:1.2; }
+
+    /* Powiększony i wyraźniejszy interfejs w trybie 1 oka (🩹 Taśma V=0,4) */
+    .kl-tp-stage.kl-tp-patch .kl-tp-food { width:66px; height:68px; border-width:2px; }
+    .kl-tp-stage.kl-tp-patch .kl-tp-food-ico { font-size:1.95rem; }
+    .kl-tp-stage.kl-tp-patch .kl-tp-food-p { font-size:0.74rem; }
+    .kl-tp-stage.kl-tp-patch .kl-tp-dock-btn { width:66px; height:66px; font-size:1.9rem; border-width:2.5px; }
 
     .kl-tp-drawer { position:absolute; left:0; right:0; bottom:0; height:48%; min-height:190px; max-height:295px; z-index:8; background:linear-gradient(180deg,rgba(20,28,54,.95),rgba(11,16,34,.98)); backdrop-filter:blur(10px); border-top:2px solid rgba(246,206,114,.55); border-radius:20px 20px 0 0; display:flex; flex-direction:column; padding:9px 11px max(16px, calc(env(safe-area-inset-bottom) + 10px)); box-sizing:border-box; }
     .kl-tp-drawer.hidden { display:none; }
@@ -208,17 +236,36 @@ export function renderKingdomView(container, callbacks = {}) {
   let cachedPet = applyLazyNeedsDecay(loadPetState());
 
   const refreshPet = () => { cachedPet = loadPetState(); return cachedPet; };
+  const launchGym = () => {
+    hapticTap();
+    if (typeof callbacks.onStartGymWorkout === 'function') callbacks.onStartGymWorkout();
+    else callbacks.onGoToGames?.();
+  };
 
   function updateTopOverlay() {
     const pet = refreshPet();
+    const vm = getEffectiveVisualMode();
+    const stageEl = container.querySelector('.kl-tp-stage');
+    if (stageEl) {
+      stageEl.classList.toggle('kl-tp-patch', vm === 'patch');
+      stageEl.classList.toggle('kl-tp-dichoptic', vm === 'dichoptic');
+    }
+
     const gHost = container.querySelector('#kl-tp-gauges');
     const emEl = container.querySelector('#kl-tp-emeralds');
-    if (emEl) emEl.textContent = String(pet.emeralds);
-    if (!gHost) return;
+    const wtEl = container.querySelector('#kl-tp-weight');
+    const wtChip = container.querySelector('#kl-tp-weight-chip');
+    const modeBtn = container.querySelector('#kl-tp-mode-top');
 
+    if (emEl) emEl.textContent = String(pet.emeralds);
+    if (wtEl) wtEl.textContent = String(pet.weightKg || 4);
+    if (wtChip) wtChip.classList.toggle('chub', (pet.weightKg || 4) >= 6);
+    if (modeBtn) modeBtn.textContent = GLASSES_ICONS[loadUiState().glassesMode || 'dichoptic'] || '👓';
+
+    if (!gHost) return;
     const gauges = [
       { r: 'kitchen', ico: '🍎', val: pet.hunger },
-      { r: 'bath',    ico: '🫧', val: pet.hygiene },
+      { r: 'bath',    ico: (pet.poopCount || 0) > 0 ? '💩' : '🫧', val: pet.hygiene },
       { r: 'sleep',   ico: '⚡', val: Math.round(pet.energy) },
       { r: 'play',    ico: '💛', val: pet.mood }
     ];
@@ -287,6 +334,7 @@ export function renderKingdomView(container, callbacks = {}) {
     if (!tray) return;
     const pet = refreshPet();
     if (drawerOpen) { tray.innerHTML = ''; return; }
+    const isHeavy = (pet.weightKg || 4) >= 5;
 
     if (room === 'kitchen') {
       const magicHtml = MAGIC_TREATS.filter((mt) => (pet.magicTreats?.[mt.id] || 0) > 0).map((mt) => {
@@ -300,7 +348,12 @@ export function renderKingdomView(container, callbacks = {}) {
         return `<button type="button" class="kl-tp-food ${isFree ? 'free' : ''}" data-fid="${f.id}" data-fico="${f.ico}" ${pet.emeralds < price ? 'disabled' : ''}><span class="kl-tp-food-ico">${f.ico}</span><span class="kl-tp-food-p">${isFree ? '★' : `💎${price}`}</span></button>`;
       }).join('');
 
-      tray.innerHTML = `<div class="kl-tp-scroll" id="kl-tp-foodbar">${magicHtml}${stdHtml}</div>`;
+      const gymQuick = isHeavy
+        ? `<button type="button" class="kl-tp-dock-btn gym" id="kl-tp-gym-k" title="Siłownia: 1 gra dla oczu = -1 kg!" aria-label="Siłownia">🏋️<span class="kl-tp-dock-badge">-1kg</span></button>`
+        : '';
+
+      tray.innerHTML = `<div class="kl-tp-scroll" id="kl-tp-foodbar">${magicHtml}${stdHtml}</div>${gymQuick}`;
+      tray.querySelector('#kl-tp-gym-k')?.addEventListener('click', launchGym);
 
       tray.querySelectorAll('[data-fid]').forEach((btn) => {
         let sx = 0; let sy = 0; let dragged = false; let down = false;
@@ -321,10 +374,8 @@ export function renderKingdomView(container, callbacks = {}) {
           const res = feedPet(btn.dataset.fid);
           if (res.ok) {
             if (res.isMagic) hapticChest(); else hapticPou();
-            worldCtrl?.feedAnimated(btn.dataset.fid, btn.dataset.fico, false);
+            worldCtrl?.feedAnimated(btn.dataset.fid, btn.dataset.fico, false, Boolean(res.overfed));
             syncCloudQuiet(); updateTopOverlay(); renderTray();
-          } else if (res.full) {
-            worldCtrl?.feedAnimated(btn.dataset.fid, btn.dataset.fico, true);
           }
         });
       });
@@ -347,6 +398,7 @@ export function renderKingdomView(container, callbacks = {}) {
     tray.innerHTML = `
       <button type="button" class="kl-tp-dock-btn" id="kl-tp-day" aria-label="Pora dnia">${dayIco}</button>
       <button type="button" class="kl-tp-dock-btn" id="kl-tp-closet" aria-label="Szafa i Tapety">👗</button>
+      <button type="button" class="kl-tp-dock-btn gym" id="kl-tp-gym" title="Siłownia: 1 gra dla oczu zbija -1 kg!" aria-label="Siłownia">🏋️${isHeavy ? '<span class="kl-tp-dock-badge">-1kg</span>' : ''}</button>
       <button type="button" class="kl-tp-dock-btn gold" id="kl-tp-play" aria-label="Graj">🎮</button>`;
     tray.querySelector('#kl-tp-day')?.addEventListener('click', () => {
       hapticTap();
@@ -354,6 +406,7 @@ export function renderKingdomView(container, callbacks = {}) {
       savePetState(p, true); syncCloudQuiet(); renderTray();
     });
     tray.querySelector('#kl-tp-closet')?.addEventListener('click', () => { hapticTap(); drawerOpen = true; renderOverlays(); });
+    tray.querySelector('#kl-tp-gym')?.addEventListener('click', launchGym);
     tray.querySelector('#kl-tp-play')?.addEventListener('click', () => { hapticTap(); callbacks.onGoToGames?.(); });
   }
 
@@ -372,8 +425,9 @@ export function renderKingdomView(container, callbacks = {}) {
       <div class="kl-tp-top">
         <div class="kl-tp-gauges" id="kl-tp-gauges"></div>
         <div class="kl-tp-right">
+          <span class="kl-tp-chip" id="kl-tp-weight-chip" title="Masa Mruczka (Siłownia zbija -1 kg)">⚖️ <span id="kl-tp-weight">4</span>kg</span>
           <span class="kl-tp-chip">💎 <span id="kl-tp-emeralds">0</span></span>
-          <button type="button" class="kl-tp-ico-btn" id="kl-tp-mode-top" aria-label="Okulary">👓</button>
+          <button type="button" class="kl-tp-ico-btn" id="kl-tp-mode-top" aria-label="Okulary" title="Zmień okulary">👓</button>
           <button type="button" class="kl-tp-ico-btn" id="kl-tp-closet-top" aria-label="Szafa i Tapety">👗</button>
         </div>
       </div>
@@ -386,6 +440,7 @@ export function renderKingdomView(container, callbacks = {}) {
   worldCtrl = mountWorldScene(container.querySelector('#kl-world-canvas'), {
     getPetState: () => cachedPet,
     getRoom: () => room,
+    getVisualMode: getEffectiveVisualMode,
     onPetTap: () => {
       hapticPou();
       const p = loadPetState();
@@ -407,6 +462,15 @@ export function renderKingdomView(container, callbacks = {}) {
       callbacks.onStateChanged?.();
       renderOverlays();
     },
+    onPoopTap: () => {
+      const res = cleanOnePoop();
+      if (res.ok) {
+        hapticPou();
+        syncCloudQuiet();
+        callbacks.onStateChanged?.();
+        renderOverlays();
+      }
+    },
     onFoodDropped: (foodId) => {
       const res = feedPet(foodId);
       if (res.ok) {
@@ -417,14 +481,20 @@ export function renderKingdomView(container, callbacks = {}) {
     },
     onBallBounce: () => { hapticPou(); recordBallBounce(); updateTopOverlay(); },
     onSoapAdd: () => { hapticPou(); },
-    onBathClean: () => { hapticPou(); finishPetBath(); syncCloudQuiet(); updateTopOverlay(); },
+    onBathClean: () => { hapticPou(); finishPetBath(); syncCloudQuiet(); renderOverlays(); },
     onLampToggle: () => { hapticTap(); togglePetSleep(); syncCloudQuiet(); renderOverlays(); }
   });
 
   container.querySelector('#kl-tp-prev')?.addEventListener('click', () => shiftRoom(-1));
   container.querySelector('#kl-tp-next')?.addEventListener('click', () => shiftRoom(1));
   container.querySelector('#kl-tp-closet-top')?.addEventListener('click', () => { hapticTap(); drawerOpen = !drawerOpen; renderOverlays(); });
-  container.querySelector('#kl-tp-mode-top')?.addEventListener('click', () => { hapticTap(); openModeChoiceModal({ showCancel: true, onSelect: () => { callbacks.onStateChanged?.(); callbacks.onGoToGames?.(); } }); });
+  container.querySelector('#kl-tp-mode-top')?.addEventListener('click', () => {
+    hapticTap();
+    openModeChoiceModal({
+      showCancel: true,
+      onSelect: () => { callbacks.onStateChanged?.(); renderOverlays(); }
+    });
+  });
 
   sleepInterval = window.setInterval(() => {
     if (document.hidden) return;
