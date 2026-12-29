@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v7.10: Animowane Miniatury, 3 Tryby Okularów, Siłownia)
- * Krok 12.3b | 33 gry (24 R/G + 9 badawczych PL + 8 Akcji bez R/G) + pełnoekranowy True Pou
+ * Królestwo Leny — Główny router aplikacji (v7.10: Animowane Miniatury, 3 Tryby Okularów, Gimnastyka)
+ * Krok 12.4 (Opcja 1) | 33 gry (24 R/G + 9 badawczych PL + 8 Akcji bez R/G) + pełnoekranowy True Pou
  */
 
 import {
@@ -317,9 +317,10 @@ async function startSingleGame({ gameId, level, therapyMode, versusParent = fals
         if (isGym && res?.saved) {
           const gymRes = applyGymWeightLoss(1);
           triggerPostRoundCloudSync();
-          gymNoticeMsg = gymRes.lostKg > 0
-            ? `🏋️ Trening zaliczony! Masa Mruczka: -1 kg (teraz ${gymRes.afterKg} kg)!`
-            : `🏋️ Trening zaliczony! Mruczek w super formie (${gymRes.afterKg} kg)!`;
+          const puffsLeft = Math.max(0, (gymRes.afterKg || 4) - 4);
+          gymNoticeMsg = puffsLeft > 0
+            ? `🤸 Gimnastyka zaliczona! Mruczek nabiera skoczności (zostało 🎈×${puffsLeft})!`
+            : '🤸 Gimnastyka zaliczona! Mruczek znowu jest super zwinny i skoczny ⚡!';
         }
         renderTab();
       }
@@ -388,7 +389,7 @@ function renderGamesHub(main) {
           ${getGlassesSvg('normal', 150)}
           <h2 style="margin:0;color:#ffe39d;font-size:1.25rem;">🔒 Gry są wyłączone w zwykłych okularach</h2>
           <p style="margin:0;max-width:460px;font-size:0.9rem;color:#cbd8f4;line-height:1.45;">
-            Żeby ćwiczyć oczy, zbierać gwiazdki i ćwiczyć na Siłowni Mruczka, załóż <strong>👓 Okulary R/G</strong> lub <strong>🩹 Matową Taśmę</strong> i wybierz odpowiedni tryb!
+            Żeby ćwiczyć oczy, zbierać gwiazdki i robić Gimnastykę Mruczka, załóż <strong>👓 Okulary R/G</strong> lub <strong>🩹 Matową Taśmę</strong> i wybierz odpowiedni tryb!
           </p>
           <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;">
             <button type="button" class="kl-play-btn" style="width:auto;" id="kl-unlock-rg">👓 Mam Okulary R/G</button>
