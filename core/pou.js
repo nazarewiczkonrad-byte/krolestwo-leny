@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v7.1 — Pełnoekranowy „True Pou” (3 Warianty Okularów, Przekarmianie, Kupka, Siłownia)
- * Krok 12.2b | ZERO dźwięku | Powiekszony tryb V=0,4 + wskaźnik wagi + przycisk Siłowni
+ * Królestwo Leny v7.1 — Pełnoekranowy „True Pou” (3 Warianty Okularów, 🎈 Pączuś, Kupka, 🤸 Gimnastyka)
+ * Krok 12.4 (Opcja 1) | ZERO dźwięku | ZERO „kg” — wskaźnik ⚡ Zwinny / 🎈 Pączuś + 🤸 Gimnastyka (+⚡)
  */
 
 import {
@@ -124,6 +124,12 @@ export function getMasterTitle(level) {
 
 function needColor(val) { return val >= 65 ? '#58e096' : (val >= 40 ? '#f6ca5e' : '#ff7e70'); }
 
+function getAgilityBadge(pet) {
+  const puffs = Math.max(0, (pet?.weightKg || 4) - 4);
+  if (puffs === 0) return { text: '⚡ Zwinny', chubby: false, puffs: 0 };
+  return { text: `🎈 Pączuś ×${puffs}`, chubby: true, puffs };
+}
+
 function getEffectiveVisualMode() {
   const cfg = loadParentConfig();
   if (cfg.adaptivePouOptics === false) return 'normal';
@@ -152,7 +158,7 @@ function ensurePouStyles() {
     @media (max-width: 420px) {
       .kl-tp-ring { width:33px; height:33px; }
       .kl-tp-ring-in { font-size:0.96rem; }
-      .kl-tp-chip { font-size:0.72rem; padding:3px 6px; }
+      .kl-tp-chip { font-size:0.71rem; padding:3px 6px; }
       .kl-tp-ico-btn { width:32px; height:32px; font-size:0.95rem; }
     }
 
@@ -177,7 +183,6 @@ function ensurePouStyles() {
     .kl-tp-dock-btn.gym { background:linear-gradient(180deg,#7ce6a8,#34986a); border-color:#d8ffe9; color:#092417; }
     .kl-tp-dock-badge { position:absolute; top:-6px; right:-6px; background:#ff6a98; color:#fff; border:1.5px solid #fff; border-radius:999px; font-size:0.63rem; font-weight:900; padding:1px 5px; line-height:1.2; }
 
-    /* Powiększony i wyraźniejszy interfejs w trybie 1 oka (🩹 Taśma V=0,4) */
     .kl-tp-stage.kl-tp-patch .kl-tp-food { width:66px; height:68px; border-width:2px; }
     .kl-tp-stage.kl-tp-patch .kl-tp-food-ico { font-size:1.95rem; }
     .kl-tp-stage.kl-tp-patch .kl-tp-food-p { font-size:0.74rem; }
@@ -253,13 +258,15 @@ export function renderKingdomView(container, callbacks = {}) {
 
     const gHost = container.querySelector('#kl-tp-gauges');
     const emEl = container.querySelector('#kl-tp-emeralds');
-    const wtEl = container.querySelector('#kl-tp-weight');
-    const wtChip = container.querySelector('#kl-tp-weight-chip');
+    const wtChip = container.querySelector('#kl-tp-agility-chip');
     const modeBtn = container.querySelector('#kl-tp-mode-top');
 
     if (emEl) emEl.textContent = String(pet.emeralds);
-    if (wtEl) wtEl.textContent = String(pet.weightKg || 4);
-    if (wtChip) wtChip.classList.toggle('chub', (pet.weightKg || 4) >= 6);
+    if (wtChip) {
+      const ag = getAgilityBadge(pet);
+      wtChip.textContent = ag.text;
+      wtChip.classList.toggle('chub', ag.chubby);
+    }
     if (modeBtn) modeBtn.textContent = GLASSES_ICONS[loadUiState().glassesMode || 'dichoptic'] || '👓';
 
     if (!gHost) return;
@@ -334,7 +341,7 @@ export function renderKingdomView(container, callbacks = {}) {
     if (!tray) return;
     const pet = refreshPet();
     if (drawerOpen) { tray.innerHTML = ''; return; }
-    const isHeavy = (pet.weightKg || 4) >= 5;
+    const isPuffy = (pet.weightKg || 4) >= 5;
 
     if (room === 'kitchen') {
       const magicHtml = MAGIC_TREATS.filter((mt) => (pet.magicTreats?.[mt.id] || 0) > 0).map((mt) => {
@@ -348,8 +355,8 @@ export function renderKingdomView(container, callbacks = {}) {
         return `<button type="button" class="kl-tp-food ${isFree ? 'free' : ''}" data-fid="${f.id}" data-fico="${f.ico}" ${pet.emeralds < price ? 'disabled' : ''}><span class="kl-tp-food-ico">${f.ico}</span><span class="kl-tp-food-p">${isFree ? '★' : `💎${price}`}</span></button>`;
       }).join('');
 
-      const gymQuick = isHeavy
-        ? `<button type="button" class="kl-tp-dock-btn gym" id="kl-tp-gym-k" title="Siłownia: 1 gra dla oczu = -1 kg!" aria-label="Siłownia">🏋️<span class="kl-tp-dock-badge">-1kg</span></button>`
+      const gymQuick = isPuffy
+        ? `<button type="button" class="kl-tp-dock-btn gym" id="kl-tp-gym-k" title="Gimnastyka: 1 gra dla oczu daje +⚡ zwinności!" aria-label="Gimnastyka">🤸<span class="kl-tp-dock-badge">+⚡</span></button>`
         : '';
 
       tray.innerHTML = `<div class="kl-tp-scroll" id="kl-tp-foodbar">${magicHtml}${stdHtml}</div>${gymQuick}`;
@@ -398,7 +405,7 @@ export function renderKingdomView(container, callbacks = {}) {
     tray.innerHTML = `
       <button type="button" class="kl-tp-dock-btn" id="kl-tp-day" aria-label="Pora dnia">${dayIco}</button>
       <button type="button" class="kl-tp-dock-btn" id="kl-tp-closet" aria-label="Szafa i Tapety">👗</button>
-      <button type="button" class="kl-tp-dock-btn gym" id="kl-tp-gym" title="Siłownia: 1 gra dla oczu zbija -1 kg!" aria-label="Siłownia">🏋️${isHeavy ? '<span class="kl-tp-dock-badge">-1kg</span>' : ''}</button>
+      <button type="button" class="kl-tp-dock-btn gym" id="kl-tp-gym" title="Gimnastyka Mruczka: 1 gra dla oczu daje +⚡ zwinności!" aria-label="Gimnastyka">🤸${isPuffy ? '<span class="kl-tp-dock-badge">+⚡</span>' : ''}</button>
       <button type="button" class="kl-tp-dock-btn gold" id="kl-tp-play" aria-label="Graj">🎮</button>`;
     tray.querySelector('#kl-tp-day')?.addEventListener('click', () => {
       hapticTap();
@@ -425,7 +432,7 @@ export function renderKingdomView(container, callbacks = {}) {
       <div class="kl-tp-top">
         <div class="kl-tp-gauges" id="kl-tp-gauges"></div>
         <div class="kl-tp-right">
-          <span class="kl-tp-chip" id="kl-tp-weight-chip" title="Masa Mruczka (Siłownia zbija -1 kg)">⚖️ <span id="kl-tp-weight">4</span>kg</span>
+          <span class="kl-tp-chip" id="kl-tp-agility-chip" title="Zwinność Mruczka (Gimnastyka dodaje +⚡)">⚡ Zwinny</span>
           <span class="kl-tp-chip">💎 <span id="kl-tp-emeralds">0</span></span>
           <button type="button" class="kl-tp-ico-btn" id="kl-tp-mode-top" aria-label="Okulary" title="Zmień okulary">👓</button>
           <button type="button" class="kl-tp-ico-btn" id="kl-tp-closet-top" aria-label="Szafa i Tapety">👗</button>
