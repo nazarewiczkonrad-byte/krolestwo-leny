@@ -1,6 +1,6 @@
 /**
  * Królestwo Leny — Panel Ustawień Rodzica z PIN-em, Limitami, Alertami i Diagnostykiem
- * Krok 9.6a (v6.0) | Czysty ES Module | Zero błędów SQL
+ * Krok 12.1 (v7.1) | Dodany wyłącznik dopasowania wyglądu Królestwa Pou do okularów (adaptivePouOptics)
  */
 
 import {
@@ -282,6 +282,10 @@ export function renderSettingsView(container, callbacks = {}) {
             <div class="kl-set-label"><strong>Pozwól Lenie przełączać Okulary R/G ↔ Taśma</strong><span>Gdy wyłączysz, zmiana wymaga PIN-u Rodzica.</span></div>
             <label class="kl-set-switch"><input id="kl-cfg-selfmode" type="checkbox" ${cfg.allowSelfModeSwitch ? 'checked' : ''}/><span class="kl-set-track"></span></label>
           </div>
+          <div class="kl-set-row">
+            <div class="kl-set-label"><strong>Dopasuj wygląd Królestwa Pou do okularów (R/G / Taśma)</strong><span>Gdy wyłączysz, Królestwo Pou zawsze będzie w klasycznym pełnym kolorze (bez wpływu na gry i blokadę zwykłych okularów).</span></div>
+            <label class="kl-set-switch"><input id="kl-cfg-adaptive-pou" type="checkbox" ${cfg.adaptivePouOptics ? 'checked' : ''}/><span class="kl-set-track"></span></label>
+          </div>
         </section>
 
         <section class="kl-set-card">
@@ -357,6 +361,7 @@ export function renderSettingsView(container, callbacks = {}) {
     container.querySelectorAll('[data-break-sec]').forEach((b) => b.addEventListener('click', () => saveAndNotify({ breakIntervalSec: Number(b.dataset.breakSec) }, 'Zmieniono interwał 20-20-20.', true)));
     container.querySelectorAll('[data-round-sec]').forEach((b) => b.addEventListener('click', () => saveAndNotify({ roundDurationSec: Number(b.dataset.roundSec) }, 'Zmieniono czas rundy.', true)));
     container.querySelector('#kl-cfg-selfmode')?.addEventListener('change', (e) => saveAndNotify({ allowSelfModeSwitch: e.target.checked }, 'Zaktualizowano przełączanie trybów.'));
+    container.querySelector('#kl-cfg-adaptive-pou')?.addEventListener('change', (e) => saveAndNotify({ adaptivePouOptics: e.target.checked }, e.target.checked ? 'Królestwo Pou dopasowuje się do okularów.' : 'Królestwo Pou zawsze w pełnym kolorze MAX.'));
     container.querySelector('#kl-cfg-scale-l')?.addEventListener('change', (e) => saveAndNotify({ scaleTargetContrast: e.target.checked }, 'Zaktualizowano skalowanie Oka L.', false, true));
     container.querySelector('#kl-cfg-autobal')?.addEventListener('change', (e) => saveAndNotify({ autoBalance: e.target.checked }, 'Zaktualizowano Auto-Balans R/G.', false, true));
     container.querySelector('#kl-cfg-4shape')?.addEventListener('change', (e) => saveAndNotify({ requireFourShapeTest: e.target.checked }, 'Zaktualizowano Test 4 Kształtów.'));
