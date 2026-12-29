@@ -1,242 +1,160 @@
 /* ==========================================================================
-   Królestwo Leny v8.0 — Komiksowe UI 3D w stylu „Brawl Stars”
-   Krok 7 | Dotyczy wyłącznie Świata Zewnętrznego (ZERO wpływu na 33 gry 2D!)
+   Królestwo Leny v8.1 — Pełnoekranowy HUD & Komiksowe UI 1:1 „Brawl Stars”
+   Overhaul Krok C | ZERO wpływu na wnętrze 33 gier (.game-stage) i druk A4
    ========================================================================== */
 
 :root {
-  --bs-ink-dark: #12172c;
-  --bs-outline: #11162a;
-  --bs-gold-top: #ffe44d;
-  --bs-gold-mid: #ffab1f;
-  --bs-gold-bot: #e67608;
-  --bs-gold-sh: #873e03;
-  --bs-blue-top: #52d2ff;
-  --bs-blue-bot: #2173d9;
-  --bs-blue-sh: #103e80;
-  --bs-pink-top: #ff7ac6;
-  --bs-pink-bot: #c4299b;
+  --bs-out: #0e1224;
+  --bs-gold-t: #ffe84d;
+  --bs-gold-m: #ffae19;
+  --bs-gold-b: #e67608;
+  --bs-gold-sh: #8a3f03;
+  --bs-blue-t: #54d4ff;
+  --bs-blue-b: #1f6ed9;
+  --bs-blue-sh: #0e387a;
+  --bs-pink-t: #ff7ac6;
+  --bs-pink-b: #c4299b;
   --bs-pink-sh: #6e1058;
-  --bs-green-top: #6ff2a6;
-  --bs-green-bot: #21a661;
-  --bs-green-sh: #0c5932;
+  --bs-green-t: #6ff2a6;
+  --bs-green-b: #1fa35d;
+  --bs-green-sh: #0b522c;
 }
 
-@keyframes bsPulsePlay {
-  0%, 100% { transform: skewX(-7deg) scale(1); }
-  50% { transform: skewX(-7deg) scale(1.035); }
+.bs-txt {
+  font-family: 'Arial Black', 'Segoe UI Black', Impact, system-ui, sans-serif;
+  font-weight: 900; text-transform: uppercase; color: #ffffff; letter-spacing: 0.4px;
+  text-shadow: -1.8px -1.8px 0 var(--bs-out), 1.8px -1.8px 0 var(--bs-out), -1.8px 1.8px 0 var(--bs-out), 1.8px 1.8px 0 var(--bs-out), 0 3px 0 var(--bs-out);
 }
 
-@keyframes bsBobDrop {
-  0%, 100% { transform: skewX(-6deg) translateY(0); }
-  50% { transform: skewX(-6deg) translateY(-4px); }
-}
+@keyframes bsPulsePlay { 0%, 100% { transform: skewX(-7deg) scale(1); } 50% { transform: skewX(-7deg) scale(1.03); } }
+@keyframes bsBobDrop { 0%, 100% { transform: skewX(-5deg) translateY(0); } 50% { transform: skewX(-5deg) translateY(-4px); } }
 
-/* Tło aplikacji w soczystym stylu areny Brawl Stars */
 html, body {
-  background:
-    repeating-linear-gradient(-32deg, rgba(255,255,255,0.03) 0 18px, transparent 18px 42px),
-    radial-gradient(circle at 50% 18%, #344cb5 0%, #1d2b6e 52%, #10173d 100%) !important;
+  background: repeating-linear-gradient(-32deg, rgba(255,255,255,0.03) 0 18px, transparent 18px 42px),
+              radial-gradient(circle at 50% 18%, #344cb5 0%, #1d2b6e 52%, #10173d 100%) !important;
   background-attachment: fixed !important;
 }
 
-/* Górny HUD w stylu Brawl Stars */
-.topbar {
-  background: linear-gradient(180deg, rgba(22, 31, 74, 0.96), rgba(14, 20, 48, 0.96)) !important;
-  border-bottom: 3px solid var(--bs-outline) !important;
-  box-shadow: 0 5px 18px rgba(4, 8, 26, 0.55) !important;
+/* PEŁNOEKRANOWE LOBBY 3D (100% x 100% BEZ PASKA WWW I RAMEK!) */
+.app-shell.kl-room-active .topbar { display: none !important; }
+.app-shell.kl-room-active .main-wrap {
+  padding: 0 !important; max-width: none !important; width: 100% !important; height: 100% !important;
 }
 
-.topbar h1 {
-  font-weight: 900 !important;
-  letter-spacing: 0.4px !important;
-  color: #fff6d6 !important;
-  text-shadow: 0 2px 0 var(--bs-outline), 0 0 10px rgba(255, 212, 71, 0.25);
+/* === HUD BRAWL STARS W LOBBY 3D === */
+.bs-lobby { position: relative; width: 100%; height: 100%; overflow: hidden; background: #141740; user-select: none; -webkit-user-select: none; }
+.bs-canvas-host { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; transition: transform .22s ease; }
+.bs-canvas-host:active { cursor: grabbing; }
+
+.bs-top { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); z-index: 6; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; }
+.bs-top-l, .bs-top-r { display: flex; align-items: center; gap: 6px; pointer-events: auto; flex-wrap: nowrap; }
+
+.bs-profile { appearance: none; display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 6px; background: linear-gradient(180deg,#2d3e87,#18224f); border: 2.5px solid var(--bs-out); border-radius: 11px; box-shadow: 0 4px 0 var(--bs-out), inset 0 2px 0 rgba(255,255,255,.22); transform: skewX(-6deg); cursor: pointer; touch-action: manipulation; color: #fff; }
+.bs-prof-av { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(180deg,#ffe44d,#e88d12); border: 2px solid var(--bs-out); display: flex; align-items: center; justify-content: center; font-size: 1.15rem; transform: skewX(6deg); }
+.bs-prof-meta { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.08; transform: skewX(6deg); }
+.bs-prof-name { font-size: 0.78rem; }
+.bs-prof-sub { font-size: 0.68rem; font-weight: 900; color: #ffe466; }
+
+.bs-needs { display: flex; align-items: center; gap: 4px; }
+.bs-need-btn { appearance: none; position: relative; width: 38px; height: 36px; border-radius: 9px; border: 2.5px solid var(--bs-out); background: #141b3d; box-shadow: 0 3px 0 var(--bs-out); color: #fff; font-size: 1.02rem; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 2px 4px; cursor: pointer; touch-action: manipulation; transform: skewX(-6deg); overflow: hidden; }
+.bs-need-btn.active { border-color: #ffe44d; background: #26387d; }
+.bs-need-bar { position: absolute; left: 2px; right: 2px; bottom: 2px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.16); overflow: hidden; }
+.bs-need-fill { height: 100%; border-radius: 2px; }
+
+.bs-res { appearance: none; display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 10px; background: rgba(12,16,38,.90); border: 2.5px solid var(--bs-out); border-radius: 9px; box-shadow: 0 3px 0 var(--bs-out); color: #fff; font-weight: 900; font-size: 0.82rem; transform: skewX(-6deg); white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.bs-res > span { transform: skewX(6deg); }
+.bs-res.gold { background: linear-gradient(180deg,var(--bs-gold-t),var(--bs-gold-b)); color: #1b1002; box-shadow: 0 3px 0 var(--bs-gold-sh); }
+.bs-res.chub { border-color: #ff8cc8; color: #ffd4ec; }
+.bs-menu-btn { appearance: none; width: 38px; height: 36px; border-radius: 9px; border: 2.5px solid var(--bs-out); background: linear-gradient(180deg,#394f99,#1f2c61); box-shadow: 0 3px 0 var(--bs-out); color: #fff; font-size: 1.05rem; cursor: pointer; touch-action: manipulation; transform: skewX(-6deg); display: flex; align-items: center; justify-content: center; }
+
+/* Plakietka nad głową bohatera + wieszaczek przy stopie (1:1 Brawl Stars!) */
+.bs-hero-tag { position: absolute; top: max(48px, calc(env(safe-area-inset-top) + 42px)); left: 50%; transform: translateX(-50%) skewX(-6deg); z-index: 4; pointer-events: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; background: rgba(14,18,40,.78); border: 2px solid var(--bs-out); border-radius: 9px; box-shadow: 0 3px 0 rgba(0,0,0,.45); }
+.bs-hero-lvl { background: linear-gradient(180deg,#b35cff,#6d28d9); border: 2px solid var(--bs-out); border-radius: 7px; padding: 1px 6px; font-size: 0.72rem; color: #fff; font-weight: 900; }
+.bs-hanger-btn { appearance: none; position: absolute; left: calc(50% - 122px); bottom: max(92px, calc(env(safe-area-inset-bottom) + 84px)); z-index: 5; width: 42px; height: 38px; border-radius: 10px; border: 2.5px solid var(--bs-out); background: linear-gradient(180deg,#323d66,#1c2340); box-shadow: 0 4px 0 var(--bs-out); color: #fff; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; transform: skewX(-6deg); }
+
+/* Boczne kolumny kafelków (Lewa & Prawa krawędź jak Brawl Stars!) */
+.bs-side { position: absolute; top: 52%; transform: translateY(-50%); z-index: 5; display: flex; flex-direction: column; gap: 7px; pointer-events: auto; }
+.bs-side.left { left: max(10px, env(safe-area-inset-left)); }
+.bs-side.right { right: max(10px, env(safe-area-inset-right)); align-items: flex-end; }
+.bs-tile { appearance: none; position: relative; width: 64px; padding: 6px 4px 5px; border-radius: 11px; border: 2.5px solid var(--bs-out); background: linear-gradient(180deg,#2d4088,#192557); box-shadow: 0 4px 0 var(--bs-out), inset 0 2px 0 rgba(255,255,255,.22); color: #fff; display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; touch-action: manipulation; transform: skewX(-5deg); }
+.bs-tile:active { transform: skewX(-5deg) translateY(2px); box-shadow: 0 1px 0 var(--bs-out); }
+.bs-tile.purple { background: linear-gradient(180deg,#a855f7,#6b21a8); }
+.bs-tile.blue { background: linear-gradient(180deg,#38bdf8,#1d4ed8); }
+.bs-tile.green { background: linear-gradient(180deg,#4ade80,#15803d); }
+.bs-tile.drop { background: linear-gradient(180deg,#ffd84d,#e86e0c); animation: bsBobDrop 1.6s ease-in-out infinite; }
+.bs-tile-ico { font-size: 1.38rem; line-height: 1.05; transform: skewX(5deg); }
+.bs-tile-lbl { font-size: 0.56rem; line-height: 1.05; transform: skewX(5deg); }
+.bs-tag-ribbon { position: absolute; top: -6px; right: -6px; background: #22c55e; color: #fff; border: 2px solid var(--bs-out); border-radius: 6px; padding: 1px 4px; font-size: 0.54rem; font-weight: 900; }
+.bs-tag-ribbon.red { background: #ef4444; }
+.bs-tricks-col { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 118px; }
+.bs-trick-mini { appearance: none; width: 34px; height: 34px; border-radius: 9px; border: 2px solid var(--bs-out); background: linear-gradient(180deg,#3a4f99,#1f2c61); box-shadow: 0 3px 0 var(--bs-out); font-size: 0.96rem; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
+
+/* Dolna belka 1:1 Brawl Stars (Cel 10 min / Akcje pokoju + Karta Trybu + WIELKI GRAJ!) */
+.bs-bottom { position: absolute; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; pointer-events: none; }
+.bs-bot-left { display: flex; align-items: flex-end; gap: 7px; pointer-events: auto; min-width: 0; flex: 1 1 auto; }
+.bs-bot-right { display: flex; align-items: flex-end; gap: 8px; pointer-events: auto; flex-shrink: 0; }
+
+.bs-pass-card { appearance: none; min-width: 132px; padding: 6px 10px; border-radius: 12px; border: 2.5px solid var(--bs-out); background: linear-gradient(180deg,#253678,#141e47); box-shadow: 0 4px 0 var(--bs-out); transform: skewX(-6deg); cursor: pointer; text-align: left; color: #fff; }
+.bs-pass-bar { width: 100%; height: 8px; margin-top: 4px; border-radius: 4px; background: #0c1026; border: 1.5px solid var(--bs-out); overflow: hidden; }
+.bs-pass-fill { height: 100%; background: linear-gradient(90deg,#4ade80,#ffe047); }
+
+.bs-mode-card { appearance: none; display: inline-flex; align-items: center; gap: 8px; height: 56px; padding: 0 10px; border-radius: 12px; border: 3px solid var(--bs-out); background: linear-gradient(180deg,#20294d,#12172e); box-shadow: 0 5px 0 var(--bs-out); transform: skewX(-7deg); cursor: pointer; touch-action: manipulation; color: #fff; }
+.bs-mode-ico { font-size: 1.55rem; transform: skewX(7deg); }
+.bs-mode-txt { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; transform: skewX(7deg); }
+.bs-mode-tag { background: #ffe047; color: #1a1002; border: 2px solid var(--bs-out); border-radius: 6px; padding: 3px 6px; font-size: 0.62rem; font-weight: 900; transform: skewX(7deg); }
+
+.bs-play-btn { appearance: none; min-width: 156px; height: 62px; padding: 0 22px; border-radius: 14px; border: 3.5px solid var(--bs-out); background: linear-gradient(180deg,#fff05c 0%,#ffba1a 52%,#e87b07 100%); box-shadow: 0 6px 0 var(--bs-gold-sh), inset 0 4px 0 rgba(255,255,255,.6); cursor: pointer; touch-action: manipulation; transform: skewX(-7deg); animation: bsPulsePlay 2.4s ease-in-out infinite; display: inline-flex; align-items: center; justify-content: center; }
+.bs-play-btn > span { font-size: 1.55rem; letter-spacing: 1px; transform: skewX(7deg); }
+.bs-play-btn:active { animation: none; transform: skewX(-7deg) translateY(3px); box-shadow: 0 2px 0 var(--bs-gold-sh); }
+.bs-play-btn.locked { animation: none; background: linear-gradient(180deg,#8b96b5,#56607d); box-shadow: 0 6px 0 #292f42; }
+
+/* Półka jedzenia i przyciski akcji w pokojach (Kuchnia / SPA / Sen) */
+.bs-scroll-food { display: flex; align-items: center; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 5px 7px; max-width: min(56vw, 440px); border-radius: 14px; background: rgba(12,17,40,.84); border: 2.5px solid var(--bs-out); box-shadow: 0 4px 0 var(--bs-out); touch-action: pan-x; }
+.bs-food-btn { appearance: none; flex-shrink: 0; width: 48px; height: 48px; border-radius: 11px; border: 2px solid var(--bs-out); background: linear-gradient(180deg,#2c3c78,#172047); box-shadow: 0 3px 0 #0c1024; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; cursor: pointer; touch-action: pan-x; }
+.bs-food-btn.free { border-color: #5ef09b; }
+.bs-food-btn.magic { border-color: #ff9de2; background: linear-gradient(160deg,#6c2e82,#27225c); }
+.bs-food-btn:disabled { opacity: .42; }
+.bs-act-btn { appearance: none; height: 50px; padding: 0 15px; border-radius: 12px; border: 2.5px solid var(--bs-out); background: linear-gradient(180deg,var(--bs-blue-t),var(--bs-blue-b)); box-shadow: 0 4px 0 var(--bs-blue-sh); transform: skewX(-6deg); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.bs-act-btn.gold { background: linear-gradient(180deg,var(--bs-gold-t),var(--bs-gold-b)); box-shadow: 0 4px 0 var(--bs-gold-sh); }
+
+/* Boczna Szafa 3D */
+.bs-drawer { position: absolute; right: 0; top: 0; bottom: 0; width: min(46%, 390px); z-index: 10; background: linear-gradient(180deg,#22306b,#121a3d); border-left: 3.5px solid #ffe047; border-radius: 22px 0 0 22px; display: flex; flex-direction: column; padding: 10px 11px; box-sizing: border-box; box-shadow: -12px 0 32px rgba(0,0,0,.55); }
+.bs-drawer.hidden { display: none; }
+.bs-lobby.drawer-open .bs-top, .bs-lobby.drawer-open .bs-side.right, .bs-lobby.drawer-open .bs-bottom, .bs-lobby.drawer-open .bs-hero-tag, .bs-lobby.drawer-open .bs-hanger-btn { opacity: 0; pointer-events: none; }
+.bs-lobby.drawer-open.is2d .bs-canvas-host { transform: translateX(-20%); }
+.bs-dhead { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 7px; }
+.bs-cats { display: flex; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 5px; }
+.bs-cat { appearance: none; flex-shrink: 0; border: 2px solid var(--bs-out); background: #192452; color: #e4ecff; border-radius: 9px; padding: 5px 9px; font-size: 0.74rem; font-weight: 900; cursor: pointer; }
+.bs-cat.active { background: linear-gradient(180deg,#ffe047,#e89012); color: #1b1002; }
+.bs-items { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill,minmax(78px,1fr)); gap: 7px; padding-top: 4px; align-content: start; }
+.bs-item { appearance: none; background: #131c42; border: 2px solid rgba(255,255,255,.16); border-radius: 12px; padding: 7px 4px; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
+.bs-item.eq { border-color: #ffe047; background: linear-gradient(160deg,#594114,#1d264d); }
+.bs-item:disabled { opacity: .42; cursor: not-allowed; }
+.bs-name-inp { background: #0c122b; border: 2px solid #ffe047; border-radius: 9px; color: #fff; padding: 4px 8px; font-size: 0.82rem; font-weight: 900; width: 112px; }
+
+/* Górny pasek i karty na pozostałych zakładkach (Graj / Nagrody / Rodzic) */
+.topbar { background: linear-gradient(180deg,rgba(22,31,74,.96),rgba(14,20,48,.96)) !important; border-bottom: 3px solid var(--bs-out) !important; }
+.brawl-lvl-pill { display: inline-flex; align-items: center; gap: 3px; background: linear-gradient(180deg,#4b6cf0,#2a40a8); border: 2px solid var(--bs-out); box-shadow: 0 3px 0 var(--bs-out); color: #fff; font-size: 0.72rem; font-weight: 900; padding: 2px 8px; border-radius: 9px; transform: skewX(-6deg); white-space: nowrap; }
+.ntab { border: 2.5px solid var(--bs-out) !important; border-radius: 11px !important; background: linear-gradient(180deg,#32468f,#1d295c) !important; color: #eef4ff !important; font-weight: 900 !important; box-shadow: 0 4px 0 var(--bs-out) !important; transform: skewX(-5deg); }
+.ntab.active, #top-glasses-btn { background: linear-gradient(180deg,var(--bs-gold-t),var(--bs-gold-b)) !important; color: #1f1102 !important; box-shadow: 0 4px 0 var(--bs-gold-sh) !important; }
+.card, .kl-gcard, .kl-hub-banner, .kl-goal-card, .kl-lock-card, .modal-card { border: 2.5px solid var(--bs-out) !important; box-shadow: 0 7px 0 rgba(9,13,30,.85), 0 14px 28px rgba(4,8,24,.45) !important; }
+.kl-gcard { background: linear-gradient(160deg,#253470,#16204a) !important; border-radius: 20px !important; }
+.kl-play-btn, .btn-gold { border: 2.5px solid var(--bs-out) !important; background: linear-gradient(180deg,var(--bs-gold-t),var(--bs-gold-b)) !important; color: #1f1102 !important; font-weight: 900 !important; box-shadow: 0 5px 0 var(--bs-gold-sh) !important; }
+.kl-play-btn.patch-btn, .btn-sky { background: linear-gradient(180deg,var(--bs-blue-t),var(--bs-blue-b)) !important; color: #081833 !important; box-shadow: 0 5px 0 var(--bs-blue-sh) !important; }
+.kl-duel-btn, .kl-surprise-btn, .btn-pink { border: 2.5px solid var(--bs-out) !important; background: linear-gradient(180deg,var(--bs-pink-t),var(--bs-pink-b)) !important; color: #fff !important; font-weight: 900 !important; box-shadow: 0 4px 0 var(--bs-pink-sh) !important; }
+.kl-lvl-btn { border: 2px solid var(--bs-out) !important; }
+.kl-lvl-btn.active { background: linear-gradient(180deg,var(--bs-gold-t),var(--bs-gold-b)) !important; color: #1f1102 !important; }
+
+@media (max-height: 440px) {
+  .bs-tile { width: 56px; padding: 4px 3px; }
+  .bs-tile-ico { font-size: 1.18rem; }
+  .bs-play-btn { min-width: 132px; height: 52px; }
+  .bs-play-btn > span { font-size: 1.32rem; }
+  .bs-mode-card { height: 48px; }
+  .bs-hanger-btn { bottom: 72px; left: calc(50% - 102px); }
 }
 
-.brawl-lvl-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  background: linear-gradient(180deg, #4b6cf0, #2a40a8);
-  border: 2px solid var(--bs-outline);
-  box-shadow: 0 3px 0 var(--bs-outline), inset 0 2px 0 rgba(255, 255, 255, 0.35);
-  color: #fff;
-  font-size: 0.72rem;
-  font-weight: 900;
-  padding: 2px 8px;
-  border-radius: 9px;
-  transform: skewX(-6deg);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-/* Zakładki nawigacji 3D */
-.ntab {
-  border: 2.5px solid var(--bs-outline) !important;
-  border-radius: 12px !important;
-  background: linear-gradient(180deg, #32468f, #1d295c) !important;
-  color: #eef4ff !important;
-  font-weight: 900 !important;
-  text-shadow: 0 1.5px 0 rgba(10, 14, 30, 0.8);
-  box-shadow: 0 4px 0 var(--bs-outline), inset 0 2px 0 rgba(255, 255, 255, 0.24) !important;
-  transform: skewX(-5deg);
-  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease !important;
-}
-
-.ntab:hover:not(:disabled) {
-  filter: brightness(1.1);
-  transform: skewX(-5deg) translateY(-1px) !important;
-}
-
-.ntab:active:not(:disabled) {
-  transform: skewX(-5deg) translateY(2px) !important;
-  box-shadow: 0 1px 0 var(--bs-outline) !important;
-}
-
-.ntab.active {
-  background: linear-gradient(180deg, var(--bs-gold-top) 0%, var(--bs-gold-mid) 65%, var(--bs-gold-bot) 100%) !important;
-  color: #1f1102 !important;
-  text-shadow: none !important;
-  border-color: var(--bs-outline) !important;
-  box-shadow: 0 4px 0 var(--bs-gold-sh), inset 0 2.5px 0 rgba(255, 255, 255, 0.6) !important;
-}
-
-#top-glasses-btn {
-  background: linear-gradient(180deg, #ffe55c, #f59b14) !important;
-  color: #1f1102 !important;
-  border: 2.5px solid var(--bs-outline) !important;
-  box-shadow: 0 4px 0 var(--bs-gold-sh), inset 0 2px 0 rgba(255, 255, 255, 0.55) !important;
-  text-shadow: none !important;
-}
-
-/* Wielki przycisk GRAJ i Gwiezdny Drop w 3D Lobby */
-.kl-tp-play-hero {
-  animation: bsPulsePlay 2.4s ease-in-out infinite;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
-}
-
-.kl-tp-play-hero:active {
-  animation: none;
-}
-
-.kl-tp-play-hero.locked {
-  animation: none;
-  text-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.6);
-}
-
-.kl-tp-drop-float {
-  animation: bsBobDrop 1.7s ease-in-out infinite;
-  box-shadow: 0 4px 0 var(--bs-gold-sh), 0 0 18px rgba(255, 206, 58, 0.55) !important;
-}
-
-.kl-tp-dock-btn,
-.kl-tp-ico-btn,
-.kl-tp-trick-btn,
-.kl-tp-arrow {
-  box-shadow: 0 4px 0 var(--bs-outline), inset 0 2px 0 rgba(255, 255, 255, 0.25) !important;
-  transition: transform 0.08s ease, box-shadow 0.08s ease !important;
-}
-
-.kl-tp-dock-btn:active,
-.kl-tp-ico-btn:active,
-.kl-tp-trick-btn:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 var(--bs-outline) !important;
-}
-
-/* Komiksowe karty w zakładkach Graj, Nagrody i Modale (bez dotykania .game-stage!) */
-.card,
-.kl-gcard,
-.kl-hub-banner,
-.kl-goal-card,
-.kl-lock-card,
-.modal-card {
-  border: 2.5px solid var(--bs-outline) !important;
-  box-shadow: 0 7px 0 rgba(9, 13, 30, 0.85), 0 14px 28px rgba(4, 8, 24, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.14) !important;
-}
-
-.kl-gcard {
-  background: linear-gradient(160deg, #253470 0%, #16204a 100%) !important;
-  border-radius: 20px !important;
-}
-
-.kl-gcard.patch-card {
-  background: linear-gradient(160deg, #1d447a 0%, #13284f 100%) !important;
-}
-
-.kl-gcard-title {
-  color: #ffe87a !important;
-  text-shadow: 0 2px 0 var(--bs-outline);
-}
-
-.kl-prev-box {
-  border: 2.5px solid var(--bs-outline) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
-}
-
-/* Przyciski akcji Brawl Stars */
-.kl-play-btn,
-.btn-gold {
-  border: 2.5px solid var(--bs-outline) !important;
-  background: linear-gradient(180deg, var(--bs-gold-top) 0%, var(--bs-gold-mid) 62%, var(--bs-gold-bot) 100%) !important;
-  color: #1f1102 !important;
-  font-weight: 900 !important;
-  box-shadow: 0 5px 0 var(--bs-gold-sh), inset 0 2.5px 0 rgba(255, 255, 255, 0.55) !important;
-  transition: transform 0.08s ease, box-shadow 0.08s ease !important;
-}
-
-.kl-play-btn:active:not(:disabled),
-.btn-gold:active:not(:disabled) {
-  transform: translateY(3px) !important;
-  box-shadow: 0 2px 0 var(--bs-gold-sh) !important;
-}
-
-.kl-play-btn.patch-btn,
-.btn-sky {
-  background: linear-gradient(180deg, var(--bs-blue-top) 0%, var(--bs-blue-bot) 100%) !important;
-  color: #081833 !important;
-  box-shadow: 0 5px 0 var(--bs-blue-sh), inset 0 2.5px 0 rgba(255, 255, 255, 0.5) !important;
-}
-
-.kl-duel-btn,
-.kl-surprise-btn,
-.btn-pink {
-  border: 2.5px solid var(--bs-outline) !important;
-  background: linear-gradient(180deg, var(--bs-pink-top) 0%, var(--bs-pink-bot) 100%) !important;
-  color: #ffffff !important;
-  font-weight: 900 !important;
-  text-shadow: 0 1.5px 0 rgba(40, 6, 30, 0.75);
-  box-shadow: 0 4px 0 var(--bs-pink-sh), inset 0 2px 0 rgba(255, 255, 255, 0.4) !important;
-}
-
-.kl-duel-btn.weekend {
-  background: linear-gradient(180deg, #ff9933 0%, #c9268a 100%) !important;
-}
-
-.btn-ok {
-  border: 2.5px solid var(--bs-outline) !important;
-  background: linear-gradient(180deg, var(--bs-green-top) 0%, var(--bs-green-bot) 100%) !important;
-  color: #062614 !important;
-  box-shadow: 0 4px 0 var(--bs-green-sh), inset 0 2px 0 rgba(255, 255, 255, 0.45) !important;
-}
-
-.kl-lvl-btn {
-  border: 2px solid var(--bs-outline) !important;
-  box-shadow: 0 3px 0 rgba(9, 13, 28, 0.85);
-}
-
-.kl-lvl-btn.active {
-  background: linear-gradient(180deg, var(--bs-gold-top), var(--bs-gold-bot)) !important;
-  color: #1f1102 !important;
-  box-shadow: 0 3px 0 var(--bs-gold-sh);
-}
-
-/* Zachowanie 100% czystości wydruku PDF A4 dla okulisty i Dyplomu */
 @media print {
   html, body { background: #fff !important; color: #000 !important; }
-  .card, .kl-gcard, .brawl-lvl-pill, .ntab, .modal-card {
-    background: #fff !important; color: #000 !important;
-    box-shadow: none !important; transform: none !important;
-    border: 1px solid #999 !important; text-shadow: none !important;
-  }
+  .card, .kl-gcard, .brawl-lvl-pill, .ntab, .modal-card { background: #fff !important; color: #000 !important; box-shadow: none !important; transform: none !important; border: 1px solid #999 !important; text-shadow: none !important; }
 }
