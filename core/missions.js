@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v8.2 — Zadania Dzienne na Odłamki (X/7 do 3D Dropu) & Animowany Odbiór Prezentów
- * Koniec z przeładowaniem: 50 Odznak przeniesione do zakładki Kolekcja, każde odebranie pokazuje animowany modal!
+ * Królestwo Leny v8.23 — Zadania na Odłamki (X/7) + Animacja Zielonego Ptaszka i Ukrywanie Odebranych
+ * Odebrane zadania i skrzynie odhaczają się zielonym ptaszkiem, płynnie znikają i przy kolejnym wejściu już nie zaśmiecają listy!
  */
 
 import {
@@ -10,6 +10,9 @@ import {
 import { openRewardRevealModal } from './drops.js';
 import { ISLANDS, getGamesByIsland } from '../games/registry.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
+
+// Zapamiętuje wyłącznie świeżo odebrane elementy w tej wizycie, by odegrać na nich animację zielonego ptaszka!
+const pendingCheckAnim = new Set();
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -24,7 +27,6 @@ function getRgStarsCount(pet) {
   return ISLANDS.filter((i) => i.mode === 'dichoptic').reduce((sum, i) => sum + getIslandStarsCount(pet, i.id), 0);
 }
 
-// Małe etapy dają Odłamki Gwiazd (1/7 do 3D Dropu) + niewielki bonus diamentów!
 export const DAILY_MISSIONS = Object.freeze([
   { id: 'm_round1',  ico: '🎮', title: 'Rozgrzewka: ukończ 1 rundę dziś',           target: 1,  shards: 1, xp: 10, emeralds: 6,  get: (p) => p.daily.roundsToday || 0 },
   { id: 'm_round3',  ico: '⚡', title: 'Trzy fale: ukończ 3 rundy dziś',            target: 3,  shards: 1, xp: 15, emeralds: 8,  get: (p) => p.daily.roundsToday || 0 },
@@ -132,24 +134,32 @@ export function countAvailableMissionRewards(pet = loadPetState()) {
 function syncCloudQuiet() { if (isCloudConfigured()) syncPetState().catch(() => {}); }
 
 function ensureMissionStyles() {
-  if (document.getElementById('kl-mis-styles')) return;
-  const style = document.createElement('style'); style.id = 'kl-mis-styles';
+  let style = document.getElementById('kl-mis-styles');
+  if (!style) { style = document.createElement('style'); style.id = 'kl-mis-styles'; document.head.appendChild(style); }
   style.textContent = `
     .kl-mis-sec { margin-top:12px; }
     .kl-mis-h { margin:0 0 8px; font-size:0.94rem; font-weight:900; color:#ffe680; }
     .kl-mis-chests { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:9px; margin-bottom:10px; }
-    .kl-mis-chest { background:#121b3d; border:2px solid #1b2754; border-radius:14px; padding:10px; text-align:center; display:flex; flex-direction:column; gap:5px; }
+    .kl-mis-chest { position:relative; overflow:hidden; background:#121b3d; border:2px solid #1b2754; border-radius:14px; padding:10px; text-align:center; display:flex; flex-direction:column; gap:5px; transition:opacity .36s ease, transform .36s ease; }
     .kl-mis-chest.ready { border-color:#ffe047; background:linear-gradient(155deg,#523e16,#1b244d); }
-    .kl-mis-chest.done { border-color:rgba(102,224,158,.45); opacity:.8; }
     .kl-mis-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr)); gap:9px; }
-    .kl-mis-row { background:#121b3d; border:2px solid #1b2754; border-radius:14px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; }
+    .kl-mis-row { position:relative; overflow:hidden; background:#121b3d; border:2px solid #1b2754; border-radius:14px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; transition:opacity .36s ease, transform .36s ease; }
     .kl-mis-row.ready { border-color:#ffe047; background:linear-gradient(155deg,#3d321c,#141d42); }
-    .kl-mis-row.done { border-color:rgba(102,224,158,.4); opacity:.74; }
     .kl-mis-bar { width:100%; height:7px; border-radius:999px; background:rgba(0,0,0,.35); overflow:hidden; }
     .kl-mis-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#5ee89b,#ffe047); }
+    .kl-mis-all-done { background:linear-gradient(145deg,rgba(26,92,62,.52),rgba(16,28,54,.88)); border:2px solid #4ade80; border-radius:14px; padding:11px 14px; text-align:center; font-size:0.86rem; font-weight:900; color:#bbf7d2; }
+
+    /* Animacja zielonego ptaszka odhaczenia i płynnego znikania */
+    .kl-just-done { border-color:#4ade80 !important; background:linear-gradient(155deg,#185e3d,#112b38) !important; box-shadow:0 0 18px rgba(74,222,128,.45); }
+    .kl-done-ov { position:absolute; inset:0; z-index:3; background:rgba(12,56,36,.84); display:flex; align-items:center; justify-content:center; gap:8px; pointer-events:none; }
+    .kl-done-circle { width:34px; height:34px; border-radius:50%; background:linear-gradient(180deg,#5ef09b,#1ea35a); border:2.5px solid #0e1224; color:#062413; font-size:1.25rem; font-weight:900; display:flex; align-items:center; justify-content:center; box-shadow:0 3px 0 #0a4d28; animation:klCheckPop .42s cubic-bezier(.18,1.4,.35,1) both; }
+    .kl-done-txt { font-size:0.9rem; font-weight:900; color:#d8ffe8; letter-spacing:0.5px; text-shadow:0 1.5px 0 #0b2416; animation:klCheckPop .42s .06s cubic-bezier(.18,1.4,.35,1) both; }
+    .kl-vanish { opacity:0 !important; transform:scale(0.76) translateY(-10px) !important; pointer-events:none !important; }
+    @keyframes klCheckPop { 0% { transform:scale(0.25) rotate(-14deg); opacity:0; } 70% { transform:scale(1.16) rotate(4deg); opacity:1; } 100% { transform:scale(1) rotate(0); opacity:1; } }
   `;
-  document.head.appendChild(style);
 }
+
+const DONE_BADGE_HTML = '<div class="kl-done-ov"><span class="kl-done-circle">✓</span><span class="kl-done-txt">ZROBIONE!</span></div>';
 
 export function renderMissionsSection(hostEl, { onRewardClaimed } = {}) {
   if (!hostEl) return;
@@ -159,40 +169,106 @@ export function renderMissionsSection(hostEl, { onRewardClaimed } = {}) {
   const claimedC = pet.daily?.chestsClaimed || [];
   const claimedI = pet.islandChestsClaimed || [];
 
-  // Sortujemy zadania: gotowe do odbioru na samej górze, ukończone na dole!
-  const sortedMissions = [...DAILY_MISSIONS].sort((a, b) => {
-    const aDone = claimedM.includes(a.id) ? 2 : (a.get(pet) >= a.target ? 0 : 1);
-    const bDone = claimedM.includes(b.id) ? 2 : (b.get(pet) >= b.target ? 0 : 1);
-    return aDone - bDone;
-  });
+  // Pokazuj WYŁĄCZNIE nieodebrane + te, które właśnie zostały odebrane (do odegrania animacji ptaszka!)
+  const visibleChests = DAILY_CHESTS.filter((ch) => !claimedC.includes(ch.id) || pendingCheckAnim.has(`ch:${ch.id}`));
+  const chestsHtml = visibleChests.length
+    ? `<div class="kl-mis-chests" id="kl-mis-chests-grid">${visibleChests.map((ch) => {
+        const anim = pendingCheckAnim.has(`ch:${ch.id}`);
+        const ready = !anim && claimedM.length >= ch.need;
+        const rewardLabel = ch.shards >= DROP_SHARDS_NEEDED ? '🌟 3D Drop!' : `⭐ +${ch.shards}/${DROP_SHARDS_NEEDED} Drop`;
+        return `<div class="kl-mis-chest ${anim ? 'kl-just-done' : (ready ? 'ready' : '')}" ${anim ? `data-anim-key="ch:${ch.id}" data-anim-grid="chests"` : ''}>
+          <div style="font-size:1.5rem;">${ch.ico}</div>
+          <strong style="font-size:0.84rem;color:#ffe680;">${ch.name}</strong>
+          <span style="font-size:0.74rem;color:#c9d8f5;">${rewardLabel} • +${ch.emeralds}💎</span>
+          ${ready ? `<button type="button" class="kl-pou-btn kl-pou-btn-gold" data-claim-chest="${ch.id}">🎁 Otwórz!</button>` : `<span style="font-size:0.74rem;color:#9eb0d8;">${claimedM.length} / ${ch.need} zadań</span>`}
+          ${anim ? DONE_BADGE_HTML : ''}
+        </div>`;
+      }).join('')}</div>`
+    : '<div class="kl-mis-all-done">👑 Wszystkie 3 Skrzynie Dnia otwarte! Wróć jutro po nowe!</div>';
 
-  const chestsHtml = DAILY_CHESTS.map((ch) => {
-    const done = claimedC.includes(ch.id); const ready = !done && claimedM.length >= ch.need;
-    const rewardLabel = ch.shards >= DROP_SHARDS_NEEDED ? '🌟 3D Drop!' : `⭐ +${ch.shards}/${DROP_SHARDS_NEEDED} Drop`;
-    return `<div class="kl-mis-chest ${done ? 'done' : (ready ? 'ready' : '')}"><div style="font-size:1.5rem;">${ch.ico}</div><strong style="font-size:0.84rem;color:#ffe680;">${ch.name}</strong><span style="font-size:0.74rem;color:#c9d8f5;">${rewardLabel} • +${ch.emeralds}💎</span>${done ? '<span style="font-size:0.76rem;color:#8cf2ad;font-weight:900;">✓ Otwarta</span>' : (ready ? `<button type="button" class="kl-pou-btn kl-pou-btn-gold" data-claim-chest="${ch.id}">🎁 Otwórz!</button>` : `<span style="font-size:0.74rem;color:#9eb0d8;">${claimedM.length} / ${ch.need} zadań</span>`)}</div>`;
-  }).join('');
+  const visibleMissions = DAILY_MISSIONS
+    .filter((m) => !claimedM.includes(m.id) || pendingCheckAnim.has(`mis:${m.id}`))
+    .sort((a, b) => {
+      const aPri = pendingCheckAnim.has(`mis:${a.id}`) ? 0 : (a.get(pet) >= a.target ? 1 : 2);
+      const bPri = pendingCheckAnim.has(`mis:${b.id}`) ? 0 : (b.get(pet) >= b.target ? 1 : 2);
+      return aPri - bPri;
+    });
 
-  const missionsHtml = sortedMissions.map((m) => {
-    const cur = Math.min(m.target, m.get(pet)); const pct = Math.round(clamp((cur / m.target) * 100, 0, 100, 0));
-    const done = claimedM.includes(m.id); const ready = !done && cur >= m.target;
-    return `<div class="kl-mis-row ${done ? 'done' : (ready ? 'ready' : '')}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><strong style="font-size:0.83rem;color:#fff6df;">${m.ico} ${escapeHtml(m.title)}</strong><span style="font-size:0.73rem;color:#ffe680;white-space:nowrap;">⭐+${m.shards} • +${m.emeralds}💎</span></div><div class="kl-mis-bar"><div class="kl-mis-fill" style="width:${pct}%;"></div></div><div style="display:flex;justify-content:space-between;align-items:center;font-size:0.74rem;color:#b8c7ea;"><span>Postęp: ${cur} / ${m.target}</span>${done ? '<span style="color:#8cf2ad;font-weight:900;">✓ Odebrano</span>' : (ready ? `<button type="button" class="kl-pou-btn kl-pou-btn-gold" style="padding:5px 11px;font-size:0.76rem;" data-claim-mis="${m.id}">🎁 Odbierz</button>` : '<span>W toku</span>')}</div></div>`;
-  }).join('');
+  const missionsHtml = visibleMissions.length
+    ? `<div class="kl-mis-list" id="kl-mis-list-grid">${visibleMissions.map((m) => {
+        const anim = pendingCheckAnim.has(`mis:${m.id}`);
+        const cur = Math.min(m.target, m.get(pet)); const pct = Math.round(clamp((cur / m.target) * 100, 0, 100, 0));
+        const ready = !anim && cur >= m.target;
+        return `<div class="kl-mis-row ${anim ? 'kl-just-done' : (ready ? 'ready' : '')}" ${anim ? `data-anim-key="mis:${m.id}" data-anim-grid="missions"` : ''}>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="font-size:0.83rem;color:#fff6df;">${m.ico} ${escapeHtml(m.title)}</strong>
+            <span style="font-size:0.73rem;color:#ffe680;white-space:nowrap;">⭐+${m.shards} • +${m.emeralds}💎</span>
+          </div>
+          <div class="kl-mis-bar"><div class="kl-mis-fill" style="width:${pct}%;"></div></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.74rem;color:#b8c7ea;">
+            <span>Postęp: ${cur} / ${m.target}</span>
+            ${ready ? `<button type="button" class="kl-pou-btn kl-pou-btn-gold" style="padding:5px 11px;font-size:0.76rem;" data-claim-mis="${m.id}">🎁 Odbierz</button>` : '<span>W toku</span>'}
+          </div>
+          ${anim ? DONE_BADGE_HTML : ''}
+        </div>`;
+      }).join('')}</div>`
+    : '<div class="kl-mis-all-done">🌟 Brawo! Wszystkie dzisiejsze zadania zostały ukończone!</div>';
 
-  const islandChestsHtml = ISLANDS.map((isl) => {
+  // Wyspy pokazują tylko nieodebrane skrzynie (lub właśnie odhaczoną); gdy cała wyspa zrobiona -> znika!
+  const visibleIslands = ISLANDS.map((isl) => {
     const stars = getIslandStarsCount(pet, isl.id);
-    const btns = ISLAND_CHEST_TIERS.map((tier) => {
-      const key = `island${isl.id}_${tier.need}`; const done = claimedI.includes(key); const ready = !done && stars >= tier.need;
-      if (done) return `<span class="kl-pou-pill" style="opacity:.65;cursor:default;">✓ ${tier.need}⭐</span>`;
-      if (ready) return `<button type="button" class="kl-pou-btn kl-pou-btn-gold" style="padding:5px 10px;font-size:0.75rem;" data-claim-isl="${key}">${tier.ico} ${tier.need}⭐</button>`;
-      return `<span class="kl-pou-pill" style="opacity:.5;cursor:default;">🔒 ${tier.need}⭐</span>`;
-    }).join('');
-    return `<div class="kl-mis-row"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong style="font-size:0.83rem;color:#ffe680;">${isl.icon} ${escapeHtml(isl.shortName)}</strong><span style="font-size:0.76rem;color:#c9d6f2;">⭐ ${stars}</span></div><div class="kl-pou-row">${btns}</div></div>`;
-  }).join('');
+    const tiers = ISLAND_CHEST_TIERS.filter((t) => {
+      const k = `island${isl.id}_${t.need}`;
+      return !claimedI.includes(k) || pendingCheckAnim.has(`isl:${k}`);
+    });
+    return { isl, stars, tiers };
+  }).filter((x) => x.tiers.length > 0);
+
+  const islandsHtml = visibleIslands.length
+    ? `<div class="kl-mis-list">${visibleIslands.map(({ isl, stars, tiers }) => {
+        const justFinishedAll = tiers.every((t) => pendingCheckAnim.has(`isl:island${isl.id}_${t.need}`));
+        const btns = tiers.map((tier) => {
+          const key = `island${isl.id}_${tier.need}`;
+          const anim = pendingCheckAnim.has(`isl:${key}`);
+          const ready = !anim && stars >= tier.need;
+          if (anim) return `<span class="kl-pou-pill" style="background:#1ea35a;color:#fff;border-color:#4ade80;" data-anim-key="isl:${key}">✓ ${tier.need}⭐</span>`;
+          if (ready) return `<button type="button" class="kl-pou-btn kl-pou-btn-gold" style="padding:5px 10px;font-size:0.75rem;" data-claim-isl="${key}">${tier.ico} ${tier.need}⭐</button>`;
+          return `<span class="kl-pou-pill" style="opacity:.55;cursor:default;">🔒 ${tier.need}⭐</span>`;
+        }).join('');
+        return `<div class="kl-mis-row ${justFinishedAll ? 'kl-just-done' : ''}" ${justFinishedAll ? `data-anim-key="islrow:${isl.id}"` : ''}>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong style="font-size:0.83rem;color:#ffe680;">${isl.icon} ${escapeHtml(isl.shortName)}</strong><span style="font-size:0.76rem;color:#c9d6f2;">⭐ ${stars}</span></div>
+          <div class="kl-pou-row">${btns}</div>
+          ${justFinishedAll ? DONE_BADGE_HTML : ''}
+        </div>`;
+      }).join('')}</div>`
+    : '<div class="kl-mis-all-done">🏝️ Wszystkie Skrzynie Wysp zdobyte!</div>';
 
   hostEl.innerHTML = `
-    <div class="kl-mis-sec"><h4 class="kl-mis-h">🎁 Skrzynie Dnia (${claimedM.length}/12 zadań)</h4><div class="kl-mis-chests">${chestsHtml}</div></div>
-    <div class="kl-mis-sec"><h4 class="kl-mis-h">📋 Zadania Dzienne (zbieraj Odłamki ⭐ do 3D Dropu!)</h4><div class="kl-mis-list">${missionsHtml}</div></div>
-    <div class="kl-mis-sec"><h4 class="kl-mis-h">🏝️ Skrzynie Gwiazdek na Wyspach</h4><div class="kl-mis-list">${islandChestsHtml}</div></div>`;
+    <div class="kl-mis-sec"><h4 class="kl-mis-h">🎁 Skrzynie Dnia (ukończone: ${claimedM.length} / 12)</h4>${chestsHtml}</div>
+    <div class="kl-mis-sec"><h4 class="kl-mis-h">📋 Zadania Dzienne (pozostało: ${Math.max(0, DAILY_MISSIONS.length - claimedM.length)})</h4>${missionsHtml}</div>
+    <div class="kl-mis-sec"><h4 class="kl-mis-h">🏝️ Skrzynie Gwiazdek na Wyspach</h4>${islandsHtml}</div>`;
+
+  // Wyczyść kolejkę animacji (przy kolejnym wejściu odebranych elementów już NIE będzie!) i odpal płynne znikanie!
+  const animEls = [...hostEl.querySelectorAll('[data-anim-key]')];
+  pendingCheckAnim.clear();
+  animEls.forEach((el) => {
+    window.setTimeout(() => {
+      if (!el.isConnected) return;
+      el.classList.add('kl-vanish');
+      window.setTimeout(() => {
+        if (!el.isConnected) return;
+        const parent = el.parentElement;
+        const gridKind = el.dataset.animGrid;
+        el.remove();
+        if (parent && parent.children.length === 0) {
+          const msg = gridKind === 'chests'
+            ? '👑 Wszystkie 3 Skrzynie Dnia otwarte! Wróć jutro po nowe!'
+            : '🌟 Brawo! Wszystkie dzisiejsze zadania zostały ukończone!';
+          parent.outerHTML = `<div class="kl-mis-all-done">${msg}</div>`;
+        }
+      }, 370);
+    }, 680);
+  });
 
   hostEl.querySelectorAll('[data-claim-mis]').forEach((b) => b.addEventListener('click', () => {
     const m = DAILY_MISSIONS.find((x) => x.id === b.dataset.claimMis); if (!m) return;
@@ -200,9 +276,10 @@ export function renderMissionsSection(hostEl, { onRewardClaimed } = {}) {
     p.daily.missionsClaimed.push(m.id); p.emeralds += m.emeralds; p.xp += m.xp; p.level = calcLevelFromXp(p.xp);
     savePetState(p, true);
     const sh = addDropShards(m.shards, { level: 5, stars: 2 });
+    pendingCheckAnim.add(`mis:${m.id}`);
     syncCloudQuiet();
     openRewardRevealModal({
-      title: `ZADANIE UKOŃCZONE!`, icon: m.ico,
+      title: 'ZADANIE UKOŃCZONE!', icon: m.ico,
       lines: [`⭐ +${m.shards} Odłamek do 3D Dropu!`, `💎 +${m.emeralds} Szmaragdów`, `✨ +${m.xp} XP`],
       shardsAfter: sh.shardsAfter, dropReady: sh.dropsForged > 0,
       onClose: () => onRewardClaimed?.()
@@ -215,6 +292,7 @@ export function renderMissionsSection(hostEl, { onRewardClaimed } = {}) {
     p.daily.chestsClaimed.push(ch.id); p.emeralds += ch.emeralds; p.xp += ch.xp; p.level = calcLevelFromXp(p.xp);
     savePetState(p, true);
     const sh = addDropShards(ch.shards, { level: ch.need >= 10 ? 8 : 6, stars: 3 });
+    pendingCheckAnim.add(`ch:${ch.id}`);
     syncCloudQuiet();
     openRewardRevealModal({
       title: `OTWARTO: ${ch.name}!`, icon: ch.ico,
@@ -232,6 +310,7 @@ export function renderMissionsSection(hostEl, { onRewardClaimed } = {}) {
     p.islandChestsClaimed.push(b.dataset.claimIsl); p.emeralds += tier.emeralds; p.xp += tier.xp; p.level = calcLevelFromXp(p.xp);
     savePetState(p, true);
     const sh = addDropShards(tier.shards, { level: need >= 80 ? 9 : 6, stars: 3 });
+    pendingCheckAnim.add(`isl:${b.dataset.claimIsl}`);
     syncCloudQuiet();
     openRewardRevealModal({
       title: `SKRZYNIA WYSPY ${islId} (${need}⭐)!`, icon: tier.ico,
