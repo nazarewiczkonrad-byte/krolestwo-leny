@@ -1,55 +1,28 @@
 /**
- * Królestwo Leny — Główny Silnik Gier 60fps (v8.22: ZERO ekranu "Obróć telefon" + ZERO banera Fullscreen)
- * 100% klinicznie czyste Canvas 2D | ZERO dźwięku | Delikatna haptyka + izolowana tura Rodzica
+ * Królestwo Leny — Główny Silnik Gier 60fps (v9.07: Game Feel, Hit-Stop, Finał 10s ×2 & Rekord NA ŻYWO)
+ * 100% klinicznie czyste Canvas 2D | ZERO dźwięku | ZERO banera Fullscreen | 9 gier PL w 100% sterylnych
  */
 
 import {
-  clamp,
-  getActiveProfile,
-  loadDeviceCalibration,
-  loadParentConfig,
-  loadPetState,
-  savePetState,
-  loadSessions,
-  saveSession,
-  updateSession,
-  loadUiState,
-  getPlBestThreshold,
-  recordCompletedRoundProgress,
-  recordFamilyCupResult,
-  DROP_SHARDS_NEEDED
+  clamp, getActiveProfile, loadDeviceCalibration, loadParentConfig,
+  loadPetState, savePetState, loadSessions, saveSession, updateSession,
+  loadUiState, getPlBestThreshold, recordCompletedRoundProgress,
+  recordFamilyCupResult, DROP_SHARDS_NEEDED
 } from './storage.js';
 import {
-  CW,
-  CH,
-  computePalette,
-  computeSizeMult,
-  getLevelProfile,
-  getEstimatedDistanceCm,
-  clearBoard,
-  drawFusionAnchors,
-  drawTimeBar,
-  drawFusionTarget,
-  drawCircle
+  CW, CH, computePalette, computeSizeMult, getLevelProfile, getEstimatedDistanceCm,
+  clearBoard, drawFusionAnchors, drawTimeBar, drawFusionTarget, drawCircle
 } from './optics.js';
 import { createRoundTelemetry, detectDeviceType } from './telemetry.js';
 import {
-  checkPreRoundSafety,
-  openFourShapeTestModal,
-  openPatchSelfCheckModal,
-  openBreak202020Modal,
-  openDailyLimitModal,
-  createVisibilityGuard
+  checkPreRoundSafety, openFourShapeTestModal, openPatchSelfCheckModal,
+  openBreak202020Modal, openDailyLimitModal, createVisibilityGuard
 } from './safety.js';
 import {
-  isHapticsEnabled,
-  toggleHaptics,
-  hapticTap,
-  hapticHit,
-  hapticFusion,
-  hapticWin,
-  stopHaptics
+  isHapticsEnabled, toggleHaptics, hapticTap, hapticHit,
+  hapticCombo, hapticRecord, hapticFusion, hapticWin, stopHaptics
 } from './haptics.js';
+import { createGameFeel } from './game_feel.js';
 import { openStarDropModal } from './drops.js';
 
 let activeEngineDestroy = null;
@@ -124,12 +97,16 @@ function ensureEngineStyles() {
   style.textContent = `
     #game-stage { position:fixed; inset:0; z-index:9999; background:#060606; display:flex; flex-direction:column; align-items:center; justify-content:center; overscroll-behavior:none; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; overflow:hidden; color:#f8f5ec; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
     #game-stage.kl-hide-cursor { cursor:none; }
-    .kl-eng-hud { position:absolute; top:0; left:0; right:0; height:46px; padding:6px 14px; display:flex; align-items:center; justify-content:space-between; gap:8px; background:rgba(8,10,18,.84); border-bottom:1px solid rgba(255,255,255,.12); z-index:4; }
-    .kl-eng-hud-left { display:flex; align-items:center; gap:8px; flex:1 1 auto; min-width:0; }
-    .kl-eng-hud-right { display:flex; align-items:center; gap:7px; flex:0 0 auto; flex-wrap:nowrap; }
-    .kl-eng-title { font-weight:800; font-size:0.86rem; color:#e6e6e6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .kl-eng-stat { font-size:0.8rem; font-weight:700; color:#cfcfcf; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .kl-eng-hud { position:absolute; top:0; left:0; right:0; height:46px; padding:6px 12px; display:flex; align-items:center; justify-content:space-between; gap:7px; background:rgba(8,10,18,.86); border-bottom:1px solid rgba(255,255,255,.12); z-index:4; }
+    .kl-eng-hud-left { display:flex; align-items:center; gap:7px; flex:1 1 auto; min-width:0; }
+    .kl-eng-hud-right { display:flex; align-items:center; gap:6px; flex:0 0 auto; flex-wrap:nowrap; }
+    .kl-eng-title { font-weight:800; font-size:0.84rem; color:#e6e6e6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .kl-eng-stat { font-size:0.79rem; font-weight:700; color:#cfcfcf; font-variant-numeric:tabular-nums; white-space:nowrap; }
     .kl-eng-locks { font-size:0.82rem; letter-spacing:1px; white-space:nowrap; }
+    .kl-eng-gf { padding:2px 8px; border-radius:999px; font-size:0.7rem; font-weight:900; white-space:nowrap; letter-spacing:0.2px; }
+    .kl-eng-gf-best { background:rgba(255,255,255,.1); border:1px solid rgba(255,224,71,.42); color:#ffe680; }
+    .kl-eng-gf-rush { background:rgba(245,158,11,.24); border:1px solid #fbbf24; color:#fde68a; }
+    .kl-eng-gf-rec { background:rgba(34,197,94,.26); border:1px solid #4ade80; color:#bbf7d2; }
     .kl-eng-hbtn { appearance:none; border:1px solid rgba(255,255,255,.25); background:rgba(24,30,48,.92); color:#f0f0f0; border-radius:10px; padding:6px 10px; font-size:0.8rem; font-weight:700; cursor:pointer; touch-action:manipulation; white-space:nowrap; }
     .kl-eng-hbtn-ico { padding:5px 8px; font-size:0.9rem; line-height:1.1; }
     .kl-eng-canvas-shell { width:100%; height:100%; padding:52px 18px 18px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; }
@@ -147,6 +124,7 @@ function ensureEngineStyles() {
     .kl-eng-kpi-v { font-size:0.96rem; font-weight:800; color:#ffe5a3; margin-top:2px; }
     .kl-eng-rewards { display:flex; justify-content:center; flex-wrap:wrap; gap:7px; margin:8px 0; }
     .kl-eng-pill { padding:4px 10px; border-radius:999px; background:rgba(246,206,114,.16); border:1px solid rgba(246,206,114,.45); color:#ffe7ac; font-size:0.8rem; font-weight:800; }
+    .kl-eng-pill-hot { background:rgba(34,197,94,.22); border-color:#4ade80; color:#bbf7d2; }
     .kl-eng-faces { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:6px 0 10px; }
     .kl-eng-face { appearance:none; border:1.5px solid rgba(255,255,255,.2); background:rgba(16,24,48,.88); color:#eef3ff; border-radius:11px; padding:7px 4px; font-size:0.78rem; font-weight:700; cursor:pointer; touch-action:manipulation; }
     .kl-eng-face.active { background:linear-gradient(180deg,rgba(243,196,95,.28),rgba(204,145,41,.34)); border-color:#ffd978; color:#fff3cf; }
@@ -168,11 +146,7 @@ function ensureEngineStyles() {
 }
 
 export function stopActiveGameSession() {
-  if (typeof activeEngineDestroy === 'function') {
-    const fn = activeEngineDestroy;
-    activeEngineDestroy = null;
-    fn();
-  }
+  if (typeof activeEngineDestroy === 'function') { const fn = activeEngineDestroy; activeEngineDestroy = null; fn(); }
 }
 
 export function launchGameSession(options = {}) {
@@ -181,55 +155,18 @@ export function launchGameSession(options = {}) {
     versusParent = false, duelRole = 'lena', lenaDuelResult = null,
     onExit = null, onSessionSaved = null, onCloudSyncNeeded = null, onConfigChanged = null, onSwitchMode = null
   } = options;
-
   if (!game || typeof game !== 'object' || !game.id) { onExit?.({ error: 'Brak obiektu gry.' }); return; }
 
   const isParentDuelTurn = versusParent && duelRole === 'parent';
   const mode = (game.mode === 'patch' || therapyMode === 'patch') ? 'patch' : 'dichoptic';
-
   if (!isParentDuelTurn) {
     const gate = checkPreRoundSafety(mode);
-    if (gate.status === 'daily_limit') {
-      openDailyLimitModal({
-        therapyMode: mode,
-        onBonusAdded: () => { onConfigChanged?.(); launchGameSession(options); },
-        onSwitchMode: (otherMode) => { onSwitchMode?.(otherMode); onExit?.({ switchedMode: otherMode }); },
-        onClose: () => onExit?.({ blockedBy: 'daily_limit' })
-      });
-      return;
-    }
-    if (gate.status === 'break_202020') {
-      openBreak202020Modal({
-        onComplete: () => { onConfigChanged?.(); launchGameSession(options); },
-        onSkipByParent: () => { onConfigChanged?.(); launchGameSession(options); }
-      });
-      return;
-    }
-    if (gate.status === 'patch_check') {
-      openPatchSelfCheckModal({
-        onPass: () => launchGameSession(options),
-        onSwitchToDichoptic: () => { onSwitchMode?.('dichoptic'); onExit?.({ switchedMode: 'dichoptic' }); },
-        onCancel: () => onExit?.({ cancelledTest: true })
-      });
-      return;
-    }
-    if (gate.status === 'four_shape_test') {
-      openFourShapeTestModal({
-        onPass: () => launchGameSession(options),
-        onContrastLowered: () => onConfigChanged?.(),
-        onSwitchToPatch: () => { onSwitchMode?.('patch'); onExit?.({ switchedMode: 'patch' }); },
-        onCancel: () => onExit?.({ cancelledTest: true })
-      });
-      return;
-    }
+    if (gate.status === 'daily_limit') { openDailyLimitModal({ therapyMode: mode, onBonusAdded: () => { onConfigChanged?.(); launchGameSession(options); }, onSwitchMode: (m) => { onSwitchMode?.(m); onExit?.({ switchedMode: m }); }, onClose: () => onExit?.({ blockedBy: 'daily_limit' }) }); return; }
+    if (gate.status === 'break_202020') { openBreak202020Modal({ onComplete: () => { onConfigChanged?.(); launchGameSession(options); }, onSkipByParent: () => { onConfigChanged?.(); launchGameSession(options); } }); return; }
+    if (gate.status === 'patch_check') { openPatchSelfCheckModal({ onPass: () => launchGameSession(options), onSwitchToDichoptic: () => { onSwitchMode?.('dichoptic'); onExit?.({ switchedMode: 'dichoptic' }); }, onCancel: () => onExit?.({ cancelledTest: true }) }); return; }
+    if (gate.status === 'four_shape_test') { openFourShapeTestModal({ onPass: () => launchGameSession(options), onContrastLowered: () => onConfigChanged?.(), onSwitchToPatch: () => { onSwitchMode?.('patch'); onExit?.({ switchedMode: 'patch' }); }, onCancel: () => onExit?.({ cancelledTest: true }) }); return; }
   }
-
-  startStage({
-    game, level: Math.round(clamp(level, 1, 10, 1)),
-    durationSec: versusParent ? 30 : durationSec,
-    therapyMode: mode, versusParent, duelRole, lenaDuelResult,
-    onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode
-  });
+  startStage({ game, level: Math.round(clamp(level, 1, 10, 1)), durationSec: versusParent ? 30 : durationSec, therapyMode: mode, versusParent, duelRole, lenaDuelResult, onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode });
 }
 
 function shouldOfferAutoEase(gameId, therapyMode, level, currentAcc) {
@@ -243,20 +180,16 @@ function shouldOfferAutoEase(gameId, therapyMode, level, currentAcc) {
 }
 
 function startStage({ game, level, durationSec, therapyMode, versusParent, duelRole, lenaDuelResult, onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode }) {
-  stopActiveGameSession();
-  ensureEngineStyles();
-
-  const parentCfg = loadParentConfig();
-  const deviceCal = loadDeviceCalibration();
-  const profile = getActiveProfile();
+  stopActiveGameSession(); ensureEngineStyles();
+  const parentCfg = loadParentConfig(); const deviceCal = loadDeviceCalibration(); const profile = getActiveProfile();
   const isParentDuelTurn = versusParent && duelRole === 'parent';
   const visualMode = isParentDuelTurn ? 'patch' : therapyMode;
-  const isPatchVisual = visualMode === 'patch';
-  const isPlGame = Boolean(game.isPlGame);
+  const isPatchVisual = visualMode === 'patch'; const isPlGame = Boolean(game.isPlGame);
   const scoringMode = game.scoringMode === 'staircase' ? 'staircase' : 'standard';
-  const deviceType = detectDeviceType(null);
-  const distCm = getEstimatedDistanceCm(deviceType === 'Dotyk');
+  const deviceType = detectDeviceType(null); const distCm = getEstimatedDistanceCm(deviceType === 'Dotyk');
   const petBefore = loadPetState();
+  const starKey = (therapyMode === 'patch' && !isPlGame) ? `${game.id}__patch` : game.id;
+  const prevBestScore = Number(petBefore.bestScores?.[starKey]?.score) || 0;
   const plSeedThreshold = isPlGame && game.plKey ? getPlBestThreshold(petBefore, game.plKey, deviceType) : null;
   const roundSec = Math.round(clamp(durationSec || game.defaultDurationSec || parentCfg.roundDurationSec || 45, 15, 120, 45));
 
@@ -271,37 +204,32 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   const storyHook = GAME_STORIES[game.id] || 'Powodzenia w kolejnej magicznej przygodzie!';
 
   const stage = document.createElement('div');
-  stage.id = 'game-stage';
-  stage.style.background = palette.bg;
+  stage.id = 'game-stage'; stage.style.background = palette.bg;
   stage.innerHTML = `
     <div class="kl-eng-hud">
       <div class="kl-eng-hud-left">
         <span class="kl-eng-title">${turnTag}${therapyMode === 'patch' && !versusParent ? '🩹 ' : ''}${escapeHtml(game.icon || '🎮')} ${escapeHtml(game.name || 'Gra')} • Poz. ${level}</span>
-        ${isPlGame ? `<span class="kl-eng-locks" id="kl-hud-locks">${renderLocksStr(0)}</span>` : ''}
+        ${isPlGame ? `<span class="kl-eng-locks" id="kl-hud-locks">${renderLocksStr(0)}</span>` : '<span class="kl-eng-gf hidden" id="kl-hud-gf"></span>'}
         ${(parentCfg.testMode || isParentDuelTurn) ? '<span class="kl-eng-stat" style="color:#ffd27d;">[TEST]</span>' : ''}
       </div>
       <div class="kl-eng-hud-right">
         <span class="kl-eng-stat" id="kl-hud-time">${roundSec} s</span>
         <span class="kl-eng-stat" id="kl-hud-score">${isPlGame ? 'Próby: 0' : 'Pkt: 0'}</span>
         <span class="kl-eng-stat" id="kl-hud-acc">0%</span>
-        <button type="button" class="kl-eng-hbtn kl-eng-hbtn-ico" id="kl-hud-haptics" aria-label="Wibracje" aria-pressed="${String(hapticsOn)}" title="Delikatne wibracje (wł./wył.)">${hapticsOn ? '📳' : '📴'}</button>
+        <button type="button" class="kl-eng-hbtn kl-eng-hbtn-ico" id="kl-hud-haptics" aria-label="Wibracje" aria-pressed="${String(hapticsOn)}">${hapticsOn ? '📳' : '📴'}</button>
         <button type="button" class="kl-eng-hbtn" id="kl-hud-pause">⏸ Pauza</button>
       </div>
     </div>
     <div class="kl-eng-canvas-shell"><canvas id="kl-game-canvas" width="${CW}" height="${CH}"></canvas></div>
     <div class="kl-eng-overlay hidden" id="kl-eng-overlay"></div>`;
   document.body.appendChild(stage);
-
   try { window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ }
 
-  const canvas = stage.querySelector('#kl-game-canvas');
-  const ctx = canvas.getContext('2d');
+  const canvas = stage.querySelector('#kl-game-canvas'); const ctx = canvas.getContext('2d');
   const overlay = stage.querySelector('#kl-eng-overlay');
-  const hudTime = stage.querySelector('#kl-hud-time');
-  const hudScore = stage.querySelector('#kl-hud-score');
-  const hudAcc = stage.querySelector('#kl-hud-acc');
-  const hudLocks = stage.querySelector('#kl-hud-locks');
-  const hudHaptics = stage.querySelector('#kl-hud-haptics');
+  const hudTime = stage.querySelector('#kl-hud-time'); const hudScore = stage.querySelector('#kl-hud-score');
+  const hudAcc = stage.querySelector('#kl-hud-acc'); const hudLocks = stage.querySelector('#kl-hud-locks');
+  const hudGf = stage.querySelector('#kl-hud-gf'); const hudHaptics = stage.querySelector('#kl-hud-haptics');
 
   let sizeMult = 1;
   const telemetry = createRoundTelemetry({
@@ -310,6 +238,12 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     plSeedThreshold, selfCheckPassed: true, pxPerMm: deviceCal.pxPerMm, gamma: deviceCal.gamma, distCm,
     rightEyeContrast: palette.rightEyeContrastPct, targetContrastPct: palette.targetContrastPct,
     profileName: profile.name, bgMode: palette.bgMode, rolesSwapped: palette.rolesSwapped
+  });
+
+  const gameFeel = createGameFeel({
+    isPlGame, isParentDuelTurn, versusParent, bestScore: prevBestScore, roundSec, CW, CH, hudBadgeEl: hudGf,
+    onNewRecord: () => hapticRecord(),
+    onRushStart: () => hapticFusion()
   });
 
   let state = 'countdown'; let stateBeforeInterrupt = 'countdown';
@@ -328,15 +262,20 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
       if (state !== 'playing') return;
       const before = telemetry.getLiveStats();
       const opts = typeof arg === 'number' ? { points: arg } : (arg && typeof arg === 'object' ? { ...arg } : { points: 1 });
+      const rem = Math.max(0, roundSec - elapsedSec);
+      const gf = gameFeel.onHit({ x: opts.x ?? input.px ?? lastActX, y: opts.y ?? input.py ?? lastActY, points: opts.points ?? 1, isFusion: Boolean(opts.isFusion), remainingSec: rem });
+      if (!isPlGame) opts.points = gf.boostedPoints;
       opts.elapsedRatio = roundSec > 0 ? clamp(elapsedSec / roundSec, 0, 1, 0) : 0;
       telemetry.recordHit(opts);
       const after = telemetry.getLiveStats();
       const unlockedLock = isPlGame && after.attempts <= 20 && Math.floor(after.attempts / 4) > Math.floor(before.attempts / 4);
       if (opts.isFusion || unlockedLock) hapticFusion();
+      else if (gf.combo >= 5) hapticCombo(gf.combo);
       else hapticHit();
     },
     miss(arg) {
       if (state !== 'playing') return;
+      gameFeel.onMiss();
       const before = telemetry.getLiveStats();
       const opts = arg && typeof arg === 'object' ? { ...arg } : {};
       opts.elapsedRatio = roundSec > 0 ? clamp(elapsedSec / roundSec, 0, 1, 0) : 0;
@@ -352,25 +291,14 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     markActive(modeHint) { if (state === 'playing') telemetry.recordAction(performance.now(), modeHint || input.mode); }
   };
 
-  function refreshSizeMult() {
-    const rect = canvas.getBoundingClientRect();
-    sizeMult = computeSizeMult(deviceCal.pxPerMm, rect.width || CW);
-    api.sizeMult = sizeMult;
-  }
+  function refreshSizeMult() { const rect = canvas.getBoundingClientRect(); sizeMult = computeSizeMult(deviceCal.pxPerMm, rect.width || CW); api.sizeMult = sizeMult; }
   refreshSizeMult();
-
   try { game.init?.(api); } catch (err) { cleanup(); onExit?.({ error: err?.message || 'Błąd inicjalizacji gry.' }); return; }
 
-  const updateCursorVisibility = () => {
-    const hide = (state === 'playing' || state === 'countdown') && input.mode !== 'touch' && !isPlGame;
-    stage.classList.toggle('kl-hide-cursor', hide);
-  };
-
+  const updateCursorVisibility = () => { stage.classList.toggle('kl-hide-cursor', (state === 'playing' || state === 'countdown') && input.mode !== 'touch' && !isPlGame); };
   function mapClientToCanvas(clientX, clientY, pType) {
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return { x: CW / 2, y: CH / 2 };
-    let x = ((clientX - rect.left) / rect.width) * CW;
-    let y = ((clientY - rect.top) / rect.height) * CH;
+    const rect = canvas.getBoundingClientRect(); if (!rect.width || !rect.height) return { x: CW / 2, y: CH / 2 };
+    let x = ((clientX - rect.left) / rect.width) * CW; let y = ((clientY - rect.top) / rect.height) * CH;
     if (pType === 'touch' && game.controls === 'xy') y -= 34;
     return { x: clamp(x, 0, CW, CW / 2), y: clamp(y, 0, CH, CH / 2) };
   }
@@ -378,31 +306,26 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   function startSummaryConfetti(confettiCanvas) {
     if (!confettiCanvas) return;
     if (confettiRafId !== null) { window.cancelAnimationFrame(confettiRafId); confettiRafId = null; }
-    const cctx = confettiCanvas.getContext('2d');
-    if (!cctx) return;
+    const cctx = confettiCanvas.getContext('2d'); if (!cctx) return;
     const w = Math.max(300, Math.round(overlay.clientWidth || window.innerWidth || 640));
     const h = Math.max(240, Math.round(overlay.clientHeight || window.innerHeight || 480));
     confettiCanvas.width = w; confettiCanvas.height = h;
     const colors = ['#ffd978', '#68e09e', '#78c6ff', '#ff8cb8', '#c7a2ff'];
     const parts = Array.from({ length: 56 }, (_, idx) => ({
       x: (w * ((idx + 0.5) / 56)) + (Math.random() - 0.5) * 28, y: -15 - Math.random() * 140,
-      vx: (Math.random() - 0.5) * 90, vy: 110 + Math.random() * 150,
-      rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 8,
-      w: 6 + Math.random() * 6, h: 4 + Math.random() * 5,
-      color: colors[idx % colors.length], life: 2.8 + Math.random() * 1.1
+      vx: (Math.random() - 0.5) * 90, vy: 110 + Math.random() * 150, rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 8,
+      w: 6 + Math.random() * 6, h: 4 + Math.random() * 5, color: colors[idx % colors.length], life: 2.8 + Math.random() * 1.1
     }));
     let prev = performance.now();
     const step = (nowMs) => {
       if (destroyed || !confettiCanvas.isConnected) { confettiRafId = null; return; }
       const dt = Math.min(0.04, Math.max(0, (nowMs - prev) / 1000)); prev = nowMs;
-      cctx.clearRect(0, 0, w, h);
-      let alive = 0;
+      cctx.clearRect(0, 0, w, h); let alive = 0;
       for (let i = 0; i < parts.length; i += 1) {
         const p = parts[i]; p.life -= dt; if (p.life <= 0 || p.y > h + 20) continue; alive += 1;
         p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 85 * dt; p.rot += p.vrot * dt;
         cctx.save(); cctx.globalAlpha = clamp(p.life / 0.8, 0, 0.88, 0.88);
-        cctx.translate(p.x, p.y); cctx.rotate(p.rot); cctx.fillStyle = p.color;
-        cctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); cctx.restore();
+        cctx.translate(p.x, p.y); cctx.rotate(p.rot); cctx.fillStyle = p.color; cctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); cctx.restore();
       }
       if (alive > 0) confettiRafId = window.requestAnimationFrame(step); else confettiRafId = null;
     };
@@ -415,27 +338,19 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     overlay.querySelector('#kl-btn-resume')?.addEventListener('click', resumeGame);
     overlay.querySelector('#kl-btn-abort')?.addEventListener('click', abortAndExit);
   }
-
   function pauseGame(reasonText = '') {
     if (state === 'finished' || state === 'paused') return;
     stopHaptics(); stateBeforeInterrupt = state; state = 'paused';
     telemetry.pause(performance.now()); updateCursorVisibility(); showPauseOverlay(reasonText);
   }
-
   function resumeGame() {
     if (state !== 'paused') return;
     overlay.classList.add('hidden'); overlay.innerHTML = '';
     state = stateBeforeInterrupt; lastFrameRaw = performance.now();
     telemetry.resume(lastFrameRaw); updateCursorVisibility();
   }
-
-  function onStageResize() {
-    refreshSizeMult();
-    try { window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ }
-  }
-
+  function onStageResize() { refreshSizeMult(); try { window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ } }
   function abortAndExit() { stopHaptics(); telemetry.markAborted(); cleanup(); onExit?.({ aborted: true }); }
-
   function triggerCloudSync(sessionId, immediate = false) {
     if (typeof onCloudSyncNeeded !== 'function') return;
     if (cloudSyncTimerId !== null) { window.clearTimeout(cloudSyncTimerId); cloudSyncTimerId = null; }
@@ -446,7 +361,6 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   function finishRound() {
     if (roundFinishedLock) return;
     roundFinishedLock = true; state = 'finished'; updateCursorVisibility();
-
     const plMetrics = (isPlGame && typeof game.getPlMetrics === 'function') ? game.getPlMetrics() : null;
     const result = telemetry.finalize({ durationSec: roundSec, nowMs: performance.now(), plMetrics });
     const session = result.session;
@@ -460,7 +374,6 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
       const lenaWon = lenaScore > parentScore; const tie = lenaScore === parentScore;
       const cupPet = recordFamilyCupResult(lenaWon ? 'lena' : (tie ? 'tie' : 'parent'));
       triggerCloudSync('duel', false);
-
       overlay.classList.remove('hidden');
       overlay.innerHTML = `
         <canvas class="kl-eng-confetti" id="kl-eng-confetti"></canvas>
@@ -478,10 +391,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
           </div>
         </div>`;
       startSummaryConfetti(overlay.querySelector('#kl-eng-confetti'));
-      overlay.querySelector('#kl-duel-rematch')?.addEventListener('click', () => {
-        cleanup();
-        launchGameSession({ game, level, durationSec, therapyMode, versusParent: true, duelRole: 'lena', onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode });
-      });
+      overlay.querySelector('#kl-duel-rematch')?.addEventListener('click', () => { cleanup(); launchGameSession({ game, level, durationSec, therapyMode, versusParent: true, duelRole: 'lena', onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode }); });
       overlay.querySelector('#kl-duel-exit')?.addEventListener('click', () => { cleanup(); onExit?.({ duelFinished: true }); });
       return;
     }
@@ -493,15 +403,14 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     if (!parentCfg.testMode && result.valid) {
       saveSession(session); savedLocally = true;
       reward = recordCompletedRoundProgress({
-        gameId: game.id, level, durationSec: roundSec, therapyMode, isPlGame, plKey: game.plKey || null,
+        gameId: game.id, gameName: game.name, level, durationSec: roundSec, therapyMode, isPlGame, plKey: game.plKey || null,
         plThresholdValue: session.plThresholdValue, deviceType: session.deviceType, dataQuality: session.dataQuality,
         hits: session.hits, fusionHits: result.fusionHits, accuracyPct: session.accuracyPct,
         starsEarned: session.starsEarned, score: session.score, maxCombo: session.maxCombo,
         medianReactionMs: session.medianReactionMs, avgReactionMs: session.avgReactionMs, plLocks
       });
       if (unlockedAll5Locks) { const p = loadPetState(); p.emeralds += 5; savePetState(p, true); reward.emeraldGain += 5; }
-      onSessionSaved?.({ session, reward });
-      triggerCloudSync(session.id, false);
+      onSessionSaved?.({ session, reward }); triggerCloudSync(session.id, false);
     }
 
     const queuedDrop = reward?.queuedDrop || null;
@@ -524,8 +433,9 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
 
     const starsStr = session.starsEarned > 0 ? '⭐'.repeat(session.starsEarned) + '☆'.repeat(3 - session.starsEarned) : '☆☆☆';
     const unlockedNext = savedLocally && session.starsEarned >= 1 && level < 10;
-    const shardPill = reward && reward.shardsGain > 0 && !queuedDrop
-      ? `<span class="kl-eng-pill">⭐ +${reward.shardsGain} Odłamek (${reward.shardsAfter}/${DROP_SHARDS_NEEDED})</span>` : '';
+    const shardPill = reward && reward.shardsGain > 0 && !queuedDrop ? `<span class="kl-eng-pill">⭐ +${reward.shardsGain} Odłamek (${reward.shardsAfter}/${DROP_SHARDS_NEEDED})</span>` : '';
+    const recordPill = reward?.newScoreRecord ? '<span class="kl-eng-pill kl-eng-pill-hot">🔥 NOWY REKORD PKT!</span>' : '';
+    const freezePill = reward?.streakSavedByFreeze ? '<span class="kl-eng-pill">❄️ Tarcza uratowała serię!</span>' : '';
 
     overlay.classList.remove('hidden');
     overlay.innerHTML = `
@@ -543,7 +453,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
           <div class="kl-eng-kpi"><div class="kl-eng-kpi-k">Reakcja (med.)</div><div class="kl-eng-kpi-v">${session.medianReactionMs ? `${session.medianReactionMs} ms` : '—'}</div></div>
           <div class="kl-eng-kpi"><div class="kl-eng-kpi-k">Punkty</div><div class="kl-eng-kpi-v">${session.score}</div></div>
         </div>
-        ${reward ? `<div class="kl-eng-rewards"><span class="kl-eng-pill">+${reward.xpGain} XP</span><span class="kl-eng-pill">+${reward.emeraldGain} 💎</span>${shardPill}${reward.leveledUp ? `<span class="kl-eng-pill">🎉 Poz. ${reward.levelAfter}!</span>` : ''}${unlockedNext ? `<span class="kl-eng-pill">🔓 Poz. ${level + 1}!</span>` : ''}</div>` : ''}
+        ${reward ? `<div class="kl-eng-rewards">${recordPill}${freezePill}<span class="kl-eng-pill">+${reward.xpGain} XP</span><span class="kl-eng-pill">+${reward.emeraldGain} 💎</span>${shardPill}${reward.leveledUp ? `<span class="kl-eng-pill">🎉 Poz. ${reward.levelAfter}!</span>` : ''}${unlockedNext ? `<span class="kl-eng-pill">🔓 Poz. ${level + 1}!</span>` : ''}</div>` : ''}
         ${queuedDrop ? '<div style="margin:6px 0;"><button type="button" class="kl-eng-btn kl-eng-btn-drop" id="kl-fin-drop">🌟 7/7 Odłamków! Otwórz 3D Gwiezdny Drop!</button></div>' : ''}
         ${pouStatusLine ? `<div class="kl-eng-pou">${escapeHtml(pouStatusLine)}</div>` : ''}
         ${savedLocally ? `<div style="font-size:0.8rem;color:#c8d5f0;font-weight:700;margin-bottom:4px;">Jak się czują Twoje oczy?</div><div class="kl-eng-faces"><button type="button" class="kl-eng-face active" data-fat="1">😄 Świeże</button><button type="button" class="kl-eng-face" data-fat="2">🙂 OK</button><button type="button" class="kl-eng-face" data-fat="4">🥱 Zmęczone</button><button type="button" class="kl-eng-face" data-fat="5">😵 Podwójne</button></div>` : ''}
@@ -559,37 +469,21 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
       </div>`;
 
     if (result.valid) startSummaryConfetti(overlay.querySelector('#kl-eng-confetti'));
-
     const dropBtn = overlay.querySelector('#kl-fin-drop');
     dropBtn?.addEventListener('click', () => {
       hapticTap(); dropBtn.disabled = true;
-      openStarDropModal({
-        drop: queuedDrop, glassesMode: loadUiState().glassesMode || therapyMode,
-        onComplete: () => { dropBtn.textContent = '✅ Gwiezdny Drop otwarty!'; onConfigChanged?.(); }
-      });
+      openStarDropModal({ drop: queuedDrop, glassesMode: loadUiState().glassesMode || therapyMode, onComplete: () => { dropBtn.textContent = '✅ Gwiezdny Drop otwarty!'; onConfigChanged?.(); } });
     });
-
     overlay.querySelectorAll('[data-fat]').forEach((btn) => btn.addEventListener('click', () => {
       hapticTap(); const f = Number(btn.dataset.fat) || 1;
       overlay.querySelectorAll('[data-fat]').forEach((b) => b.classList.toggle('active', Number(b.dataset.fat) === f));
       if (savedLocally) { updateSession(session.id, { fatigue: f, synced: false }); triggerCloudSync(session.id, true); }
     }));
-
     overlay.querySelector('#kl-duel-next')?.addEventListener('click', () => {
-      if (savedLocally) triggerCloudSync(session.id, true);
-      cleanup();
-      launchGameSession({
-        game, level, durationSec, therapyMode, versusParent: true, duelRole: 'parent',
-        lenaDuelResult: { score: session.score, accuracyPct: session.accuracyPct },
-        onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode
-      });
+      if (savedLocally) triggerCloudSync(session.id, true); cleanup();
+      launchGameSession({ game, level, durationSec, therapyMode, versusParent: true, duelRole: 'parent', lenaDuelResult: { score: session.score, accuracyPct: session.accuracyPct }, onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode });
     });
-
-    const relaunch = (nextLvl) => {
-      if (savedLocally) triggerCloudSync(session.id, true);
-      cleanup();
-      launchGameSession({ game, level: nextLvl, durationSec, therapyMode, onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode });
-    };
+    const relaunch = (nextLvl) => { if (savedLocally) triggerCloudSync(session.id, true); cleanup(); launchGameSession({ game, level: nextLvl, durationSec, therapyMode, onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode }); };
     overlay.querySelector('#kl-fin-ease')?.addEventListener('click', () => relaunch(level - 1));
     overlay.querySelector('#kl-fin-next')?.addEventListener('click', () => relaunch(level + 1));
     overlay.querySelector('#kl-fin-again')?.addEventListener('click', () => relaunch(level));
@@ -597,10 +491,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   }
 
   const onContextMenu = (e) => e.preventDefault();
-  const onTouchBlock = (e) => {
-    if (state === 'finished') return;
-    if (!e.target?.closest?.('button, .kl-eng-overlay, .kl-drp-overlay')) e.preventDefault();
-  };
+  const onTouchBlock = (e) => { if (state !== 'finished' && !e.target?.closest?.('button, .kl-eng-overlay, .kl-drp-overlay')) e.preventDefault(); };
   const onMouseMove = (e) => {
     if (state !== 'playing' && state !== 'countdown') return;
     input.mode = 'mouse'; const pos = mapClientToCanvas(e.clientX, e.clientY, 'mouse');
@@ -616,8 +507,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   };
   const onPointerMove = (e) => {
     if (e.pointerType !== 'touch' || (state !== 'playing' && state !== 'countdown')) return;
-    input.mode = 'touch'; const pos = mapClientToCanvas(e.clientX, e.clientY, 'touch');
-    input.px = pos.x; input.py = pos.y;
+    input.mode = 'touch'; const pos = mapClientToCanvas(e.clientX, e.clientY, 'touch'); input.px = pos.x; input.py = pos.y;
     if (state === 'playing' && Math.hypot(pos.x - lastActX, pos.y - lastActY) > 8) { lastActX = pos.x; lastActY = pos.y; telemetry.recordAction(performance.now(), 'touch'); }
   };
   const onPointerUp = () => { input.down = false; };
@@ -639,48 +529,27 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     if (e.code === 'Space') input.k.space = false;
   };
 
-  hudHaptics?.addEventListener('click', () => {
-    const nextOn = toggleHaptics();
-    hudHaptics.textContent = nextOn ? '📳' : '📴';
-    hudHaptics.setAttribute('aria-pressed', String(nextOn));
-    if (nextOn) hapticTap();
-  });
+  hudHaptics?.addEventListener('click', () => { const nextOn = toggleHaptics(); hudHaptics.textContent = nextOn ? '📳' : '📴'; hudHaptics.setAttribute('aria-pressed', String(nextOn)); if (nextOn) hapticTap(); });
   stage.querySelector('#kl-hud-pause')?.addEventListener('click', () => { if (state === 'playing' || state === 'countdown') pauseGame(); });
   stage.addEventListener('contextmenu', onContextMenu);
-  stage.addEventListener('touchstart', onTouchBlock, { passive: false });
-  stage.addEventListener('touchmove', onTouchBlock, { passive: false });
-  stage.addEventListener('pointerdown', onPointerDown);
-  stage.addEventListener('pointermove', onPointerMove);
-  window.addEventListener('pointerup', onPointerUp);
-  window.addEventListener('pointercancel', onPointerUp);
-  window.addEventListener('mousemove', onMouseMove);
-  window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
-  window.addEventListener('resize', onStageResize);
-  window.addEventListener('orientationchange', onStageResize);
-
+  stage.addEventListener('touchstart', onTouchBlock, { passive: false }); stage.addEventListener('touchmove', onTouchBlock, { passive: false });
+  stage.addEventListener('pointerdown', onPointerDown); stage.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerup', onPointerUp); window.addEventListener('pointercancel', onPointerUp);
+  window.addEventListener('mousemove', onMouseMove); window.addEventListener('keydown', onKeyDown); window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('resize', onStageResize); window.addEventListener('orientationchange', onStageResize);
   const destroyVisGuard = createVisibilityGuard({ onPause: () => { if (state === 'playing' || state === 'countdown') pauseGame('Aplikacja została zminimalizowana — runda wstrzymana.'); } });
 
   function drawCountdownScene() {
     clearBoard(ctx, palette, CW, CH); drawFusionAnchors(ctx, palette);
-    if (isPatchVisual) {
-      drawCircle(ctx, CW / 2, CH / 2 - 26, 34, null, palette.anchorStrong, 3);
-      drawCircle(ctx, CW / 2, CH / 2 - 26, 8, palette.target, null);
-    } else {
-      game.drawCountdown?.(ctx, palette, api);
-      drawFusionTarget(ctx, CW / 2, CH / 2 - 26, Math.round(44 * clamp(sizeMult, 0.85, 1.4, 1)), palette, 'star');
-    }
+    if (isPatchVisual) { drawCircle(ctx, CW / 2, CH / 2 - 26, 34, null, palette.anchorStrong, 3); drawCircle(ctx, CW / 2, CH / 2 - 26, 8, palette.target, null); }
+    else { game.drawCountdown?.(ctx, palette, api); drawFusionTarget(ctx, CW / 2, CH / 2 - 26, Math.round(44 * clamp(sizeMult, 0.85, 1.4, 1)), palette, 'star'); }
     ctx.save();
     try {
-      ctx.fillStyle = palette.anchorStrong; ctx.font = '800 44px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = palette.anchorStrong; ctx.font = '800 44px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(String(Math.max(1, Math.ceil(countdownSec))), CW / 2, CH / 2 + 54);
       ctx.fillStyle = palette.anchor; ctx.font = '600 17px system-ui, sans-serif';
       ctx.fillText(isParentDuelTurn ? 'Tura Rodzica — Powodzenia!' : (isPatchVisual ? 'Skup LEWE oko na punkcie pośrodku...' : 'Skup oboje oczu na gwiazdce w środku...'), CW / 2, CH / 2 + 96);
-      if (!isParentDuelTurn) {
-        ctx.fillStyle = palette.anchorStrong; ctx.font = '600 14.5px system-ui, sans-serif';
-        ctx.fillText(storyHook, CW / 2, CH / 2 + 126);
-      }
+      if (!isParentDuelTurn) { ctx.fillStyle = palette.anchorStrong; ctx.font = '600 14.5px system-ui, sans-serif'; ctx.fillText(storyHook, CW / 2, CH / 2 + 126); }
     } finally { ctx.restore(); }
   }
 
@@ -708,27 +577,32 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     effNow += dt * 1000; elapsedSec += dt;
     const remaining = Math.max(0, roundSec - elapsedSec);
     api.now = effNow; api.elapsed = elapsedSec; api.remaining = remaining; api.progress = clamp(elapsedSec / roundSec, 0, 1, 0);
-    game.update?.(dt, effNow, api);
+
+    const frozen = gameFeel.consumeHitStop(dt);
+    if (!frozen) game.update?.(dt, effNow, api);
+
+    const live = telemetry.getLiveStats();
+    gameFeel.update(dt, remaining, live.score);
 
     clearBoard(ctx, palette, CW, CH); drawFusionAnchors(ctx, palette);
-    game.draw?.(ctx, palette, api); drawTimeBar(ctx, palette, remaining / roundSec, CW); drawFeedback();
+    game.draw?.(ctx, palette, api);
+    gameFeel.draw(ctx, palette);
+    drawTimeBar(ctx, palette, remaining / roundSec, CW); drawFeedback();
 
     if (rawNow - lastHudUpdateRaw >= 150) {
       lastHudUpdateRaw = rawNow;
-      const live = telemetry.getLiveStats();
       if (hudTime) hudTime.textContent = `${Math.ceil(remaining)} s`;
       if (hudScore) hudScore.textContent = isPlGame && typeof game.getPlHudLabel === 'function' ? game.getPlHudLabel() : (isPlGame ? `Próby: ${live.attempts}` : `Pkt: ${live.score}`);
       if (hudAcc) hudAcc.textContent = `${live.accuracyPct}%`;
       if (hudLocks) hudLocks.textContent = renderLocksStr(live.attempts);
+      gameFeel.updateHud(live.score);
     }
-
     if (remaining <= 0) finishRound();
   }
 
   function cleanup() {
     if (destroyed) return;
-    destroyed = true;
-    stopHaptics();
+    destroyed = true; stopHaptics();
     if (rafId !== null) window.cancelAnimationFrame(rafId);
     if (confettiRafId !== null) window.cancelAnimationFrame(confettiRafId);
     destroyVisGuard();
@@ -736,13 +610,9 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     stage.removeEventListener('touchstart', onTouchBlock); stage.removeEventListener('touchmove', onTouchBlock);
     stage.removeEventListener('pointerdown', onPointerDown); stage.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('pointercancel', onPointerUp);
-    window.removeEventListener('mousemove', onMouseMove);
-    window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('mousemove', onMouseMove); window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('resize', onStageResize); window.removeEventListener('orientationchange', onStageResize);
-    try {
-      if (document.fullscreenElement === stage && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-      window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {});
-    } catch { /* ok */ }
+    try { if (document.fullscreenElement === stage && document.exitFullscreen) document.exitFullscreen().catch(() => {}); window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ }
     stage.parentNode?.removeChild(stage);
     if (activeEngineDestroy === cleanup) activeEngineDestroy = null;
   }
