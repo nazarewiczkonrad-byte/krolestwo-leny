@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Pamięć lokalna, konfiguracja i stan świata (v7.1: 3 Okulary, Waga/Siłownia, Kupka)
- * Krok 12.1 | Zero zmian SQL w Supabase (100% wsteczna kompatybilność)
+ * Królestwo Leny — Pamięć lokalna, konfiguracja i stan świata (v7.2: Dropy, Sztuczki, Ogródek, Mebelki, Puzzle, Puchar)
+ * Krok 13.1 | Zero zmian SQL w Supabase (100% wsteczna kompatybilność)
  */
 
 export const STORAGE_LIMITS = Object.freeze({
@@ -30,6 +30,10 @@ export const PL_KEYS = Object.freeze([
 ]);
 
 export const WEEK_STICKERS = Object.freeze(['⭐', '💎', '🦋', '🌈', '🌸', '🦄', '👑']);
+export const TRICK_IDS = Object.freeze(['spin', 'flip', 'dance', 'wink_heart', 'juggle']);
+export const PLANT_SPECIES = Object.freeze(['star_rose', 'crystal_lotus', 'rainbow_sunflower', 'space_cactus']);
+export const ROOM_DECOR_IDS = Object.freeze(['decor_pillow', 'decor_bear', 'decor_lamp', 'decor_shelf', 'decor_poster', 'decor_plant']);
+export const POSTCARD_IDS = Object.freeze(['space_rocket', 'coral_reef', 'royal_ball', 'star_meadow']);
 
 const MAGIC_TREAT_IDS = Object.freeze(['rainbow_cupcake', 'star_cocktail', 'golden_berry']);
 const ROOM_THEMES = Object.freeze(['lavender', 'sakura', 'sky', 'mint', 'royal']);
@@ -132,6 +136,18 @@ function sanitizeWeeklyCalendar(raw) {
   return { weekKey: curWeek, days, chestClaimed: Boolean(raw.chestClaimed) };
 }
 
+function sanitizeFamilyCup(raw) {
+  const curWeek = getMondayWeekKey();
+  if (!raw || typeof raw !== 'object' || raw.weekKey !== curWeek) {
+    return { weekKey: curWeek, lenaWins: 0, parentWins: 0 };
+  }
+  return {
+    weekKey: curWeek,
+    lenaWins: Math.max(0, Math.min(99, Math.floor(Number(raw.lenaWins) || 0))),
+    parentWins: Math.max(0, Math.min(99, Math.floor(Number(raw.parentWins) || 0)))
+  };
+}
+
 function sanitizeStickerAlbum(raw, weeklyCalendar = null) {
   const byDate = new Map();
   if (Array.isArray(raw)) {
@@ -142,7 +158,8 @@ function sanitizeStickerAlbum(raw, weeklyCalendar = null) {
       byDate.set(date, {
         date,
         ico: String(item.ico || '⭐').slice(0, 6),
-        mode: item.mode === 'patch' ? 'patch' : 'dichoptic'
+        mode: item.mode === 'patch' ? 'patch' : 'dichoptic',
+        holo: Boolean(item.holo)
       });
     }
   }
@@ -151,11 +168,76 @@ function sanitizeStickerAlbum(raw, weeklyCalendar = null) {
     for (const dIdx of weeklyCalendar.days) {
       const date = shiftDateKey(weeklyCalendar.weekKey, dIdx);
       if (date && date <= today && !byDate.has(date)) {
-        byDate.set(date, { date, ico: WEEK_STICKERS[dIdx] || '⭐', mode: 'dichoptic' });
+        byDate.set(date, { date, ico: WEEK_STICKERS[dIdx] || '⭐', mode: 'dichoptic', holo: dIdx === 4 || dIdx === 6 });
       }
     }
   }
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-120);
+}
+
+function sanitizePendingDrops(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const d of raw) {
+    if (!d || typeof d !== 'object' || !d.id) continue;
+    out.push({
+      id: String(d.id).slice(0, 50),
+      level: Math.round(clamp(d.level, 1, 10, 1)),
+      stars: Math.round(clamp(d.stars, 0, 3, 1)),
+      isPlGame: Boolean(d.isPlGame),
+      plLocks: Math.round(clamp(d.plLocks, 0, 5, 0)),
+      therapyMode: d.therapyMode === 'patch' ? 'patch' : 'dichoptic',
+      createdAt: Number(d.createdAt) || Date.now()
+    });
+  }
+  return out.slice(-8);
+}
+
+function sanitizeGardenPlant(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const species = PLANT_SPECIES.includes(src.species) ? src.species : PLANT_SPECIES[0];
+  const blooms = Array.isArray(src.blooms) ? src.blooms.filter((b) => PLANT_SPECIES.includes(b)).slice(-40) : [];
+  return {
+    species,
+    stage: Math.round(clamp(src.stage, 0, 3, 0)),
+    waterDrops: Math.round(clamp(src.waterDrops, 0, 30, 1)),
+    blooms
+  };
+}
+
+function sanitizeRoomDecors(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const unlocked = Array.isArray(src.unlocked) && src.unlocked.length > 0
+    ? [...new Set(src.unlocked.filter((id) => ROOM_DECOR_IDS.includes(id)))]
+    : ['decor_pillow'];
+  if (!unlocked.includes('decor_pillow')) unlocked.push('decor_pillow');
+
+  const rawPlaced = Array.isArray(src.placed) ? src.placed : [{ id: 'decor_pillow', room: 'sleep', xPct: 24, yPct: 68 }];
+  const placed = [];
+  const seen = new Set();
+  for (const p of rawPlaced) {
+    if (!p || !ROOM_DECOR_IDS.includes(p.id) || !unlocked.includes(p.id)) continue;
+    const key = `${p.room || 'play'}:${p.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    placed.push({
+      id: p.id,
+      room: ['kitchen', 'bath', 'sleep', 'play'].includes(p.room) ? p.room : 'play',
+      xPct: Math.round(clamp(p.xPct, 10, 90, 24)),
+      yPct: Math.round(clamp(p.yPct, 24, 78, 66))
+    });
+  }
+  return { unlocked, placed: placed.slice(0, 14) };
+}
+
+function sanitizePuzzlePostcard(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const completed = Array.isArray(src.completed) ? [...new Set(src.completed.filter((id) => POSTCARD_IDS.includes(id)))] : [];
+  return {
+    index: Math.max(0, Math.floor(Number(src.index) || 0)) % POSTCARD_IDS.length,
+    tiles: Math.round(clamp(src.tiles, 0, 9, 0)),
+    completed
+  };
 }
 
 function sanitizeClinicalEvents(raw) {
@@ -356,7 +438,7 @@ export function markSessionsSynced(ids) {
 }
 
 // ============================================================================
-// 4. STAN ŚWIATA + KLASER NAKLEJEK + WAGA/SIŁOWNIA + KUPKA
+// 4. STAN ŚWIATA + DROPY + SZTUCZKI + OGRÓDEK + PUZZLE + PUCHAR RODZINY
 // ============================================================================
 
 export function xpNeededForLevel(lvl) { return 75 + (Math.round(clamp(lvl, 1, STORAGE_LIMITS.MAX_PET_LEVEL, 1)) - 1) * 25; }
@@ -384,7 +466,7 @@ function createEmptyDaily(dateKey = getTodayKey()) {
     plRoundsToday: 0, patchActionRoundsToday: 0, gamesPlayedToday: [], fusionCaughtToday: 0,
     highAccRoundsToday: 0, starsEarnedToday: 0, petInteractionsToday: 0, fedToday: 0, washedToday: 0,
     sleptToday: 0, ballBouncesToday: 0, lowAttentionCountToday: 0, patchCheckPassedAt: 0,
-    surpriseDoneToday: 0, mysteryBoxReady: false, mysteryBoxOpened: false,
+    surpriseDoneToday: 0, dropsEarnedToday: 0, mysteryBoxReady: false, mysteryBoxOpened: false,
     adventures: createEmptyAdventures(), missionsClaimed: [], chestsClaimed: []
   };
 }
@@ -398,7 +480,16 @@ export function createDefaultPetState() {
     isSleeping: false, lastNeedsTickAt: Date.now(), freeAppleDate: null,
     magicTreats: { rainbow_cupcake: 0, star_cocktail: 0, golden_berry: 0 },
     weeklyCalendar: sanitizeWeeklyCalendar(null),
+    familyCup: sanitizeFamilyCup(null),
     stickerAlbum: [],
+    pendingDrops: [],
+    dropPityCount: 0,
+    dropLegendPity: 0,
+    totalDropsOpened: 0,
+    unlockedTricks: ['spin'],
+    gardenPlant: sanitizeGardenPlant(null),
+    roomDecors: sanitizeRoomDecors(null),
+    puzzlePostcard: sanitizePuzzlePostcard(null),
     streakDays: 0, lastPlayedDate: null, totalPlaySec: 0, totalRounds: 0,
     daily: createEmptyDaily(), stars: {}, bestScores: {},
     plBestThresholds: createEmptyPlThresholds(),
@@ -457,6 +548,7 @@ function sanitizePetState(raw) {
         lowAttentionCountToday: Math.max(0, Math.floor(Number(rawDaily.lowAttentionCountToday) || 0)),
         patchCheckPassedAt: Math.max(0, Number(rawDaily.patchCheckPassedAt) || 0),
         surpriseDoneToday: Math.max(0, Math.floor(Number(rawDaily.surpriseDoneToday) || 0)),
+        dropsEarnedToday: Math.max(0, Math.floor(Number(rawDaily.dropsEarnedToday) || 0)),
         mysteryBoxReady: Boolean(rawDaily.mysteryBoxReady),
         mysteryBoxOpened: Boolean(rawDaily.mysteryBoxOpened),
         adventures: sanitizeAdventures(rawDaily.adventures),
@@ -474,6 +566,10 @@ function sanitizePetState(raw) {
   const fallbackWeight = Math.round(clamp(3 + (chubbiness - 15) / 12, 3, 12, 4));
   const weeklyCalendar = sanitizeWeeklyCalendar(src.weeklyCalendar);
   const stickerAlbum = sanitizeStickerAlbum(src.stickerAlbum, weeklyCalendar);
+  const tricks = Array.isArray(src.unlockedTricks) && src.unlockedTricks.length > 0
+    ? [...new Set(src.unlockedTricks.filter((t) => TRICK_IDS.includes(t)))]
+    : ['spin'];
+  if (!tricks.includes('spin')) tricks.unshift('spin');
 
   return {
     ...def, id: 'corka_8',
@@ -500,7 +596,16 @@ function sanitizePetState(raw) {
     freeAppleDate: typeof src.freeAppleDate === 'string' ? src.freeAppleDate : null,
     magicTreats: sanitizeMagicTreats(src.magicTreats),
     weeklyCalendar,
+    familyCup: sanitizeFamilyCup(src.familyCup),
     stickerAlbum,
+    pendingDrops: sanitizePendingDrops(src.pendingDrops),
+    dropPityCount: Math.max(0, Math.min(30, Math.floor(Number(src.dropPityCount) || 0))),
+    dropLegendPity: Math.max(0, Math.min(30, Math.floor(Number(src.dropLegendPity) || 0))),
+    totalDropsOpened: Math.max(0, Math.floor(Number(src.totalDropsOpened) || 0)),
+    unlockedTricks: tricks,
+    gardenPlant: sanitizeGardenPlant(src.gardenPlant),
+    roomDecors: sanitizeRoomDecors(src.roomDecors),
+    puzzlePostcard: sanitizePuzzlePostcard(src.puzzlePostcard),
     streakDays: Math.max(0, Math.floor(Number(src.streakDays) || 0)),
     lastPlayedDate: typeof src.lastPlayedDate === 'string' ? src.lastPlayedDate : null,
     totalPlaySec: Math.max(0, Math.floor(Number(src.totalPlaySec) || 0)),
@@ -559,7 +664,17 @@ export function mergePetStates(localRaw, remoteRaw) {
     ? { weekKey: curWeek, days: [...new Set([...local.weeklyCalendar.days, ...remote.weeklyCalendar.days])].sort((a, b) => a - b), chestClaimed: Boolean(local.weeklyCalendar.chestClaimed || remote.weeklyCalendar.chestClaimed) }
     : newer.weeklyCalendar;
 
-  const stickerAlbum = sanitizeStickerAlbum([...local.stickerAlbum, ...remote.stickerAlbum], weeklyCalendar);
+  const familyCup = (local.familyCup.weekKey === curWeek && remote.familyCup.weekKey === curWeek)
+    ? { weekKey: curWeek, lenaWins: Math.max(local.familyCup.lenaWins, remote.familyCup.lenaWins), parentWins: Math.max(local.familyCup.parentWins, remote.familyCup.parentWins) }
+    : newer.familyCup;
+
+  // Zachowaj holo jeśli na którymkolwiek urządzeniu było true
+  const albumMap = new Map();
+  [...local.stickerAlbum, ...remote.stickerAlbum].forEach((st) => {
+    const prev = albumMap.get(st.date);
+    albumMap.set(st.date, prev ? { ...prev, holo: Boolean(prev.holo || st.holo) } : st);
+  });
+  const stickerAlbum = sanitizeStickerAlbum([...albumMap.values()], weeklyCalendar);
 
   const maxXp = Math.max(local.xp, remote.xp);
   const today = getTodayKey();
@@ -589,6 +704,7 @@ export function mergePetStates(localRaw, remoteRaw) {
         lowAttentionCountToday: Math.max(local.daily.lowAttentionCountToday, remote.daily.lowAttentionCountToday),
         patchCheckPassedAt: Math.max(local.daily.patchCheckPassedAt, remote.daily.patchCheckPassedAt),
         surpriseDoneToday: Math.max(local.daily.surpriseDoneToday, remote.daily.surpriseDoneToday),
+        dropsEarnedToday: Math.max(local.daily.dropsEarnedToday, remote.daily.dropsEarnedToday),
         mysteryBoxReady: Boolean(local.daily.mysteryBoxReady || remote.daily.mysteryBoxReady),
         mysteryBoxOpened: Boolean(local.daily.mysteryBoxOpened || remote.daily.mysteryBoxOpened),
         adventures: mergeAdv(local.daily.adventures, remote.daily.adventures),
@@ -611,10 +727,20 @@ export function mergePetStates(localRaw, remoteRaw) {
     streakDays: Math.max(local.streakDays, remote.streakDays),
     totalPlaySec: Math.max(local.totalPlaySec, remote.totalPlaySec),
     totalRounds: Math.max(local.totalRounds, remote.totalRounds),
-    weightKg: newer.weightKg,
-    poopCount: newer.poopCount,
-    magicTreats: newer.magicTreats,
-    weeklyCalendar, stickerAlbum, daily, stars: mergedStars, bestScores: mergedBest,
+    weightKg: newer.weightKg, poopCount: newer.poopCount, magicTreats: newer.magicTreats,
+    pendingDrops: newer.pendingDrops,
+    dropPityCount: newer.dropPityCount,
+    dropLegendPity: newer.dropLegendPity,
+    totalDropsOpened: Math.max(local.totalDropsOpened, remote.totalDropsOpened),
+    unlockedTricks: [...new Set([...local.unlockedTricks, ...remote.unlockedTricks])],
+    gardenPlant: newer.gardenPlant,
+    roomDecors: { unlocked: [...new Set([...local.roomDecors.unlocked, ...remote.roomDecors.unlocked])], placed: newer.roomDecors.placed },
+    puzzlePostcard: {
+      index: Math.max(local.puzzlePostcard.index, remote.puzzlePostcard.index),
+      tiles: newer.puzzlePostcard.tiles,
+      completed: [...new Set([...local.puzzlePostcard.completed, ...remote.puzzlePostcard.completed])]
+    },
+    weeklyCalendar, familyCup, stickerAlbum, daily, stars: mergedStars, bestScores: mergedBest,
     plBestThresholds: mergePl(local.plBestThresholds, remote.plBestThresholds),
     plBestByDevice: { PC: mergePl(local.plBestByDevice?.PC, remote.plBestByDevice?.PC), Dotyk: mergePl(local.plBestByDevice?.Dotyk, remote.plBestByDevice?.Dotyk) },
     clinicalEvents: sanitizeClinicalEvents([...local.clinicalEvents, ...remote.clinicalEvents]),
@@ -627,7 +753,7 @@ export function mergePetStates(localRaw, remoteRaw) {
   });
 }
 
-// --- Pomocniki gwiazdek, progów PL, Skrzyni Dnia, Klasera i Siłowni ---
+// --- Pomocniki gwiazdek, Dropów, Ogródka, Puzzli, Pucharu i Gimnastyki ---
 
 export function getGameStars(petState, gameId) {
   const map = (petState?.stars && petState.stars[gameId]) || {};
@@ -664,9 +790,10 @@ export function addClinicalEvent({ date = getTodayKey(), label, kind = 'other' }
   const cleanLabel = String(label || '').trim().slice(0, 80);
   if (!cleanLabel) return loadPetState();
   const state = loadPetState();
-  state.clinicalEvents.push({ id: `ev_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, date: String(date).slice(0, 10), label: cleanLabel, kind: EVENT_KINDS.includes(kind) ? kind : 'other' });
+  state.clinicalEvents.push({ id: `ev_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, date: String(date).slice(0, 10), label: cleanLabel, kind: EVENT_KINDS.includes(evKind(kind)) ? kind : 'other' });
   return savePetState(state, true);
 }
+function evKind(k) { return k; }
 
 export function deleteClinicalEvent(id) {
   const state = loadPetState();
@@ -702,9 +829,6 @@ export function grantSurpriseBonus() {
   return savePetState(state, true);
 }
 
-/**
- * Siłownia Pupila: ukończenie 1 gry wybranej przez system zbija masę o -1 kg!
- */
 export function applyGymWeightLoss(kg = 1) {
   const state = loadPetState();
   const drop = Math.max(1, Math.round(Number(kg) || 1));
@@ -714,6 +838,73 @@ export function applyGymWeightLoss(kg = 1) {
   state.mood = Math.min(100, state.mood + 6);
   const saved = savePetState(state, true);
   return { pet: saved, beforeKg, afterKg: saved.weightKg, lostKg: Math.max(0, beforeKg - saved.weightKg) };
+}
+
+export function recordFamilyCupResult(winner = 'lena') {
+  const state = loadPetState();
+  if (winner === 'lena') {
+    state.familyCup.lenaWins += 1;
+    const today = getTodayKey();
+    const stk = state.stickerAlbum.find((s) => s.date === today);
+    if (stk) stk.holo = true;
+  } else if (winner === 'parent') {
+    state.familyCup.parentWins += 1;
+  }
+  return savePetState(state, true);
+}
+
+export function waterGardenPlant() {
+  const state = loadPetState();
+  if ((state.gardenPlant?.waterDrops || 0) <= 0) return null;
+  state.gardenPlant.waterDrops -= 1;
+  let bloomedSpecies = null;
+  if (state.gardenPlant.stage >= 3) {
+    bloomedSpecies = state.gardenPlant.species;
+    state.gardenPlant.blooms.push(bloomedSpecies);
+    const nextIdx = (PLANT_SPECIES.indexOf(bloomedSpecies) + 1) % PLANT_SPECIES.length;
+    state.gardenPlant.species = PLANT_SPECIES[nextIdx];
+    state.gardenPlant.stage = 0;
+    state.emeralds += 25;
+    state.xp += 20;
+    state.level = calcLevelFromXp(state.xp);
+  } else {
+    state.gardenPlant.stage += 1;
+    state.xp += 5;
+    state.level = calcLevelFromXp(state.xp);
+  }
+  return { pet: savePetState(state, true), bloomedSpecies };
+}
+
+export function claimPuzzlePostcard() {
+  const state = loadPetState();
+  if ((state.puzzlePostcard?.tiles || 0) < 9) return null;
+  const finishedId = POSTCARD_IDS[state.puzzlePostcard.index % POSTCARD_IDS.length];
+  if (!state.puzzlePostcard.completed.includes(finishedId)) state.puzzlePostcard.completed.push(finishedId);
+  state.puzzlePostcard.tiles = 0;
+  state.puzzlePostcard.index = (state.puzzlePostcard.index + 1) % POSTCARD_IDS.length;
+  state.emeralds += 35;
+  state.xp += 25;
+  state.level = calcLevelFromXp(state.xp);
+  return { pet: savePetState(state, true), finishedId };
+}
+
+export function saveRoomDecorPos(decorId, room, xPct, yPct) {
+  const state = loadPetState();
+  if (!state.roomDecors.unlocked.includes(decorId)) return state;
+  const list = state.roomDecors.placed.filter((p) => !(p.id === decorId && p.room === room));
+  list.push({ id: decorId, room, xPct: Math.round(clamp(xPct, 10, 90, 50)), yPct: Math.round(clamp(yPct, 24, 78, 66)) });
+  state.roomDecors.placed = list;
+  return savePetState(state, true);
+}
+
+export function consumePendingDrop(dropId = null) {
+  const state = loadPetState();
+  if (!state.pendingDrops.length) return null;
+  const idx = dropId ? state.pendingDrops.findIndex((d) => d.id === dropId) : 0;
+  const targetIdx = idx >= 0 ? idx : 0;
+  const [drop] = state.pendingDrops.splice(targetIdx, 1);
+  savePetState(state, true);
+  return drop || null;
 }
 
 export function openDailyMysteryBox() {
@@ -788,6 +979,7 @@ export function recordCompletedRoundProgress(summary) {
   const accuracyPct = Math.round(clamp(summary.accuracyPct, 0, 100, 0));
   const starsEarned = Math.round(clamp(summary.starsEarned, 0, 3, 0));
   const lowAttention = summary.dataQuality === 'low_attention';
+  const plLocks = Math.round(clamp(summary.plLocks, 0, 5, 0));
 
   const xpGain = lowAttention ? 15 : (30 + Math.min(40, Math.floor(hits * 0.8)) + fusionHits * 5 + starsEarned * 5);
   const emeraldGain = lowAttention ? 5 : (10 + starsEarned * 6 + fusionHits * 2);
@@ -820,13 +1012,39 @@ export function recordCompletedRoundProgress(summary) {
     state.weeklyCalendar.days.push(dayIdx);
     state.weeklyCalendar.days.sort((a, b) => a - b);
   }
-  if (!state.stickerAlbum.some((st) => st.date === today)) {
-    state.stickerAlbum.push({ date: today, ico: WEEK_STICKERS[dayIdx] || '⭐', mode: therapyMode });
+  const existingStk = state.stickerAlbum.find((st) => st.date === today);
+  const makeHolo = starsEarned >= 3 || state.weeklyCalendar.days.length >= 5;
+  if (!existingStk) {
+    state.stickerAlbum.push({ date: today, ico: WEEK_STICKERS[dayIdx] || '⭐', mode: therapyMode, holo: makeHolo });
     state.stickerAlbum = state.stickerAlbum.slice(-120);
+  } else if (makeHolo) {
+    existingStk.holo = true;
   }
 
   const boxJustUnlocked = !state.daily.mysteryBoxReady;
   state.daily.mysteryBoxReady = true;
+
+  // Dodaj Kropelkę Światła do Ogródka oraz odkryj 1 kafelek Pocztówki (jeśli runda miała uwagę)
+  if (!lowAttention) {
+    state.gardenPlant.waterDrops = Math.min(30, (state.gardenPlant.waterDrops || 0) + 1);
+    if ((state.puzzlePostcard.tiles || 0) < 9) state.puzzlePostcard.tiles += 1;
+  }
+
+  // Dodaj Gwiezdny Drop (max 8 w kolejce i max 8 dziennie)
+  let queuedDrop = null;
+  if (!lowAttention && (state.daily.dropsEarnedToday || 0) < 8 && state.pendingDrops.length < 8) {
+    queuedDrop = {
+      id: `drp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      level,
+      stars: starsEarned,
+      isPlGame: isPl,
+      plLocks,
+      therapyMode,
+      createdAt: Date.now()
+    };
+    state.pendingDrops.push(queuedDrop);
+    state.daily.dropsEarnedToday = (state.daily.dropsEarnedToday || 0) + 1;
+  }
 
   state.daily.playSec += durationSec;
   state.daily.sinceBreakSec += durationSec;
@@ -870,7 +1088,11 @@ export function recordCompletedRoundProgress(summary) {
   }
 
   const saved = savePetState(state, true);
-  return { petState: saved, xpGain, emeraldGain, levelBefore, levelAfter: saved.level, leveledUp: saved.level > levelBefore, starsEarned, newStarsDelta, improvedPlThreshold, lowAttention, boxJustUnlocked };
+  return {
+    petState: saved, xpGain, emeraldGain, levelBefore, levelAfter: saved.level,
+    leveledUp: saved.level > levelBefore, starsEarned, newStarsDelta,
+    improvedPlThreshold, lowAttention, boxJustUnlocked, queuedDrop
+  };
 }
 
 export function recordBreak202020() {
@@ -960,5 +1182,5 @@ export function saveCloudConfig(patch) { safeSet(KEYS.CLOUD_CFG, { ...loadCloudC
 
 export function exportFullBackup() {
   const { parentPin: _omitPin, ...safeParent } = loadParentConfig();
-  return { schemaVersion: '7.1', exportedAt: new Date().toISOString(), deviceCalibration: loadDeviceCalibration(), parentConfig: safeParent, petState: loadPetState(), sessions: loadSessions() };
+  return { schemaVersion: '7.2', exportedAt: new Date().toISOString(), deviceCalibration: loadDeviceCalibration(), parentConfig: safeParent, petState: loadPetState(), sessions: loadSessions() };
 }
