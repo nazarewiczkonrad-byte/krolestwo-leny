@@ -1,5 +1,5 @@
 /**
- * Królestwo Leny — Główny Silnik Gier 60fps (v8.01: Fullscreen Drop Fix + Stała Blokada Poziomu)
+ * Królestwo Leny — Główny Silnik Gier 60fps (v8.21: ZERO banera Fullscreen Chrome + Odłamki X/7)
  * 100% klinicznie czyste Canvas 2D | ZERO dźwięku | Delikatna haptyka + izolowana tura Rodzica
  */
 
@@ -16,7 +16,8 @@ import {
   loadUiState,
   getPlBestThreshold,
   recordCompletedRoundProgress,
-  recordFamilyCupResult
+  recordFamilyCupResult,
+  DROP_SHARDS_NEEDED
 } from './storage.js';
 import {
   CW,
@@ -292,11 +293,8 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     <div class="kl-eng-overlay hidden" id="kl-eng-overlay"></div>`;
   document.body.appendChild(stage);
 
-  try {
-    const fsReq = stage.requestFullscreen || stage.webkitRequestFullscreen;
-    if (typeof fsReq === 'function') fsReq.call(stage)?.catch?.(() => {});
-    window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {});
-  } catch { /* CSS pseudo-fullscreen */ }
+  // Bez natywnego requestFullscreen() -> ZERO czarnego banera Chrome na ekranie gry!
+  try { window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ }
 
   const canvas = stage.querySelector('#kl-game-canvas');
   const ctx = canvas.getContext('2d');
@@ -384,44 +382,31 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     if (confettiRafId !== null) { window.cancelAnimationFrame(confettiRafId); confettiRafId = null; }
     const cctx = confettiCanvas.getContext('2d');
     if (!cctx) return;
-
     const w = Math.max(300, Math.round(overlay.clientWidth || window.innerWidth || 640));
     const h = Math.max(240, Math.round(overlay.clientHeight || window.innerHeight || 480));
     confettiCanvas.width = w; confettiCanvas.height = h;
-
     const colors = ['#ffd978', '#68e09e', '#78c6ff', '#ff8cb8', '#c7a2ff'];
     const parts = Array.from({ length: 56 }, (_, idx) => ({
-      x: (w * ((idx + 0.5) / 56)) + (Math.random() - 0.5) * 28,
-      y: -15 - Math.random() * 140,
+      x: (w * ((idx + 0.5) / 56)) + (Math.random() - 0.5) * 28, y: -15 - Math.random() * 140,
       vx: (Math.random() - 0.5) * 90, vy: 110 + Math.random() * 150,
       rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 8,
       w: 6 + Math.random() * 6, h: 4 + Math.random() * 5,
       color: colors[idx % colors.length], life: 2.8 + Math.random() * 1.1
     }));
-
     let prev = performance.now();
     const step = (nowMs) => {
       if (destroyed || !confettiCanvas.isConnected) { confettiRafId = null; return; }
-      const dt = Math.min(0.04, Math.max(0, (nowMs - prev) / 1000));
-      prev = nowMs;
+      const dt = Math.min(0.04, Math.max(0, (nowMs - prev) / 1000)); prev = nowMs;
       cctx.clearRect(0, 0, w, h);
-
       let alive = 0;
       for (let i = 0; i < parts.length; i += 1) {
-        const p = parts[i]; p.life -= dt;
-        if (p.life <= 0 || p.y > h + 20) continue;
-        alive += 1;
+        const p = parts[i]; p.life -= dt; if (p.life <= 0 || p.y > h + 20) continue; alive += 1;
         p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 85 * dt; p.rot += p.vrot * dt;
-
-        cctx.save();
-        cctx.globalAlpha = clamp(p.life / 0.8, 0, 0.88, 0.88);
-        cctx.translate(p.x, p.y); cctx.rotate(p.rot);
-        cctx.fillStyle = p.color;
-        cctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-        cctx.restore();
+        cctx.save(); cctx.globalAlpha = clamp(p.life / 0.8, 0, 0.88, 0.88);
+        cctx.translate(p.x, p.y); cctx.rotate(p.rot); cctx.fillStyle = p.color;
+        cctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); cctx.restore();
       }
-      if (alive > 0) confettiRafId = window.requestAnimationFrame(step);
-      else confettiRafId = null;
+      if (alive > 0) confettiRafId = window.requestAnimationFrame(step); else confettiRafId = null;
     };
     confettiRafId = window.requestAnimationFrame(step);
   }
@@ -441,8 +426,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
 
   function pauseGame(reasonText = '') {
     if (state === 'finished' || state === 'paused' || state === 'portrait') return;
-    stopHaptics();
-    stateBeforeInterrupt = state; state = 'paused';
+    stopHaptics(); stateBeforeInterrupt = state; state = 'paused';
     telemetry.pause(performance.now()); updateCursorVisibility(); showPauseOverlay(reasonText);
   }
 
@@ -455,8 +439,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
   }
 
   function checkOrientation() {
-    refreshSizeMult();
-    if (state === 'finished') return;
+    refreshSizeMult(); if (state === 'finished') return;
     if (isPortraitSmallScreen()) {
       if (state !== 'portrait') { if (state !== 'paused') { stateBeforeInterrupt = state; telemetry.pause(performance.now()); } stopHaptics(); state = 'portrait'; updateCursorVisibility(); showPortraitOverlay(); }
     } else if (state === 'portrait') { state = 'paused'; showPauseOverlay('Ekran obrócony! Kliknij „Wznów grę”.'); }
@@ -484,10 +467,8 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     if (result.valid || isParentDuelTurn) hapticWin();
 
     if (isParentDuelTurn && lenaDuelResult) {
-      const lenaScore = lenaDuelResult.score || 0;
-      const parentScore = session.score || 0;
-      const lenaWon = lenaScore > parentScore;
-      const tie = lenaScore === parentScore;
+      const lenaScore = lenaDuelResult.score || 0; const parentScore = session.score || 0;
+      const lenaWon = lenaScore > parentScore; const tie = lenaScore === parentScore;
       const cupPet = recordFamilyCupResult(lenaWon ? 'lena' : (tie ? 'tie' : 'parent'));
       triggerCloudSync('duel', false);
 
@@ -498,16 +479,8 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
           <h2>${lenaWon ? '🏆 Lena Wygrała Pojedynek!' : (tie ? '🤝 Niesamowity Remis!' : '👏 Rodzic Wygrał — Rewanż?')}</h2>
           <p>Wynik tury Rodzica nie zapisuje się w statystykach Leny.</p>
           <div class="kl-eng-duel">
-            <div class="kl-eng-duel-box ${lenaWon || tie ? 'win' : ''}">
-              <div style="font-size:1.4rem;">👧</div><strong>Lena</strong>
-              <div style="font-size:1.35rem;font-weight:900;color:#ffe39d;margin-top:4px;">${lenaScore} pkt</div>
-              <div style="font-size:0.8rem;color:#c2d2f0;">Celność: ${lenaDuelResult.accuracyPct}%</div>
-            </div>
-            <div class="kl-eng-duel-box ${!lenaWon || tie ? 'win' : ''}">
-              <div style="font-size:1.4rem;">🧑</div><strong>Rodzic</strong>
-              <div style="font-size:1.35rem;font-weight:900;color:#ffe39d;margin-top:4px;">${parentScore} pkt</div>
-              <div style="font-size:0.8rem;color:#c2d2f0;">Celność: ${session.accuracyPct}%</div>
-            </div>
+            <div class="kl-eng-duel-box ${lenaWon || tie ? 'win' : ''}"><div style="font-size:1.4rem;">👧</div><strong>Lena</strong><div style="font-size:1.35rem;font-weight:900;color:#ffe39d;margin-top:4px;">${lenaScore} pkt</div><div style="font-size:0.8rem;color:#c2d2f0;">Celność: ${lenaDuelResult.accuracyPct}%</div></div>
+            <div class="kl-eng-duel-box ${!lenaWon || tie ? 'win' : ''}"><div style="font-size:1.4rem;">🧑</div><strong>Rodzic</strong><div style="font-size:1.35rem;font-weight:900;color:#ffe39d;margin-top:4px;">${parentScore} pkt</div><div style="font-size:0.8rem;color:#c2d2f0;">Celność: ${session.accuracyPct}%</div></div>
           </div>
           <div class="kl-eng-note">🏆 Puchar Rodziny (ten tydzień): <strong>Lena ${cupPet.familyCup.lenaWins} : ${cupPet.familyCup.parentWins} Rodzic</strong></div>
           <div class="kl-eng-actions">
@@ -529,8 +502,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     let reward = null; let savedLocally = false;
 
     if (!parentCfg.testMode && result.valid) {
-      saveSession(session);
-      savedLocally = true;
+      saveSession(session); savedLocally = true;
       reward = recordCompletedRoundProgress({
         gameId: game.id, level, durationSec: roundSec, therapyMode, isPlGame, plKey: game.plKey || null,
         plThresholdValue: session.plThresholdValue, deviceType: session.deviceType, dataQuality: session.dataQuality,
@@ -538,10 +510,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
         starsEarned: session.starsEarned, score: session.score, maxCombo: session.maxCombo,
         medianReactionMs: session.medianReactionMs, avgReactionMs: session.avgReactionMs, plLocks
       });
-      if (unlockedAll5Locks) {
-        const p = loadPetState(); p.emeralds += 5; savePetState(p, true);
-        reward.emeraldGain += 5;
-      }
+      if (unlockedAll5Locks) { const p = loadPetState(); p.emeralds += 5; savePetState(p, true); reward.emeraldGain += 5; }
       onSessionSaved?.({ session, reward });
       triggerCloudSync(session.id, false);
     }
@@ -549,8 +518,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     const queuedDrop = reward?.queuedDrop || null;
     let pouStatusLine = '';
     if (reward?.petState) {
-      const ps = reward.petState;
-      const parts = [];
+      const ps = reward.petState; const parts = [];
       if (!reward.lowAttention) parts.push('💧 +1 Kropelka • 🧩 +1 Puzzel');
       if (reward.boxJustUnlocked) parts.push('🎁 Tajemnicza Skrzynia u Pupila!');
       if (ps.totalRounds % 2 === 0 && ps.dirtSpots > 0) parts.push('🫧 ma błotko!');
@@ -567,6 +535,8 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
 
     const starsStr = session.starsEarned > 0 ? '⭐'.repeat(session.starsEarned) + '☆'.repeat(3 - session.starsEarned) : '☆☆☆';
     const unlockedNext = savedLocally && session.starsEarned >= 1 && level < 10;
+    const shardPill = reward && reward.shardsGain > 0 && !queuedDrop
+      ? `<span class="kl-eng-pill">⭐ +${reward.shardsGain} Odłamek (${reward.shardsAfter}/${DROP_SHARDS_NEEDED})</span>` : '';
 
     overlay.classList.remove('hidden');
     overlay.innerHTML = `
@@ -584,8 +554,8 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
           <div class="kl-eng-kpi"><div class="kl-eng-kpi-k">Reakcja (med.)</div><div class="kl-eng-kpi-v">${session.medianReactionMs ? `${session.medianReactionMs} ms` : '—'}</div></div>
           <div class="kl-eng-kpi"><div class="kl-eng-kpi-k">Punkty</div><div class="kl-eng-kpi-v">${session.score}</div></div>
         </div>
-        ${reward ? `<div class="kl-eng-rewards"><span class="kl-eng-pill">+${reward.xpGain} XP</span><span class="kl-eng-pill">+${reward.emeraldGain} 💎</span>${reward.leveledUp ? `<span class="kl-eng-pill">🎉 Poz. ${reward.levelAfter}!</span>` : ''}${unlockedNext ? `<span class="kl-eng-pill">🔓 Poz. ${level + 1}!</span>` : ''}</div>` : ''}
-        ${queuedDrop ? '<div style="margin:6px 0;"><button type="button" class="kl-eng-btn kl-eng-btn-drop" id="kl-fin-drop">🌟 Otwórz Gwiezdny Drop!</button></div>' : ''}
+        ${reward ? `<div class="kl-eng-rewards"><span class="kl-eng-pill">+${reward.xpGain} XP</span><span class="kl-eng-pill">+${reward.emeraldGain} 💎</span>${shardPill}${reward.leveledUp ? `<span class="kl-eng-pill">🎉 Poz. ${reward.levelAfter}!</span>` : ''}${unlockedNext ? `<span class="kl-eng-pill">🔓 Poz. ${level + 1}!</span>` : ''}</div>` : ''}
+        ${queuedDrop ? '<div style="margin:6px 0;"><button type="button" class="kl-eng-btn kl-eng-btn-drop" id="kl-fin-drop">🌟 7/7 Odłamków! Otwórz 3D Gwiezdny Drop!</button></div>' : ''}
         ${pouStatusLine ? `<div class="kl-eng-pou">${escapeHtml(pouStatusLine)}</div>` : ''}
         ${savedLocally ? `<div style="font-size:0.8rem;color:#c8d5f0;font-weight:700;margin-bottom:4px;">Jak się czują Twoje oczy?</div><div class="kl-eng-faces"><button type="button" class="kl-eng-face active" data-fat="1">😄 Świeże</button><button type="button" class="kl-eng-face" data-fat="2">🙂 OK</button><button type="button" class="kl-eng-face" data-fat="4">🥱 Zmęczone</button><button type="button" class="kl-eng-face" data-fat="5">😵 Podwójne</button></div>` : ''}
         <div class="kl-eng-actions">
@@ -603,21 +573,15 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
 
     const dropBtn = overlay.querySelector('#kl-fin-drop');
     dropBtn?.addEventListener('click', () => {
-      hapticTap();
-      dropBtn.disabled = true;
+      hapticTap(); dropBtn.disabled = true;
       openStarDropModal({
-        drop: queuedDrop,
-        glassesMode: loadUiState().glassesMode || therapyMode,
-        onComplete: () => {
-          dropBtn.textContent = '✅ Gwiezdny Drop otwarty!';
-          onConfigChanged?.();
-        }
+        drop: queuedDrop, glassesMode: loadUiState().glassesMode || therapyMode,
+        onComplete: () => { dropBtn.textContent = '✅ Gwiezdny Drop otwarty!'; onConfigChanged?.(); }
       });
     });
 
     overlay.querySelectorAll('[data-fat]').forEach((btn) => btn.addEventListener('click', () => {
-      hapticTap();
-      const f = Number(btn.dataset.fat) || 1;
+      hapticTap(); const f = Number(btn.dataset.fat) || 1;
       overlay.querySelectorAll('[data-fat]').forEach((b) => b.classList.toggle('active', Number(b.dataset.fat) === f));
       if (savedLocally) { updateSession(session.id, { fatigue: f, synced: false }); triggerCloudSync(session.id, true); }
     }));
@@ -788,7 +752,6 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     window.removeEventListener('resize', checkOrientation); window.removeEventListener('orientationchange', checkOrientation);
     try {
       if (document.fullscreenElement === stage && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-      // Utrzymujemy stały tryb poziomy (landscape) zamiast odblokowywać do pionu!
       window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {});
     } catch { /* ok */ }
     stage.parentNode?.removeChild(stage);
