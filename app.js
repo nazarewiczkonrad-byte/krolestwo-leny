@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v8.10: Pełnoekranowe Lobby 1:1 Brawl Stars + Pauza WebGL)
- * Overhaul Krok C | 33 czyste gry Canvas 2D (60 fps) + pełnoekranowy 3D Pupil
+ * Królestwo Leny — Główny router aplikacji (v8.22: Brak ekranu "Obróć telefon" + Pełnoekranowe 3D Lobby)
+ * 33 czyste gry Canvas 2D (60 fps) + 3D Pupil Brawl Stars + Pauza WebGL
  */
 
 import {
@@ -20,7 +20,6 @@ import { buildModeSwitchBarHtml, bindModeSwitchBar, openModeChoiceModal, getGlas
 import { buildAdventureCardHtml, bindAdventureCard } from './core/adventure.js';
 import { buildIslandMapHtml } from './core/map.js';
 import { PREV_W, PREV_H, getShortGameHint, mountGamePreviews } from './core/previews.js';
-import { isPortraitSmallScreen } from './core/safety.js';
 import { hapticTap } from './core/haptics.js';
 import {
   isCloudConfigured, isParentCloudSignedIn, syncAll, pushUnsyncedSessions,
@@ -30,7 +29,7 @@ import {
   ISLANDS, GAMES_CATALOG, getGamesByIsland, getPlGames, getPatchActionGames, loadGameModule
 } from './games/registry.js';
 
-export const APP_VERSION = 'v8.10';
+export const APP_VERSION = 'v8.22';
 const DUEL_GAME_IDS = new Set(['catcher', 'hockey', 'breaker', 'tictactoe']);
 const GYM_GAME_IDS = new Set(['catcher', 'starflight', 'hockey', 'breaker', 'fishing', 'racer', 'juggling', 'mole']);
 const $ = (id) => document.getElementById(id);
@@ -41,7 +40,6 @@ function syncViewportHeight() {
   const vv = window.visualViewport;
   const raw = Math.min(window.innerHeight || 9999, vv?.height || window.innerHeight || 700);
   document.documentElement.style.setProperty('--kl-vh', `${Math.max(260, Math.floor(raw))}px`);
-  updatePortraitGuard();
 }
 
 function escapeHtml(str) {
@@ -101,8 +99,6 @@ function ensureHubStyles() {
       .nav-tabs { order:3; display:grid!important; grid-template-columns:repeat(4,minmax(0,1fr))!important; gap:4px!important; width:100%!important; }
       .ntab { padding:6px 2px!important; font-size:0.74rem!important; text-align:center!important; justify-content:center!important; overflow:hidden!important; text-overflow:ellipsis!important; }
     }
-    .kl-port-guard { position:fixed; inset:0; z-index:9995; background:rgba(8,12,30,.94); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:18px; text-align:center; color:#f8f5ec; }
-    .kl-port-card { max-width:340px; background:linear-gradient(155deg,rgba(24,34,64,.96),rgba(12,18,36,.98)); border:2px solid rgba(246,206,114,.55); border-radius:22px; padding:22px 18px; display:flex; flex-direction:column; align-items:center; gap:10px; }
     .kl-hub-wrap { display:flex; flex-direction:column; gap:12px; max-width:1020px; width:100%; min-width:0; margin:0 auto; padding:2px 0 24px; box-sizing:border-box; touch-action:manipulation; }
     .kl-hub-banner { background:linear-gradient(150deg,rgba(25,36,68,.90),rgba(13,19,39,.94)); border-radius:20px; padding:12px 15px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
     .kl-weekend-banner { background:linear-gradient(135deg,rgba(104,54,18,.90),rgba(48,26,74,.94)); border:2.5px solid #ffd978; border-radius:18px; padding:10px 14px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
@@ -141,25 +137,7 @@ function ensureHubStyles() {
 let activeTab = 'kingdom'; let parentSubTab = 'progress';
 let activeCleanup = null; let parentSubCleanup = null;
 let hubErrorMsg = ''; let hubNoticeMsg = ''; let gymNoticeMsg = '';
-let allowPortraitInParent = false; let lastBgSyncTs = 0;
-
-function updatePortraitGuard() {
-  const existing = $('kl-portrait-guard');
-  const inGame = Boolean($('game-stage'));
-  const show = !inGame && isPortraitSmallScreen() && !(activeTab === 'parent' && allowPortraitInParent);
-  if (!show) { existing?.remove(); return; }
-  if (existing) {
-    const pBtn = existing.querySelector('#kl-port-parent');
-    if (pBtn) pBtn.style.display = activeTab === 'parent' ? 'inline-block' : 'none';
-    return;
-  }
-  const div = document.createElement('div');
-  div.id = 'kl-portrait-guard'; div.className = 'kl-port-guard';
-  div.innerHTML = `<div class="kl-port-card"><div style="font-size:2.4rem;">📱🔄</div><strong style="font-size:1.12rem;color:#ffe5a3;">Obróć telefon poziomo!</strong><p style="margin:0;font-size:0.88rem;color:#cad6f4;line-height:1.45;">Całe Królestwo Leny (3D Pupil i 33 gry) działa w układzie poziomym.</p><button type="button" id="kl-port-lock" class="kl-play-btn" style="width:auto;padding:9px 16px;">🔒 Ustaw poziomo</button><button type="button" id="kl-port-parent" class="kl-duel-btn" style="width:auto;padding:7px 12px;display:${activeTab === 'parent' ? 'inline-block' : 'none'};">Zostań w pionie (Rodzic)</button></div>`;
-  document.body.appendChild(div);
-  div.querySelector('#kl-port-lock')?.addEventListener('click', () => tryLockLandscape());
-  div.querySelector('#kl-port-parent')?.addEventListener('click', () => { allowPortraitInParent = true; updatePortraitGuard(); });
-}
+let lastBgSyncTs = 0;
 
 function updateHeaderStatus() {
   const cfg = loadParentConfig(); const ui = loadUiState(); const pet = loadPetState();
@@ -329,7 +307,7 @@ function renderGamesHub(main) {
 
   bindModeSwitchBar(main, () => { hapticTap(); hubErrorMsg = ''; hubNoticeMsg = ''; renderTab(); });
   bindAdventureCard(main, { onLaunch: (opts) => startSingleGame(opts), onClaimed: () => { updateHeaderStatus(); renderTab(); } });
-  bindWeeklyCalendarCard(main, { onClaimed: () => { hubNoticeMsg = '👑 Odebrano Królewską Nagrodę Tygodnia!'; updateHeaderStatus(); renderTab(); } });
+  bindWeeklyCalendarCard(main, { onClaimed: () => { updateHeaderStatus(); renderTab(); } });
   main.querySelector('#kl-surprise-btn')?.addEventListener('click', (e) => {
     const pick = pickSystemGame(activeMode, pet, ui, cfg, false); if (!pick) return;
     hapticTap(); e.currentTarget.disabled = true; startSingleGame({ ...pick, isSurprise: true });
@@ -385,7 +363,7 @@ function renderTab() {
   document.querySelector('.app-shell')?.classList.toggle('kl-room-active', isRoom);
   if (isRoom) window.scrollTo(0, 0);
   document.querySelectorAll('.ntab[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
-  updateHeaderStatus(); updatePortraitGuard();
+  updateHeaderStatus();
 
   try {
     if (activeTab === 'kingdom') {
@@ -418,11 +396,12 @@ document.querySelectorAll('.ntab[data-tab]').forEach((b) => b.addEventListener('
   activeTab = b.dataset.tab; renderTab();
 }));
 
-window.addEventListener('pointerdown', tryLockLandscape, { once: true });
+window.addEventListener('contextmenu', (e) => { if (!e.target?.closest?.('input, textarea, select')) e.preventDefault(); });
+window.addEventListener('pointerdown', tryLockLandscape, { passive: true });
 window.addEventListener('resize', syncViewportHeight);
-window.addEventListener('orientationchange', syncViewportHeight);
+window.addEventListener('orientationchange', () => { tryLockLandscape(); syncViewportHeight(); });
 window.visualViewport?.addEventListener('resize', syncViewportHeight);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { syncViewportHeight(); runQuietBackgroundSync(false); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { tryLockLandscape(); syncViewportHeight(); runQuietBackgroundSync(false); } });
 window.addEventListener('online', () => runQuietBackgroundSync(false));
 
 tryLockLandscape(); syncViewportHeight(); updateHeaderStatus(); renderTab(); runQuietBackgroundSync(true);
