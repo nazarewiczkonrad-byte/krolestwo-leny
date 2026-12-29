@@ -1,22 +1,22 @@
 /**
- * Królestwo Leny v7.2 — Gwiezdne Dropy (Brawl Style: 4 kliknięcia, 5 klas rzadkości, skalowanie Poz. 1–10)
- * Krok 13.1 | Czysty ES Module | Tryby R/G Fuzja (zero białych błysków!), Taśma V=0,4 oraz Pełen Kolor
+ * Królestwo Leny v8.0 — 3D Gwiezdny Drop w stylu Brawl Stars (Starr Drop 3D + Fallback 2D)
+ * Krok 8 | 1 pełnokolorowa wersja 3D, 4 kliknięcia, 5 klas rzadkości, skalowanie Poz. 1–10 i Pity
  */
 
 import {
   clamp,
   getTodayKey,
-  getActiveProfile,
   loadParentConfig,
   loadPetState,
   savePetState,
-  loadUiState,
   consumePendingDrop,
   calcLevelFromXp,
   TRICK_IDS,
   ROOM_DECOR_IDS
 } from './storage.js';
-import { computePalette, drawStar, drawCircle, drawFusionTarget, drawFacetedCrystal } from './optics.js';
+import { drawStar, drawCircle } from './optics.js';
+import { pauseAllThreeViewports, resumeAllThreeViewports } from './three_engine.js';
+import { createThreeDropStage } from './three_drop.js';
 import { hapticDropStep, hapticDropUpgrade, hapticChest } from './haptics.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 
@@ -29,20 +29,14 @@ export const DROP_TIERS = Object.freeze([
 ]);
 
 const TRICK_NAMES = Object.freeze({
-  spin: '🌀 Obrót 360°',
-  flip: '🤸 Super Fikołek',
-  dance: '💃 Taniec Gwiazd',
-  wink_heart: '😉 Mrugnięcie z Serduszkiem',
-  juggle: '🤹 Żonglowanie Piłką'
+  spin: '🌀 Obrót 360°', flip: '🤸 Super Fikołek', dance: '💃 Taniec Gwiazd',
+  wink_heart: '😉 Mrugnięcie z Serduszkiem', juggle: '🤹 Żonglowanie Gwiazdkami'
 });
 
 const DECOR_NAMES = Object.freeze({
-  decor_pillow: '🛋️ Kolorowa Poduszka',
-  decor_bear: '🧸 Pluszowy Miś',
-  decor_lamp: '🏮 Magiczna Lampka',
-  decor_shelf: '📚 Półka ze Skarbami',
-  decor_poster: '🖼️ Plakat Królestwa',
-  decor_plant: '🪴 Kwiatek w Doniczce'
+  decor_pillow: '🛋️ Kolorowa Poduszka', decor_bear: '🧸 Pluszowy Miś',
+  decor_lamp: '🏮 Magiczna Lampka', decor_shelf: '📚 Półka ze Skarbami',
+  decor_poster: '🖼️ Plakat Królestwa', decor_plant: '🪴 Kwiatek w Doniczce'
 });
 
 const SHOP_REWARDS_POOL = Object.freeze([
@@ -62,9 +56,7 @@ const SHOP_REWARDS_POOL = Object.freeze([
 function getEffectiveDropLevel(drop) {
   if (drop?.isPlGame) {
     const locks = Number(drop.plLocks) || 0;
-    if (locks >= 5) return 8;
-    if (locks >= 3) return 6;
-    return 4;
+    return locks >= 5 ? 8 : (locks >= 3 ? 6 : 4);
   }
   return Math.round(clamp(drop?.level, 1, 10, 1));
 }
@@ -73,7 +65,6 @@ function rollDropOutcome(drop, pet) {
   const effLvl = getEffectiveDropLevel(drop);
   const stars = Math.round(clamp(drop?.stars, 0, 3, 1));
 
-  // Twarde skalowanie szans wg poziomu gry (Poz. 1-4 malutka -> Poz. 8-10 wysoka!)
   let weights;
   if (effLvl <= 4) weights = [78, 18, 3.4, 0.5, 0.1];
   else if (effLvl <= 7) weights = [46, 31, 16, 5.5, 1.5];
@@ -84,21 +75,15 @@ function rollDropOutcome(drop, pet) {
   }
 
   let finalTier = 0;
-  if (effLvl >= 5 && (pet.dropLegendPity || 0) >= 19) {
-    finalTier = 4;
-  } else if (effLvl >= 5 && (pet.dropPityCount || 0) >= 7) {
-    finalTier = Math.random() < 0.25 ? 3 : 2;
-  } else {
+  if (effLvl >= 5 && (pet.dropLegendPity || 0) >= 19) finalTier = 4;
+  else if (effLvl >= 5 && (pet.dropPityCount || 0) >= 7) finalTier = Math.random() < 0.25 ? 3 : 2;
+  else {
     const total = weights.reduce((a, b) => a + b, 0);
     let r = Math.random() * total;
-    for (let i = 0; i < weights.length; i += 1) {
-      r -= weights[i];
-      if (r <= 0) { finalTier = i; break; }
-    }
+    for (let i = 0; i < weights.length; i += 1) { r -= weights[i]; if (r <= 0) { finalTier = i; break; } }
     if (effLvl >= 5 && stars >= 3 && finalTier < 1) finalTier = 1;
   }
 
-  // Budujemy 4-etapową ścieżkę kliknięć (klik 1..4) prowadzącą do finalTier
   const startTier = (effLvl >= 5 && stars >= 3 && finalTier >= 1) ? 1 : 0;
   const path = [startTier];
   for (let s = 1; s <= 3; s += 1) {
@@ -115,16 +100,14 @@ function grantDropReward(tierIdx) {
   const treats = ['rainbow_cupcake', 'star_cocktail', 'golden_berry'];
   const pickTreat = () => treats[Math.floor(Math.random() * treats.length)];
   const lines = [];
-  let emeralds = 0;
-  let xp = 0;
+  let emeralds = 0; let xp = 0;
 
   if (tierIdx === 0) {
     emeralds = 10; xp = 15;
     lines.push('💎 +10 Szmaragdów', '⭐ +15 XP dla Mruczka');
   } else if (tierIdx === 1) {
     emeralds = 20; xp = 20;
-    const mt = pickTreat();
-    pet.magicTreats[mt] = (pet.magicTreats[mt] || 0) + 1;
+    const mt = pickTreat(); pet.magicTreats[mt] = (pet.magicTreats[mt] || 0) + 1;
     if ((pet.puzzlePostcard.tiles || 0) < 9) pet.puzzlePostcard.tiles += 1;
     lines.push('💎 +20 Szmaragdów', '🧁 +1 Magiczny Przysmak', '🧩 +1 Puzzel Pocztówki');
   } else if (tierIdx === 2) {
@@ -133,9 +116,7 @@ function grantDropReward(tierIdx) {
     pet.magicTreats[mt1] = (pet.magicTreats[mt1] || 0) + 1;
     pet.magicTreats[mt2] = (pet.magicTreats[mt2] || 0) + 1;
     pet.gardenPlant.waterDrops = Math.min(30, (pet.gardenPlant.waterDrops || 0) + 1);
-    const today = getTodayKey();
-    const stk = pet.stickerAlbum.find((s) => s.date === today);
-    if (stk) stk.holo = true;
+    const stk = pet.stickerAlbum.find((s) => s.date === getTodayKey()); if (stk) stk.holo = true;
     lines.push('💎 +35 Szmaragdów', '🧁 +2 Magiczne Przysmaki', '💧 +1 Kropelka Światła', '✨ Dzisiejsza naklejka HOLO!');
   } else if (tierIdx === 3) {
     emeralds = 55; xp = 45;
@@ -144,15 +125,11 @@ function grantDropReward(tierIdx) {
     const lockedDecors = ROOM_DECOR_IDS.filter((d) => !pet.roomDecors.unlocked.includes(d));
     if (lockedTricks.length > 0) {
       const tr = lockedTricks[Math.floor(Math.random() * lockedTricks.length)];
-      pet.unlockedTricks.push(tr);
-      lines.push(`🐾 Nowa Sztuczka: ${TRICK_NAMES[tr] || tr}!`);
+      pet.unlockedTricks.push(tr); lines.push(`🐾 Nowa Sztuczka: ${TRICK_NAMES[tr] || tr}!`);
     } else if (lockedDecors.length > 0) {
       const dc = lockedDecors[Math.floor(Math.random() * lockedDecors.length)];
-      pet.roomDecors.unlocked.push(dc);
-      lines.push(`🛋️ Nowy Mebel: ${DECOR_NAMES[dc] || dc}!`);
-    } else {
-      emeralds += 30;
-    }
+      pet.roomDecors.unlocked.push(dc); lines.push(`🛋️ Nowy Mebel: ${DECOR_NAMES[dc] || dc}!`);
+    } else emeralds += 30;
     lines.push(`💎 +${emeralds} Szmaragdów`, '🧩 +2 Puzzle Pocztówki');
   } else {
     emeralds = 100; xp = 70;
@@ -160,25 +137,17 @@ function grantDropReward(tierIdx) {
     const lockedTricks = TRICK_IDS.filter((t) => !pet.unlockedTricks.includes(t));
     if (lockedItems.length > 0) {
       const pick = lockedItems[Math.floor(Math.random() * lockedItems.length)];
-      pet.ownedItems.push(pick.id);
-      lines.push(`👑 Skarb z Szafy: ${pick.name}!`);
+      pet.ownedItems.push(pick.id); lines.push(`👑 Skarb z Szafy: ${pick.name}!`);
     } else if (lockedTricks.length > 0) {
       const tr = lockedTricks[Math.floor(Math.random() * lockedTricks.length)];
-      pet.unlockedTricks.push(tr);
-      lines.push(`🐾 Nowa Sztuczka: ${TRICK_NAMES[tr] || tr}!`);
-    } else {
-      emeralds += 50;
-    }
+      pet.unlockedTricks.push(tr); lines.push(`🐾 Nowa Sztuczka: ${TRICK_NAMES[tr] || tr}!`);
+    } else emeralds += 50;
     pet.gardenPlant.waterDrops = Math.min(30, (pet.gardenPlant.waterDrops || 0) + 2);
-    const today = getTodayKey();
-    const stk = pet.stickerAlbum.find((s) => s.date === today);
-    if (stk) stk.holo = true;
+    const stk = pet.stickerAlbum.find((s) => s.date === getTodayKey()); if (stk) stk.holo = true;
     lines.push(`💎 +${emeralds} Szmaragdów`, '💧 +2 Kropelki Światła', '✨ Złota Naklejka HOLO!');
   }
 
-  pet.emeralds += emeralds;
-  pet.xp += xp;
-  pet.level = calcLevelFromXp(pet.xp);
+  pet.emeralds += emeralds; pet.xp += xp; pet.level = calcLevelFromXp(pet.xp);
   pet.totalDropsOpened = (pet.totalDropsOpened || 0) + 1;
   pet.dropPityCount = tierIdx >= 2 ? 0 : (pet.dropPityCount || 0) + 1;
   pet.dropLegendPity = tierIdx >= 4 ? 0 : (pet.dropLegendPity || 0) + 1;
@@ -189,192 +158,196 @@ function grantDropReward(tierIdx) {
 }
 
 function ensureDropsStyles() {
-  if (document.getElementById('kl-drp-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'kl-drp-styles';
+  let style = document.getElementById('kl-drp-styles');
+  if (!style) { style = document.createElement('style'); style.id = 'kl-drp-styles'; document.head.appendChild(style); }
   style.textContent = `
-    .kl-drp-overlay { position:fixed; inset:0; z-index:10010; background:rgba(6,8,18,.94); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
-    .kl-drp-overlay.rg-mode { background:#060606; backdrop-filter:none; }
-    .kl-drp-card { width:100%; max-width:460px; border-radius:24px; padding:20px 18px; text-align:center; border:2px solid rgba(246,206,114,.55); background:linear-gradient(155deg,rgba(22,31,58,.96),rgba(11,16,32,.98)); color:#f8f5ec; display:flex; flex-direction:column; align-items:center; gap:10px; box-shadow:0 22px 54px rgba(0,0,0,.65); }
-    .kl-drp-overlay.rg-mode .kl-drp-card { background:#080808; border-color:#787878; box-shadow:none; }
-    .kl-drp-cv { display:block; width:270px; max-width:100%; height:auto; aspect-ratio:270 / 210; cursor:pointer; touch-action:manipulation; }
-    .kl-drp-tier { font-size:1.32rem; font-weight:900; letter-spacing:0.6px; }
+    .kl-drp-overlay { position:fixed; inset:0; z-index:10010; background:radial-gradient(circle at 50% 45%,rgba(38,52,130,.96),rgba(9,13,34,.98)); display:flex; align-items:center; justify-content:center; padding:12px; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+    .kl-drp-card { width:100%; max-width:520px; border-radius:24px; padding:18px; text-align:center; border:3px solid #12172c; background:linear-gradient(155deg,#253573,#141d42); color:#fff; display:flex; flex-direction:column; align-items:center; gap:10px; box-shadow:0 8px 0 #0d1226, 0 24px 54px rgba(0,0,0,.65); }
+    .kl-drp-stage { width:280px; max-width:100%; height:220px; border-radius:18px; overflow:hidden; cursor:pointer; touch-action:none; background:radial-gradient(circle,rgba(255,255,255,.08),rgba(10,14,34,.45)); border:2.5px solid #12172c; }
+    .kl-drp-info { width:100%; display:flex; flex-direction:column; align-items:center; gap:8px; }
+    .kl-drp-sub { font-size:0.86rem; color:#d7e5ff; font-weight:900; }
+    .kl-drp-tier { font-size:1.42rem; font-weight:900; letter-spacing:0.6px; text-shadow:0 2.5px 0 #11162a; }
     .kl-drp-dots { display:flex; gap:10px; justify-content:center; }
-    .kl-drp-dot { width:14px; height:14px; border-radius:50%; border:2px solid rgba(255,255,255,.36); background:rgba(255,255,255,.08); }
-    .kl-drp-dot.on { background:#ffd978; border-color:#fff; }
-    .kl-drp-rewards { width:100%; display:flex; flex-direction:column; gap:6px; margin:4px 0; }
-    .kl-drp-item { background:rgba(255,255,255,.08); border:1px solid rgba(246,206,114,.34); border-radius:12px; padding:8px 10px; font-size:0.9rem; font-weight:800; color:#ffe7ad; }
-    .kl-drp-btn { appearance:none; border:1.5px solid #ffeaad; background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; font-weight:900; font-size:0.96rem; padding:11px 22px; border-radius:14px; cursor:pointer; touch-action:manipulation; }
-    .kl-drp-overlay.rg-mode .kl-drp-btn { background:#1c2230; color:#e6e6e6; border-color:#9e9e9e; }
+    .kl-drp-dot { width:16px; height:16px; border-radius:50%; border:2.5px solid #12172c; background:rgba(255,255,255,.16); transition:transform .15s ease, background .15s ease; }
+    .kl-drp-dot.on { background:#ffe047; transform:scale(1.18); box-shadow:0 0 10px rgba(255,224,71,.7); }
+    .kl-drp-rewards { width:100%; display:flex; flex-direction:column; gap:6px; margin:2px 0; }
+    .kl-drp-item { background:rgba(12,18,40,.75); border:2px solid #ffd84d; border-radius:12px; padding:7px 10px; font-size:0.88rem; font-weight:900; color:#fff0b5; }
+    .kl-drp-btn { appearance:none; border:3px solid #12172c; background:linear-gradient(180deg,#ffe047,#e89012); color:#1b1002; font-weight:900; font-size:1rem; padding:11px 24px; border-radius:14px; cursor:pointer; touch-action:manipulation; box-shadow:0 5px 0 #874104; transform:skewX(-6deg); }
+    .kl-drp-btn:active { transform:skewX(-6deg) translateY(3px); box-shadow:0 2px 0 #874104; }
+    @media (orientation: landscape) and (max-height: 560px) {
+      .kl-drp-card { max-width:650px; flex-direction:row; align-items:center; justify-content:space-between; gap:16px; padding:14px 18px; }
+      .kl-drp-stage { width:260px; height:225px; flex-shrink:0; }
+      .kl-drp-info { flex:1; min-width:0; }
+    }
   `;
-  document.head.appendChild(style);
 }
 
-/**
- * Pełnoekranowy modal otwierania Gwiezdnego Dropu (4 kliknięcia, dopasowany do okularów!).
- */
-export function openStarDropModal({ drop = null, glassesMode = null, onComplete = null } = {}) {
+function mountDropFallback2D(stageHost, { getState, onTap }) {
+  stageHost.innerHTML = '';
+  const cv = document.createElement('canvas');
+  cv.width = 280; cv.height = 220;
+  cv.style.cssText = 'width:100%;height:100%;display:block;cursor:pointer;';
+  stageHost.appendChild(cv);
+  cv.addEventListener('click', onTap);
+
+  const ctx = cv.getContext('2d');
+  const particles = [];
+  let pulse = 0; let rafId = 0; let stopped = false; let last = performance.now();
+
+  const tick = (now) => {
+    if (stopped) return;
+    rafId = requestAnimationFrame(tick);
+    const dt = Math.min(0.04, Math.max(0.001, (now - last) / 1000));
+    last = now;
+    if (pulse > 0) pulse = Math.max(0, pulse - dt * 3.4);
+
+    const { clicks, tier } = getState();
+    ctx.fillStyle = '#141c40'; ctx.fillRect(0, 0, 280, 220);
+    const cx = 140; const cy = 110;
+    const sc = 1 + pulse * 0.25 + clicks * 0.05 + Math.sin(now * 0.006) * 0.04;
+
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(now * 0.0012); ctx.fillStyle = tier.glow;
+    for (let i = 0; i < 6; i += 1) {
+      ctx.rotate(Math.PI / 3); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-16, -95); ctx.lineTo(16, -95); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+
+    drawCircle(ctx, cx, cy, 46 * sc + 12, tier.glow, null);
+    drawStar(ctx, cx, cy, 46 * sc, tier.color, '#12172c', clicks >= 4 ? 6 : 5, 3, Math.sin(now * 0.003) * 0.12);
+
+    for (let i = particles.length - 1; i >= 0; i -= 1) {
+      const p = particles[i]; p.life -= dt;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      ctx.globalAlpha = clamp(p.life / 0.75, 0, 1, 0);
+      ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  };
+  rafId = requestAnimationFrame(tick);
+
+  return {
+    setStep() { pulse = 1; },
+    explode(tierIdx) {
+      pulse = 1;
+      const col = DROP_TIERS[tierIdx]?.color || '#facc15';
+      for (let i = 0; i < 24; i += 1) {
+        const a = (Math.PI * 2 * i) / 24; const sp = 90 + Math.random() * 140;
+        particles.push({ x: 140, y: 110, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.75, r: 4.5, color: i % 2 === 0 ? col : '#fff' });
+      }
+    },
+    dispose() { stopped = true; cancelAnimationFrame(rafId); cv.removeEventListener('click', onTap); }
+  };
+}
+
+export function openStarDropModal({ drop = null, onComplete = null } = {}) {
   ensureDropsStyles();
   const petBefore = loadPetState();
   const targetDrop = drop ? (consumePendingDrop(drop.id) || drop) : (consumePendingDrop() || { level: 1, stars: 1, therapyMode: 'dichoptic' });
-
-  const cfg = loadParentConfig();
-  const rawMode = glassesMode || loadUiState().glassesMode || targetDrop.therapyMode || 'dichoptic';
-  const visualMode = cfg.adaptivePouOptics === false ? 'normal' : rawMode;
-  const isRg = visualMode === 'dichoptic';
-
-  const rgPal = isRg
-    ? computePalette(getActiveProfile(), { level: 1, rightEyeContrast: cfg.rightEyeContrast, scaleTargetContrast: false, allowRoleRotation: cfg.allowRoleRotation, rolesSwapped: cfg.rolesSwapped, previewMode: 'anaglyph', therapyMode: 'dichoptic' })
-    : null;
-
   const outcome = rollDropOutcome(targetDrop, petBefore);
-  let clicks = 0; // 0..4 (4 = otwarte!)
-  let pulse = 0;
+
+  // Zatrzymujemy WebGL Lobby na czas 3D Dropu -> stałe 60 fps i 1 aktywny kontekst WebGL!
+  pauseAllThreeViewports();
+
+  let clicks = 0;
   let upgradeBanner = '';
   let rewardData = null;
-  let particles = [];
-  let destroyed = false;
-  let rafId = null;
-
-  const overlay = document.createElement('div');
-  overlay.className = `kl-drp-overlay ${isRg ? 'rg-mode' : ''}`;
-  document.body.appendChild(overlay);
+  let closed = false;
+  let stageCtrl = null;
 
   const curTier = () => DROP_TIERS[outcome.path[Math.min(3, clicks)]] || DROP_TIERS[0];
 
-  function spawnParticles(tier) {
-    for (let i = 0; i < 22; i += 1) {
-      const ang = (Math.PI * 2 * i) / 22 + Math.random() * 0.3;
-      const sp = 90 + Math.random() * 140;
-      const col = isRg ? (i % 2 === 0 ? rgPal.target : rgPal.obstacle) : tier.color;
-      particles.push({ x: 135, y: 105, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, life: 0.75, r: 4 + Math.random() * 3, color: col });
-    }
-  }
+  const overlay = document.createElement('div');
+  overlay.className = 'kl-drp-overlay';
+  overlay.innerHTML = `
+    <div class="kl-drp-card" role="dialog" aria-modal="true" aria-label="Gwiezdny Drop">
+      <div class="kl-drp-stage" id="kl-drp-stage"></div>
+      <div class="kl-drp-info">
+        <div class="kl-drp-sub" id="kl-drp-sub"></div>
+        <div class="kl-drp-tier" id="kl-drp-tier"></div>
+        <div class="kl-drp-dots" id="kl-drp-dots"></div>
+        <div id="kl-drp-meta" style="font-size:0.8rem;color:#b8c8ec;font-weight:800;"></div>
+        <div class="kl-drp-rewards hidden" id="kl-drp-rewards"></div>
+        <button type="button" class="kl-drp-btn hidden" id="kl-drp-done">✨ ZBIERAM!</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
 
-  function renderHtml() {
+  const stageHost = overlay.querySelector('#kl-drp-stage');
+  const subEl = overlay.querySelector('#kl-drp-sub');
+  const tierEl = overlay.querySelector('#kl-drp-tier');
+  const dotsEl = overlay.querySelector('#kl-drp-dots');
+  const metaEl = overlay.querySelector('#kl-drp-meta');
+  const rewEl = overlay.querySelector('#kl-drp-rewards');
+  const doneBtn = overlay.querySelector('#kl-drp-done');
+
+  function updateInfoUi() {
     const tier = curTier();
     const isOpened = clicks >= 4;
-    const tierColor = isRg ? '#d8d8d8' : tier.color;
-    const dots = [0, 1, 2, 3].map((i) => `<span class="kl-drp-dot ${i < clicks ? 'on' : ''}"></span>`).join('');
-
-    overlay.innerHTML = `
-      <div class="kl-drp-card" role="dialog" aria-modal="true" aria-label="Gwiezdny Drop">
-        <div style="font-size:0.84rem;color:${isRg ? '#bcbcbc' : '#b8c8ec'};font-weight:800;">
-          ${isOpened ? '🎉 NAGRODA Z GWIEZDNEGO DROPU!' : (upgradeBanner || '👇 Stuknij 4 razy w Gwiazdę, żeby ją otworzyć!')}
-        </div>
-        <div class="kl-drp-tier" style="color:${tierColor};">${tier.stars} ${tier.name}</div>
-        <canvas class="kl-drp-cv" id="kl-drp-cv" width="270" height="210"></canvas>
-        ${isOpened && rewardData ? `
-          <div class="kl-drp-rewards">
-            ${rewardData.lines.map((ln) => `<div class="kl-drp-item">${ln}</div>`).join('')}
-          </div>
-          <button type="button" class="kl-drp-btn" id="kl-drp-done">✨ Zbieram!</button>
-        ` : `
-          <div class="kl-drp-dots">${dots}</div>
-          <div style="font-size:0.8rem;color:#aab8dc;">Poz. ${outcome.effLvl} • Kliknięcia: ${clicks}/4</div>
-        `}
-      </div>`;
-
-    const cv = overlay.querySelector('#kl-drp-cv');
-    if (cv) {
-      cv.addEventListener('click', handleTap);
+    subEl.textContent = isOpened ? '🎉 NAGRODA Z GWIEZDNEGO DROPU!' : (upgradeBanner || '👇 Stuknij 4 razy w Gwiazdę!');
+    tierEl.textContent = `${tier.stars} ${tier.name}`;
+    tierEl.style.color = tier.color;
+    dotsEl.classList.toggle('hidden', isOpened);
+    metaEl.classList.toggle('hidden', isOpened);
+    if (!isOpened) {
+      dotsEl.innerHTML = [0, 1, 2, 3].map((i) => `<span class="kl-drp-dot ${i < clicks ? 'on' : ''}"></span>`).join('');
+      metaEl.textContent = `Poz. ${outcome.effLvl} • Stuknięcia: ${clicks}/4`;
+    } else if (rewardData) {
+      rewEl.innerHTML = rewardData.lines.map((ln) => `<div class="kl-drp-item">${ln}</div>`).join('');
+      rewEl.classList.remove('hidden');
+      doneBtn.classList.remove('hidden');
     }
-    overlay.querySelector('#kl-drp-done')?.addEventListener('click', () => {
-      destroyed = true;
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-      overlay.remove();
-      onComplete?.(rewardData);
-    });
   }
 
   function handleTap() {
-    if (clicks >= 4) return;
-    const prevTier = curTier().idx;
+    if (closed || clicks >= 4) return;
+    const prevIdx = curTier().idx;
     clicks += 1;
-    pulse = 1;
     const nextTier = curTier();
 
     if (clicks >= 4) {
       hapticChest();
       rewardData = grantDropReward(outcome.finalTier);
-      spawnParticles(nextTier);
       upgradeBanner = '';
-    } else if (nextTier.idx > prevTier) {
+      stageCtrl?.explode(outcome.finalTier);
+    } else if (nextTier.idx > prevIdx) {
       hapticDropUpgrade();
       upgradeBanner = `✨ AWANS! ${nextTier.name}!`;
+      stageCtrl?.setStep(clicks, nextTier.idx, true);
     } else {
       hapticDropStep();
       upgradeBanner = '';
+      stageCtrl?.setStep(clicks, nextTier.idx, false);
     }
-    renderHtml();
+    updateInfoUi();
   }
 
-  let lastRaw = performance.now();
-  function tick(now) {
-    if (destroyed) return;
-    rafId = window.requestAnimationFrame(tick);
-    const dt = Math.min(0.04, Math.max(0, (now - lastRaw) / 1000));
-    lastRaw = now;
-    if (pulse > 0) pulse = Math.max(0, pulse - dt * 3.2);
+  doneBtn.addEventListener('click', () => {
+    if (closed) return;
+    closed = true;
+    stageCtrl?.dispose();
+    stageCtrl = null;
+    overlay.remove();
+    resumeAllThreeViewports();
+    onComplete?.(rewardData);
+  });
 
-    const cv = overlay.querySelector('#kl-drp-cv');
-    const ctx = cv?.getContext('2d');
-    if (!ctx) return;
+  updateInfoUi();
 
-    const W = 270; const H = 210;
-    ctx.fillStyle = isRg ? rgPal.bg : (visualMode === 'patch' ? '#121a30' : '#141936');
-    ctx.fillRect(0, 0, W, H);
-
-    const tier = curTier();
-    const sc = 1 + pulse * 0.24 + (clicks * 0.05) + Math.sin(now * 0.006) * 0.04;
-    const cx = W / 2; const cy = H / 2;
-
-    if (!isRg && clicks < 4) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(now * 0.0012);
-      ctx.fillStyle = tier.glow;
-      for (let i = 0; i < 6; i += 1) {
-        ctx.rotate(Math.PI / 3);
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-14, -85); ctx.lineTo(14, -85); ctx.closePath(); ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    if (clicks < 4) {
-      const r = 42 * sc;
-      if (isRg) {
-        const pts = tier.idx === 0 ? 4 : (tier.idx >= 4 ? 8 : 5);
-        if (tier.idx >= 3) drawCircle(ctx, cx, cy, r + 10, null, rgPal.anchorStrong, 3);
-        if (tier.idx === 2) drawFacetedCrystal(ctx, cx, cy, r, rgPal.target, rgPal.bg);
-        else {
-          drawFusionTarget(ctx, cx, cy, r, rgPal, 'star');
-          if (pts !== 5) drawStar(ctx, cx, cy, r * 0.56, rgPal.target, null, pts, 2, now * 0.0015);
-        }
-      } else {
-        const pts = tier.idx === 0 ? 4 : (tier.idx >= 4 ? 8 : 5);
-        drawCircle(ctx, cx, cy, r + 12, tier.glow, null);
-        drawStar(ctx, cx, cy, r, tier.color, '#ffffff', pts, visualMode === 'patch' ? 4 : 2.5, Math.sin(now * 0.003) * 0.1);
-      }
-    } else {
-      const r = 46 * (1 + Math.sin(now * 0.007) * 0.05);
-      if (isRg) drawFusionTarget(ctx, cx, cy, r, rgPal, 'star');
-      else drawStar(ctx, cx, cy, r, tier.color, '#ffffff', 6, 3, now * 0.0015);
-    }
-
-    for (let i = particles.length - 1; i >= 0; i -= 1) {
-      const p = particles[i];
-      p.life -= dt;
-      if (p.life <= 0) { particles.splice(i, 1); continue; }
-      p.x += p.vx * dt; p.y += p.vy * dt;
-      ctx.save();
-      ctx.globalAlpha = clamp(p.life / 0.75, 0, 1, 0);
-      ctx.fillStyle = p.color;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
+  const cfg = loadParentConfig();
+  if (cfg.quality3d === '2d') {
+    stageCtrl = mountDropFallback2D(stageHost, { getState: () => ({ clicks, tier: curTier() }), onTap: handleTap });
+  } else {
+    createThreeDropStage(stageHost, {
+      quality: cfg.quality3d === 'high' ? 'high' : 'auto',
+      initialTierIdx: curTier().idx,
+      onTap: handleTap
+    }).then((ctrl) => {
+      if (closed) { ctrl?.dispose(); return; }
+      if (ctrl) stageCtrl = ctrl;
+      else stageCtrl = mountDropFallback2D(stageHost, { getState: () => ({ clicks, tier: curTier() }), onTap: handleTap });
+    }).catch(() => {
+      if (!closed) stageCtrl = mountDropFallback2D(stageHost, { getState: () => ({ clicks, tier: curTier() }), onTap: handleTap });
+    });
   }
-
-  renderHtml();
-  rafId = window.requestAnimationFrame(tick);
 }
