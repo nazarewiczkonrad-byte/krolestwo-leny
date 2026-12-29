@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Pamięć lokalna, konfiguracja i stan świata (v7.0: Klaser Naklejek + Gra Niespodzianka + Haptyka)
- * Krok 11.5 | Zero zmian SQL w Supabase (100% wsteczna kompatybilność)
+ * Królestwo Leny — Pamięć lokalna, konfiguracja i stan świata (v7.1: 3 Okulary, Waga/Siłownia, Kupka)
+ * Krok 12.1 | Zero zmian SQL w Supabase (100% wsteczna kompatybilność)
  */
 
 export const STORAGE_LIMITS = Object.freeze({
@@ -146,7 +146,6 @@ function sanitizeStickerAlbum(raw, weeklyCalendar = null) {
       });
     }
   }
-  // Uzupełnij naklejki z bieżącego tygodnia (wsteczna kompatybilność z v6.10)
   if (weeklyCalendar?.weekKey && Array.isArray(weeklyCalendar.days)) {
     const today = getTodayKey();
     for (const dIdx of weeklyCalendar.days) {
@@ -269,7 +268,7 @@ export function resetDeviceCalibration() { const def = createDefaultDeviceCalibr
 
 export const DEFAULT_PARENT_CONFIG = Object.freeze({
   rightEyeContrast: 60, dailyLimitMin: 30, patchDailyLimitMin: 20, totalScreenWarnMin: 45,
-  allowSelfModeSwitch: true, breakIntervalSec: 300, roundDurationSec: 45,
+  allowSelfModeSwitch: true, adaptivePouOptics: true, breakIntervalSec: 300, roundDurationSec: 45,
   autoBalance: false, scaleTargetContrast: true, allowRoleRotation: false, rolesSwapped: false,
   requireFourShapeTest: true, testMode: false, unlockAllLevels: false, parentPin: '1234', updatedAt: null
 });
@@ -284,6 +283,7 @@ function sanitizeParentConfig(raw) {
     patchDailyLimitMin: Math.round(clamp(src.patchDailyLimitMin, STORAGE_LIMITS.MIN_PATCH_DAILY_MIN, STORAGE_LIMITS.MAX_PATCH_DAILY_MIN, 20)),
     totalScreenWarnMin: Math.round(clamp(src.totalScreenWarnMin, 20, 90, 45)),
     allowSelfModeSwitch: src.allowSelfModeSwitch !== undefined ? Boolean(src.allowSelfModeSwitch) : true,
+    adaptivePouOptics: src.adaptivePouOptics !== undefined ? Boolean(src.adaptivePouOptics) : true,
     breakIntervalSec: Math.round(clamp(src.breakIntervalSec, 120, 900, 300)),
     roundDurationSec: Math.round(clamp(src.roundDurationSec, 20, 120, 45)),
     autoBalance: Boolean(src.autoBalance),
@@ -356,7 +356,7 @@ export function markSessionsSynced(ids) {
 }
 
 // ============================================================================
-// 4. STAN ŚWIATA + KLASER NAKLEJEK + PALIWO DLA POU
+// 4. STAN ŚWIATA + KLASER NAKLEJEK + WAGA/SIŁOWNIA + KUPKA
 // ============================================================================
 
 export function xpNeededForLevel(lvl) { return 75 + (Math.round(clamp(lvl, 1, STORAGE_LIMITS.MAX_PET_LEVEL, 1)) - 1) * 25; }
@@ -394,7 +394,7 @@ export function createDefaultPetState() {
     id: 'corka_8', revision: 0, updatedAt: new Date().toISOString(),
     petName: 'Mruczek', species: 'cat', furColor: 'cream', dayTimeTheme: 'sunset', roomTheme: 'lavender',
     xp: 0, level: 1, emeralds: 50, houseLevel: 1, mood: 100,
-    hunger: 82, hygiene: 90, energy: 92, chubbiness: 28, dirtSpots: 0,
+    hunger: 82, hygiene: 90, energy: 92, chubbiness: 28, weightKg: 4, dirtSpots: 0, poopCount: 0,
     isSleeping: false, lastNeedsTickAt: Date.now(), freeAppleDate: null,
     magicTreats: { rainbow_cupcake: 0, star_cocktail: 0, golden_berry: 0 },
     weeklyCalendar: sanitizeWeeklyCalendar(null),
@@ -470,6 +470,8 @@ function sanitizePetState(raw) {
   const owned = Array.isArray(src.ownedItems) && src.ownedItems.length > 0 ? [...new Set(src.ownedItems)] : [...def.ownedItems];
   if (!owned.includes('room_lavender')) owned.push('room_lavender');
 
+  const chubbiness = Math.round(clamp(src.chubbiness, 0, 100, 28));
+  const fallbackWeight = Math.round(clamp(3 + (chubbiness - 15) / 12, 3, 12, 4));
   const weeklyCalendar = sanitizeWeeklyCalendar(src.weeklyCalendar);
   const stickerAlbum = sanitizeStickerAlbum(src.stickerAlbum, weeklyCalendar);
 
@@ -487,10 +489,12 @@ function sanitizePetState(raw) {
     houseLevel: Math.round(clamp(src.houseLevel, 1, 4, 1)),
     mood: Math.round(clamp(src.mood, 40, 100, 100)),
     hunger: Math.round(clamp(src.hunger, 25, 100, 82)),
-    hygiene: Math.round(clamp(src.hygiene, 30, 100, 90)),
+    hygiene: Math.round(clamp(src.hygiene, 25, 100, 90)),
     energy: Math.round(clamp(src.energy, 25, 100, 92)),
-    chubbiness: Math.round(clamp(src.chubbiness, 0, 100, 28)),
+    chubbiness,
+    weightKg: Math.round(clamp(src.weightKg, 3, 15, fallbackWeight)),
     dirtSpots: Math.round(clamp(src.dirtSpots, 0, 4, 0)),
+    poopCount: Math.round(clamp(src.poopCount, 0, 3, 0)),
     isSleeping: Boolean(src.isSleeping),
     lastNeedsTickAt: Number.isFinite(Number(src.lastNeedsTickAt)) && Number(src.lastNeedsTickAt) > 0 ? Number(src.lastNeedsTickAt) : Date.now(),
     freeAppleDate: typeof src.freeAppleDate === 'string' ? src.freeAppleDate : null,
@@ -607,6 +611,8 @@ export function mergePetStates(localRaw, remoteRaw) {
     streakDays: Math.max(local.streakDays, remote.streakDays),
     totalPlaySec: Math.max(local.totalPlaySec, remote.totalPlaySec),
     totalRounds: Math.max(local.totalRounds, remote.totalRounds),
+    weightKg: newer.weightKg,
+    poopCount: newer.poopCount,
     magicTreats: newer.magicTreats,
     weeklyCalendar, stickerAlbum, daily, stars: mergedStars, bestScores: mergedBest,
     plBestThresholds: mergePl(local.plBestThresholds, remote.plBestThresholds),
@@ -621,7 +627,7 @@ export function mergePetStates(localRaw, remoteRaw) {
   });
 }
 
-// --- Pomocniki gwiazdek, progów PL, Skrzyni Dnia, Klasera i Gry Niespodzianki ---
+// --- Pomocniki gwiazdek, progów PL, Skrzyni Dnia, Klasera i Siłowni ---
 
 export function getGameStars(petState, gameId) {
   const map = (petState?.stars && petState.stars[gameId]) || {};
@@ -694,6 +700,20 @@ export function grantSurpriseBonus() {
   state.emeralds += 5;
   state.daily.surpriseDoneToday = (state.daily.surpriseDoneToday || 0) + 1;
   return savePetState(state, true);
+}
+
+/**
+ * Siłownia Pupila: ukończenie 1 gry wybranej przez system zbija masę o -1 kg!
+ */
+export function applyGymWeightLoss(kg = 1) {
+  const state = loadPetState();
+  const drop = Math.max(1, Math.round(Number(kg) || 1));
+  const beforeKg = state.weightKg || 4;
+  state.weightKg = Math.max(3, beforeKg - drop);
+  state.chubbiness = Math.round(clamp((state.chubbiness ?? 28) - 18 * drop, 10, 100, 18));
+  state.mood = Math.min(100, state.mood + 6);
+  const saved = savePetState(state, true);
+  return { pet: saved, beforeKg, afterKg: saved.weightKg, lostKg: Math.max(0, beforeKg - saved.weightKg) };
 }
 
 export function openDailyMysteryBox() {
@@ -781,9 +801,12 @@ export function recordCompletedRoundProgress(summary) {
   state.isSleeping = false;
   state.totalPlaySec += durationSec;
   state.totalRounds += 1;
-  if (state.totalRounds % 2 === 0 && state.dirtSpots < 4) {
-    state.dirtSpots += 1;
-    state.hygiene = Math.round(clamp(state.hygiene - 10, 30, 100, 80));
+  if (state.totalRounds % 2 === 0) {
+    if (state.dirtSpots < 4) state.dirtSpots += 1;
+    state.hygiene = Math.round(clamp(state.hygiene - 12, 25, 100, 80));
+    if (state.dirtSpots >= 3 || state.hygiene < 52) {
+      state.poopCount = Math.min(2, (state.poopCount || 0) + 1);
+    }
   }
   state.lastNeedsTickAt = Date.now();
 
@@ -792,7 +815,6 @@ export function recordCompletedRoundProgress(summary) {
     state.lastPlayedDate = today;
   }
 
-  // Przyklej naklejkę w Kalendarzu Tygodnia ORAZ zapisz ją na stałe do Klasera Naklejek!
   const dayIdx = getWeekdayIndexMon0();
   if (!state.weeklyCalendar.days.includes(dayIdx)) {
     state.weeklyCalendar.days.push(dayIdx);
@@ -872,10 +894,13 @@ export function addBonusDailyMinutes(minutes = 10, therapyMode = 'dichoptic') {
 
 export function loadUiState() {
   const saved = safeGet(KEYS.UI_STATE, null); const src = saved && typeof saved === 'object' ? saved : {};
+  const lastTherapyMode = src.lastTherapyMode === 'patch' ? 'patch' : 'dichoptic';
+  const glassesMode = ['dichoptic', 'patch', 'normal'].includes(src.glassesMode) ? src.glassesMode : lastTherapyMode;
   return {
     lastGameId: typeof src.lastGameId === 'string' ? src.lastGameId : 'catcher',
     lastIsland: Math.round(clamp(src.lastIsland, 1, 5, 1)),
-    lastTherapyMode: src.lastTherapyMode === 'patch' ? 'patch' : 'dichoptic',
+    lastTherapyMode,
+    glassesMode,
     lastModeSelectedAt: Math.max(0, Number(src.lastModeSelectedAt) || 0),
     lastModeSelectedDate: typeof src.lastModeSelectedDate === 'string' ? src.lastModeSelectedDate : '',
     lastLevelByGame: src.lastLevelByGame && typeof src.lastLevelByGame === 'object' ? src.lastLevelByGame : {},
@@ -888,6 +913,7 @@ export function saveUiState(patch) {
   const next = { ...loadUiState(), ...(patch && typeof patch === 'object' ? patch : {}) };
   next.lastIsland = Math.round(clamp(next.lastIsland, 1, 5, 1));
   next.lastTherapyMode = next.lastTherapyMode === 'patch' ? 'patch' : 'dichoptic';
+  next.glassesMode = ['dichoptic', 'patch', 'normal'].includes(next.glassesMode) ? next.glassesMode : next.lastTherapyMode;
   next.analyticsNoPin = Boolean(next.analyticsNoPin);
   next.hapticsEnabled = next.hapticsEnabled !== undefined ? Boolean(next.hapticsEnabled) : true;
   safeSet(KEYS.UI_STATE, next); return next;
@@ -895,13 +921,34 @@ export function saveUiState(patch) {
 
 export function setSelectedTherapyMode(mode) {
   const clean = mode === 'patch' ? 'patch' : 'dichoptic';
-  return saveUiState({ lastTherapyMode: clean, lastModeSelectedAt: Date.now(), lastModeSelectedDate: getTodayKey(), lastIsland: clean === 'patch' ? 5 : 1 });
+  return saveUiState({
+    lastTherapyMode: clean,
+    glassesMode: clean,
+    lastModeSelectedAt: Date.now(),
+    lastModeSelectedDate: getTodayKey(),
+    lastIsland: clean === 'patch' ? 5 : 1
+  });
+}
+
+export function setSelectedGlassesMode(mode) {
+  if (mode === 'normal') {
+    return saveUiState({
+      glassesMode: 'normal',
+      lastModeSelectedAt: Date.now(),
+      lastModeSelectedDate: getTodayKey()
+    });
+  }
+  return setSelectedTherapyMode(mode);
 }
 
 export function isModePromptNeeded(maxAgeMs = 2 * 60 * 60 * 1000) {
   const ui = loadUiState();
   if (!ui.lastModeSelectedAt || ui.lastModeSelectedDate !== getTodayKey()) return true;
   return (Date.now() - ui.lastModeSelectedAt) > maxAgeMs;
+}
+
+export function isGlassesPromptNeeded(maxAgeMs = 2 * 60 * 60 * 1000) {
+  return isModePromptNeeded(maxAgeMs);
 }
 
 export function loadCloudConfig() {
@@ -913,5 +960,5 @@ export function saveCloudConfig(patch) { safeSet(KEYS.CLOUD_CFG, { ...loadCloudC
 
 export function exportFullBackup() {
   const { parentPin: _omitPin, ...safeParent } = loadParentConfig();
-  return { schemaVersion: '7.0', exportedAt: new Date().toISOString(), deviceCalibration: loadDeviceCalibration(), parentConfig: safeParent, petState: loadPetState(), sessions: loadSessions() };
+  return { schemaVersion: '7.1', exportedAt: new Date().toISOString(), deviceCalibration: loadDeviceCalibration(), parentConfig: safeParent, petState: loadPetState(), sessions: loadSessions() };
 }
