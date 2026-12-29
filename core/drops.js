@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v8.0 — 3D Gwiezdny Drop w stylu Brawl Stars (Starr Drop 3D + Fallback 2D)
- * Krok 8 | 1 pełnokolorowa wersja 3D, 4 kliknięcia, 5 klas rzadkości, skalowanie Poz. 1–10 i Pity
+ * Królestwo Leny v8.01 — 3D Gwiezdny Drop w stylu Brawl Stars (Starr Drop 3D + Fullscreen Fix + Stały Poziom)
+ * Poprawka: natychmiastowe otwieranie nad Fullscreenem gry + zawsze poziomy układ 2-kolumnowy
  */
 
 import {
@@ -161,23 +161,22 @@ function ensureDropsStyles() {
   let style = document.getElementById('kl-drp-styles');
   if (!style) { style = document.createElement('style'); style.id = 'kl-drp-styles'; document.head.appendChild(style); }
   style.textContent = `
-    .kl-drp-overlay { position:fixed; inset:0; z-index:10010; background:radial-gradient(circle at 50% 45%,rgba(38,52,130,.96),rgba(9,13,34,.98)); display:flex; align-items:center; justify-content:center; padding:12px; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
-    .kl-drp-card { width:100%; max-width:520px; border-radius:24px; padding:18px; text-align:center; border:3px solid #12172c; background:linear-gradient(155deg,#253573,#141d42); color:#fff; display:flex; flex-direction:column; align-items:center; gap:10px; box-shadow:0 8px 0 #0d1226, 0 24px 54px rgba(0,0,0,.65); }
-    .kl-drp-stage { width:280px; max-width:100%; height:220px; border-radius:18px; overflow:hidden; cursor:pointer; touch-action:none; background:radial-gradient(circle,rgba(255,255,255,.08),rgba(10,14,34,.45)); border:2.5px solid #12172c; }
-    .kl-drp-info { width:100%; display:flex; flex-direction:column; align-items:center; gap:8px; }
-    .kl-drp-sub { font-size:0.86rem; color:#d7e5ff; font-weight:900; }
-    .kl-drp-tier { font-size:1.42rem; font-weight:900; letter-spacing:0.6px; text-shadow:0 2.5px 0 #11162a; }
+    .kl-drp-overlay { position:fixed; inset:0; z-index:10050; background:radial-gradient(circle at 50% 45%,rgba(38,52,130,.97),rgba(9,13,34,.99)); display:flex; align-items:center; justify-content:center; padding:12px; touch-action:manipulation; user-select:none; -webkit-user-select:none; box-sizing:border-box; }
+    .kl-drp-card { width:min(96vw, 680px); max-height:92vh; max-height:92dvh; overflow-y:auto; border-radius:24px; padding:16px 20px; text-align:center; border:3px solid #12172c; background:linear-gradient(155deg,#253573,#141d42); color:#fff; display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:18px; box-shadow:0 8px 0 #0d1226, 0 24px 54px rgba(0,0,0,.68); box-sizing:border-box; }
+    .kl-drp-stage { width:min(44%, 275px); min-width:210px; height:min(76vh, 240px); min-height:190px; flex-shrink:0; border-radius:18px; overflow:hidden; cursor:pointer; touch-action:none; background:radial-gradient(circle,rgba(255,255,255,.10),rgba(10,14,34,.48)); border:2.5px solid #12172c; }
+    .kl-drp-info { flex:1 1 0%; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9px; }
+    .kl-drp-sub { font-size:0.9rem; color:#d7e5ff; font-weight:900; }
+    .kl-drp-tier { font-size:1.48rem; font-weight:900; letter-spacing:0.6px; text-shadow:0 2.5px 0 #11162a; }
     .kl-drp-dots { display:flex; gap:10px; justify-content:center; }
     .kl-drp-dot { width:16px; height:16px; border-radius:50%; border:2.5px solid #12172c; background:rgba(255,255,255,.16); transition:transform .15s ease, background .15s ease; }
     .kl-drp-dot.on { background:#ffe047; transform:scale(1.18); box-shadow:0 0 10px rgba(255,224,71,.7); }
-    .kl-drp-rewards { width:100%; display:flex; flex-direction:column; gap:6px; margin:2px 0; }
-    .kl-drp-item { background:rgba(12,18,40,.75); border:2px solid #ffd84d; border-radius:12px; padding:7px 10px; font-size:0.88rem; font-weight:900; color:#fff0b5; }
-    .kl-drp-btn { appearance:none; border:3px solid #12172c; background:linear-gradient(180deg,#ffe047,#e89012); color:#1b1002; font-weight:900; font-size:1rem; padding:11px 24px; border-radius:14px; cursor:pointer; touch-action:manipulation; box-shadow:0 5px 0 #874104; transform:skewX(-6deg); }
+    .kl-drp-rewards { width:100%; display:flex; flex-direction:column; gap:5px; margin:2px 0; }
+    .kl-drp-item { background:rgba(12,18,40,.78); border:2px solid #ffd84d; border-radius:11px; padding:6px 10px; font-size:0.86rem; font-weight:900; color:#fff0b5; }
+    .kl-drp-btn { appearance:none; border:3px solid #12172c; background:linear-gradient(180deg,#ffe047,#e89012); color:#1b1002; font-weight:900; font-size:1rem; padding:10px 24px; border-radius:14px; cursor:pointer; touch-action:manipulation; box-shadow:0 5px 0 #874104; transform:skewX(-6deg); }
     .kl-drp-btn:active { transform:skewX(-6deg) translateY(3px); box-shadow:0 2px 0 #874104; }
-    @media (orientation: landscape) and (max-height: 560px) {
-      .kl-drp-card { max-width:650px; flex-direction:row; align-items:center; justify-content:space-between; gap:16px; padding:14px 18px; }
-      .kl-drp-stage { width:260px; height:225px; flex-shrink:0; }
-      .kl-drp-info { flex:1; min-width:0; }
+    @media (max-width: 480px) {
+      .kl-drp-card { flex-direction:column; gap:10px; padding:14px; }
+      .kl-drp-stage { width:100%; max-width:250px; height:190px; min-height:170px; }
     }
   `;
 }
@@ -242,12 +241,15 @@ function mountDropFallback2D(stageHost, { getState, onTap }) {
 
 export function openStarDropModal({ drop = null, onComplete = null } = {}) {
   ensureDropsStyles();
+  try { window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ }
+
   const petBefore = loadPetState();
   const targetDrop = drop ? (consumePendingDrop(drop.id) || drop) : (consumePendingDrop() || { level: 1, stars: 1, therapyMode: 'dichoptic' });
   const outcome = rollDropOutcome(targetDrop, petBefore);
 
-  // Zatrzymujemy WebGL Lobby na czas 3D Dropu -> stałe 60 fps i 1 aktywny kontekst WebGL!
-  pauseAllThreeViewports();
+  // Jeśli nie jesteśmy na ekranie gry, pauzujemy WebGL Lobby na czas 3D Dropu
+  const openedInsideGame = Boolean(document.getElementById('game-stage'));
+  if (!openedInsideGame) pauseAllThreeViewports();
 
   let clicks = 0;
   let upgradeBanner = '';
@@ -266,12 +268,15 @@ export function openStarDropModal({ drop = null, onComplete = null } = {}) {
         <div class="kl-drp-sub" id="kl-drp-sub"></div>
         <div class="kl-drp-tier" id="kl-drp-tier"></div>
         <div class="kl-drp-dots" id="kl-drp-dots"></div>
-        <div id="kl-drp-meta" style="font-size:0.8rem;color:#b8c8ec;font-weight:800;"></div>
+        <div id="kl-drp-meta" style="font-size:0.82rem;color:#b8c8ec;font-weight:800;"></div>
         <div class="kl-drp-rewards hidden" id="kl-drp-rewards"></div>
         <button type="button" class="kl-drp-btn hidden" id="kl-drp-done">✨ ZBIERAM!</button>
       </div>
     </div>`;
-  document.body.appendChild(overlay);
+
+  // KRYTYCZNE: montuj w aktywnym Fullscreenie (np. #game-stage), żeby modal ZAWSZE był na wierzchu!
+  const mountHost = document.fullscreenElement || document.webkitFullscreenElement || document.getElementById('game-stage') || document.body;
+  mountHost.appendChild(overlay);
 
   const stageHost = overlay.querySelector('#kl-drp-stage');
   const subEl = overlay.querySelector('#kl-drp-sub');
@@ -284,7 +289,7 @@ export function openStarDropModal({ drop = null, onComplete = null } = {}) {
   function updateInfoUi() {
     const tier = curTier();
     const isOpened = clicks >= 4;
-    subEl.textContent = isOpened ? '🎉 NAGRODA Z GWIEZDNEGO DROPU!' : (upgradeBanner || '👇 Stuknij 4 razy w Gwiazdę!');
+    subEl.textContent = isOpened ? '🎉 NAGRODA Z GWIEZDNEGO DROPU!' : (upgradeBanner || '👈 Stuknij 4 razy w Gwiazdę!');
     tierEl.textContent = `${tier.stars} ${tier.name}`;
     tierEl.style.color = tier.color;
     dotsEl.classList.toggle('hidden', isOpened);
@@ -328,7 +333,7 @@ export function openStarDropModal({ drop = null, onComplete = null } = {}) {
     stageCtrl?.dispose();
     stageCtrl = null;
     overlay.remove();
-    resumeAllThreeViewports();
+    if (!document.getElementById('game-stage')) resumeAllThreeViewports();
     onComplete?.(rewardData);
   });
 
