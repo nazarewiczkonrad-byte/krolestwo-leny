@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v7.1 — Pełnoekranowy „True Pou” (3 Warianty Okularów, 🎈 Pączuś, Kupka, 🤸 Gimnastyka)
- * Krok 12.4 (Opcja 1) | ZERO dźwięku | ZERO „kg” — wskaźnik ⚡ Zwinny / 🎈 Pączuś + 🤸 Gimnastyka (+⚡)
+ * Królestwo Leny v7.2 — Pełnoekranowy „True Pou” (Dropy, Sztuczki, Ogródek, Mebelki, Mruczenie)
+ * Krok 13.3b | ZERO dźwięku | Ultra-delikatna haptyka + 3 warianty okularów
  */
 
 import {
@@ -8,7 +8,10 @@ import {
   savePetState,
   openDailyMysteryBox,
   loadParentConfig,
-  loadUiState
+  loadUiState,
+  waterGardenPlant,
+  saveRoomDecorPos,
+  ROOM_DECOR_IDS
 } from './storage.js';
 import {
   FOOD_CATALOG,
@@ -24,9 +27,10 @@ import {
   recordBallBounce
 } from './needs.js';
 import { mountWorldScene } from './world.js';
+import { openStarDropModal } from './drops.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { openModeChoiceModal } from './modegate.js';
-import { hapticTap, hapticPou, hapticChest } from './haptics.js';
+import { hapticTap, hapticPou, hapticPurr, hapticChest } from './haptics.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -39,12 +43,30 @@ const DAY_CYCLE = Object.freeze(['sunset', 'day', 'night']);
 const DAY_ICONS = Object.freeze({ sunset: '🌅', day: '☀️', night: '🌌' });
 const GLASSES_ICONS = Object.freeze({ dichoptic: '👓', patch: '🩹', normal: '🤓' });
 
+const TRICK_BTNS = Object.freeze([
+  { id: 'spin', ico: '🌀', label: 'Obrót' },
+  { id: 'flip', ico: '🤸', label: 'Fikołek' },
+  { id: 'dance', ico: '💃', label: 'Taniec' },
+  { id: 'wink_heart', ico: '😉', label: 'Serduszko' },
+  { id: 'juggle', ico: '🤹', label: 'Żonglerka' }
+]);
+
+const DECOR_META = Object.freeze({
+  decor_pillow: { ico: '🛋️', name: 'Poduszka', price: 0 },
+  decor_poster: { ico: '🖼️', name: 'Plakat',   price: 40 },
+  decor_bear:   { ico: '🧸', name: 'Miś',      price: 45 },
+  decor_plant:  { ico: '🪴', name: 'Kwiatek',  price: 50 },
+  decor_lamp:   { ico: '🏮', name: 'Lampka',   price: 55 },
+  decor_shelf:  { ico: '📚', name: 'Półka',    price: 65 }
+});
+
 export const SHOP_CATEGORIES = Object.freeze([
-  { id: 'wallpaper', label: '🎨 Tapety' }, { id: 'hat', label: '👑 Głowa' },
-  { id: 'wings', label: '🧚 Skrzydła' }, { id: 'hand', label: '🪄 Łapka' },
-  { id: 'aura', label: '✨ Aura' }, { id: 'fur', label: '🌈 Futerko' },
-  { id: 'species', label: '🐾 Pupil' }, { id: 'companion', label: '🐶 Przyjaciel' },
-  { id: 'house', label: '🏰 Pałac' }, { id: 'garden', label: '🌸 Ogród' }
+  { id: 'decor', label: '🛋️ Pokój' }, { id: 'wallpaper', label: '🎨 Tapety' },
+  { id: 'hat', label: '👑 Głowa' }, { id: 'wings', label: '🧚 Skrzydła' },
+  { id: 'hand', label: '🪄 Łapka' }, { id: 'aura', label: '✨ Aura' },
+  { id: 'fur', label: '🌈 Futerko' }, { id: 'species', label: '🐾 Pupil' },
+  { id: 'companion', label: '🐶 Przyjaciel' }, { id: 'house', label: '🏰 Pałac' },
+  { id: 'garden', label: '🌸 Ogród' }
 ]);
 
 export const SHOP_ITEMS = Object.freeze([
@@ -123,19 +145,8 @@ export function getMasterTitle(level) {
 }
 
 function needColor(val) { return val >= 65 ? '#58e096' : (val >= 40 ? '#f6ca5e' : '#ff7e70'); }
-
-function getAgilityBadge(pet) {
-  const puffs = Math.max(0, (pet?.weightKg || 4) - 4);
-  if (puffs === 0) return { text: '⚡ Zwinny', chubby: false, puffs: 0 };
-  return { text: `🎈 Pączuś ×${puffs}`, chubby: true, puffs };
-}
-
-function getEffectiveVisualMode() {
-  const cfg = loadParentConfig();
-  if (cfg.adaptivePouOptics === false) return 'normal';
-  const gMode = loadUiState().glassesMode || 'dichoptic';
-  return ['dichoptic', 'patch', 'normal'].includes(gMode) ? gMode : 'normal';
-}
+function getAgilityBadge(pet) { const p = Math.max(0, (pet?.weightKg || 4) - 4); return p === 0 ? { text: '⚡ Zwinny', chubby: false } : { text: `🎈 Pączuś ×${p}`, chubby: true }; }
+function getEffectiveVisualMode() { const cfg = loadParentConfig(); if (cfg.adaptivePouOptics === false) return 'normal'; const g = loadUiState().glassesMode || 'dichoptic'; return ['dichoptic', 'patch', 'normal'].includes(g) ? g : 'normal'; }
 
 function ensurePouStyles() {
   let style = document.getElementById('kl-pou-styles');
@@ -145,7 +156,6 @@ function ensurePouStyles() {
     .kl-tp-stage.kl-tp-patch { border-color:rgba(135,196,255,.78); }
     .kl-tp-stage.kl-tp-dichoptic { border-color:rgba(120,140,165,.55); background:#060606; }
     .kl-tp-cv { position:absolute; inset:0; display:block; width:100%; height:100%; touch-action:none; cursor:pointer; }
-
     .kl-tp-top { position:absolute; top:8px; left:8px; right:8px; display:flex; align-items:center; justify-content:space-between; gap:5px; pointer-events:none; z-index:4; }
     .kl-tp-gauges { display:flex; align-items:center; gap:5px; pointer-events:auto; }
     .kl-tp-ring-btn { appearance:none; border:none; background:transparent; padding:0; cursor:pointer; touch-action:manipulation; }
@@ -155,22 +165,14 @@ function ensurePouStyles() {
     .kl-tp-chip { display:inline-flex; align-items:center; gap:3px; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.55); color:#ffe7a8; font-weight:900; font-size:0.78rem; padding:4px 8px; border-radius:999px; box-shadow:0 4px 10px rgba(0,0,0,.28); white-space:nowrap; }
     .kl-tp-chip.chub { border-color:rgba(255,168,214,.62); color:#ffd2ec; }
     .kl-tp-ico-btn { appearance:none; width:36px; height:36px; border-radius:50%; background:rgba(14,20,42,.82); backdrop-filter:blur(6px); border:1.5px solid rgba(246,206,114,.50); color:#fff; font-size:1.05rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 4px 10px rgba(0,0,0,.3); flex-shrink:0; }
-    @media (max-width: 420px) {
-      .kl-tp-ring { width:33px; height:33px; }
-      .kl-tp-ring-in { font-size:0.96rem; }
-      .kl-tp-chip { font-size:0.71rem; padding:3px 6px; }
-      .kl-tp-ico-btn { width:32px; height:32px; font-size:0.95rem; }
-    }
-
+    .kl-tp-drop-float { position:absolute; top:54px; left:10px; z-index:4; appearance:none; border:1.5px solid #fff0bd; background:linear-gradient(135deg,#9f46c9,#f59e0b); color:#fff; font-weight:900; font-size:0.82rem; padding:6px 12px; border-radius:999px; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 16px rgba(159,70,201,.48); }
+    .kl-tp-tricks { position:absolute; top:54px; right:10px; z-index:4; display:flex; gap:5px; }
+    .kl-tp-trick-btn { appearance:none; width:34px; height:34px; border-radius:50%; border:1.5px solid rgba(246,206,114,.52); background:rgba(14,20,42,.76); color:#fff; font-size:1rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
+    @media (max-width: 420px) { .kl-tp-ring { width:33px; height:33px; } .kl-tp-ring-in { font-size:0.96rem; } .kl-tp-chip { font-size:0.71rem; padding:3px 6px; } .kl-tp-ico-btn { width:32px; height:32px; font-size:0.95rem; } }
     .kl-tp-arrow { position:absolute; top:48%; transform:translateY(-50%); z-index:4; appearance:none; width:36px; height:50px; border-radius:14px; border:1.5px solid rgba(255,255,255,.32); background:rgba(14,20,42,.48); backdrop-filter:blur(4px); color:#fff; font-size:1.2rem; font-weight:900; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
-    .kl-tp-arrow:active { transform:translateY(-50%) scale(.93); }
-    .kl-tp-arrow.l { left:6px; }
-    .kl-tp-arrow.r { right:6px; }
-
+    .kl-tp-arrow.l { left:6px; } .kl-tp-arrow.r { right:6px; }
     .kl-tp-tray { position:absolute; bottom:max(14px, calc(env(safe-area-inset-bottom) + 10px)); left:8px; right:8px; z-index:4; display:flex; align-items:center; justify-content:center; gap:8px; pointer-events:none; }
-    @media (pointer: coarse) {
-      .kl-tp-tray { bottom:max(22px, calc(env(safe-area-inset-bottom) + 16px)); }
-    }
+    @media (pointer: coarse) { .kl-tp-tray { bottom:max(22px, calc(env(safe-area-inset-bottom) + 16px)); } }
     .kl-tp-scroll { display:flex; align-items:center; gap:7px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding:5px 7px; max-width:100%; border-radius:18px; background:rgba(12,18,38,.66); backdrop-filter:blur(6px); border:1.5px solid rgba(255,255,255,.24); pointer-events:auto; touch-action:pan-x; }
     .kl-tp-food { appearance:none; flex-shrink:0; width:54px; height:56px; border-radius:14px; border:1.5px solid rgba(255,255,255,.22); background:rgba(20,28,54,.88); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:grab; touch-action:pan-x; padding:0; }
     .kl-tp-food.free { border-color:#68e09e; box-shadow:0 0 10px rgba(104,224,158,.4); }
@@ -178,16 +180,14 @@ function ensurePouStyles() {
     .kl-tp-food:disabled { opacity:.42; }
     .kl-tp-food-ico { font-size:1.62rem; line-height:1.05; pointer-events:none; }
     .kl-tp-food-p { font-size:0.64rem; font-weight:800; color:#ffe39d; pointer-events:none; }
-    .kl-tp-dock-btn { appearance:none; position:relative; pointer-events:auto; width:56px; height:56px; border-radius:18px; border:2px solid rgba(255,255,255,.32); background:rgba(14,20,42,.74); backdrop-filter:blur(6px); color:#fff; font-size:1.65rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 16px rgba(0,0,0,.35); flex-shrink:0; }
+    .kl-tp-dock-btn { appearance:none; position:relative; pointer-events:auto; width:56px; height:56px; border-radius:18px; border:2px solid rgba(255,255,255,.32); background:rgba(14,20,42,.74); backdrop-filter:blur(6px); color:#fff; font-size:1.6rem; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 16px rgba(0,0,0,.35); flex-shrink:0; }
     .kl-tp-dock-btn.gold { background:linear-gradient(180deg,#f5c965,#cd9228); border-color:#fff0bd; color:#1b1204; }
     .kl-tp-dock-btn.gym { background:linear-gradient(180deg,#7ce6a8,#34986a); border-color:#d8ffe9; color:#092417; }
+    .kl-tp-dock-btn.water { background:linear-gradient(180deg,#74c8ff,#2a78c8); border-color:#dff3ff; color:#fff; }
     .kl-tp-dock-badge { position:absolute; top:-6px; right:-6px; background:#ff6a98; color:#fff; border:1.5px solid #fff; border-radius:999px; font-size:0.63rem; font-weight:900; padding:1px 5px; line-height:1.2; }
-
     .kl-tp-stage.kl-tp-patch .kl-tp-food { width:66px; height:68px; border-width:2px; }
     .kl-tp-stage.kl-tp-patch .kl-tp-food-ico { font-size:1.95rem; }
-    .kl-tp-stage.kl-tp-patch .kl-tp-food-p { font-size:0.74rem; }
-    .kl-tp-stage.kl-tp-patch .kl-tp-dock-btn { width:66px; height:66px; font-size:1.9rem; border-width:2.5px; }
-
+    .kl-tp-stage.kl-tp-patch .kl-tp-dock-btn { width:64px; height:64px; font-size:1.85rem; border-width:2.5px; }
     .kl-tp-drawer { position:absolute; left:0; right:0; bottom:0; height:48%; min-height:190px; max-height:295px; z-index:8; background:linear-gradient(180deg,rgba(20,28,54,.95),rgba(11,16,34,.98)); backdrop-filter:blur(10px); border-top:2px solid rgba(246,206,114,.55); border-radius:20px 20px 0 0; display:flex; flex-direction:column; padding:9px 11px max(16px, calc(env(safe-area-inset-bottom) + 10px)); box-sizing:border-box; }
     .kl-tp-drawer.hidden { display:none; }
     .kl-tp-dhead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; }
@@ -235,7 +235,7 @@ export function renderKingdomView(container, callbacks = {}) {
 
   let room = 'kitchen';
   let drawerOpen = false;
-  let shopCat = 'wallpaper';
+  let shopCat = 'decor';
   let worldCtrl = null;
   let sleepInterval = null;
   let cachedPet = applyLazyNeedsDecay(loadPetState());
@@ -247,27 +247,45 @@ export function renderKingdomView(container, callbacks = {}) {
     else callbacks.onGoToGames?.();
   };
 
+  function handleWaterPlant() {
+    const res = waterGardenPlant();
+    if (!res) return;
+    if (res.bloomedSpecies) { hapticChest(); worldCtrl?.triggerPlantBloom(); }
+    else { hapticPou(); worldCtrl?.triggerCelebration('clean', '💧'); }
+    syncCloudQuiet(); callbacks.onStateChanged?.(); renderOverlays();
+  }
+
   function updateTopOverlay() {
     const pet = refreshPet();
     const vm = getEffectiveVisualMode();
     const stageEl = container.querySelector('.kl-tp-stage');
-    if (stageEl) {
-      stageEl.classList.toggle('kl-tp-patch', vm === 'patch');
-      stageEl.classList.toggle('kl-tp-dichoptic', vm === 'dichoptic');
-    }
+    if (stageEl) { stageEl.classList.toggle('kl-tp-patch', vm === 'patch'); stageEl.classList.toggle('kl-tp-dichoptic', vm === 'dichoptic'); }
 
     const gHost = container.querySelector('#kl-tp-gauges');
     const emEl = container.querySelector('#kl-tp-emeralds');
     const wtChip = container.querySelector('#kl-tp-agility-chip');
     const modeBtn = container.querySelector('#kl-tp-mode-top');
+    const dropBtn = container.querySelector('#kl-tp-drops-float');
+    const trickBar = container.querySelector('#kl-tp-tricks');
 
     if (emEl) emEl.textContent = String(pet.emeralds);
-    if (wtChip) {
-      const ag = getAgilityBadge(pet);
-      wtChip.textContent = ag.text;
-      wtChip.classList.toggle('chub', ag.chubby);
-    }
+    if (wtChip) { const ag = getAgilityBadge(pet); wtChip.textContent = ag.text; wtChip.classList.toggle('chub', ag.chubby); }
     if (modeBtn) modeBtn.textContent = GLASSES_ICONS[loadUiState().glassesMode || 'dichoptic'] || '👓';
+
+    if (dropBtn) {
+      const nDrops = pet.pendingDrops?.length || 0;
+      dropBtn.style.display = nDrops > 0 ? 'inline-flex' : 'none';
+      dropBtn.textContent = `🌟 Drop ×${nDrops}`;
+    }
+
+    if (trickBar) {
+      const unlocked = pet.unlockedTricks || ['spin'];
+      trickBar.innerHTML = TRICK_BTNS.filter((tr) => unlocked.includes(tr.id))
+        .map((tr) => `<button type="button" class="kl-tp-trick-btn" data-trick="${tr.id}" title="${tr.label}">${tr.ico}</button>`).join('');
+      trickBar.querySelectorAll('[data-trick]').forEach((b) => b.addEventListener('click', () => {
+        hapticTap(); worldCtrl?.triggerTrick(b.dataset.trick);
+      }));
+    }
 
     if (!gHost) return;
     const gauges = [
@@ -276,15 +294,8 @@ export function renderKingdomView(container, callbacks = {}) {
       { r: 'sleep',   ico: '⚡', val: Math.round(pet.energy) },
       { r: 'play',    ico: '💛', val: pet.mood }
     ];
-    gHost.innerHTML = gauges.map((g) => `
-      <button type="button" class="kl-tp-ring-btn" data-jump="${g.r}" aria-label="${g.r}">
-        <div class="kl-tp-ring" style="background:conic-gradient(${needColor(g.val)} ${g.val * 3.6}deg, rgba(255,255,255,0.16) 0deg);">
-          <div class="kl-tp-ring-in">${g.ico}</div>
-        </div>
-      </button>`).join('');
-    gHost.querySelectorAll('[data-jump]').forEach((b) => b.addEventListener('click', () => {
-      hapticTap(); room = b.dataset.jump; drawerOpen = false; renderOverlays();
-    }));
+    gHost.innerHTML = gauges.map((g) => `<button type="button" class="kl-tp-ring-btn" data-jump="${g.r}" aria-label="${g.r}"><div class="kl-tp-ring" style="background:conic-gradient(${needColor(g.val)} ${g.val * 3.6}deg, rgba(255,255,255,0.16) 0deg);"><div class="kl-tp-ring-in">${g.ico}</div></div></button>`).join('');
+    gHost.querySelectorAll('[data-jump]').forEach((b) => b.addEventListener('click', () => { hapticTap(); room = b.dataset.jump; drawerOpen = false; renderOverlays(); }));
   }
 
   function renderDrawer() {
@@ -294,7 +305,28 @@ export function renderKingdomView(container, callbacks = {}) {
     if (!drawerOpen) { dr.innerHTML = ''; return; }
 
     const pet = refreshPet();
-    const items = SHOP_ITEMS.filter((it) => it.cat === shopCat);
+    let itemsHtml = '';
+    if (shopCat === 'decor') {
+      itemsHtml = ROOM_DECOR_IDS.map((id) => {
+        const meta = DECOR_META[id] || { ico: '🛋️', name: 'Mebel', price: 50 };
+        const owned = pet.roomDecors.unlocked.includes(id);
+        const placedHere = pet.roomDecors.placed.some((p) => p.id === id && p.room === room);
+        const poor = !owned && pet.emeralds < meta.price;
+        const badge = owned ? (placedHere ? '✓ Przeciągnij' : `+ ${escapeHtml(meta.name)}`) : `💎${meta.price}`;
+        return `<button type="button" class="kl-tp-item ${placedHere ? 'eq' : ''}" data-decor="${id}" ${poor ? 'disabled' : ''}><span style="font-size:1.55rem;line-height:1.05;">${meta.ico}</span><span style="font-size:0.68rem;font-weight:800;color:${placedHere ? '#ffe39d' : '#dbe5ff'};">${badge}</span></button>`;
+      }).join('');
+    } else {
+      const items = SHOP_ITEMS.filter((it) => it.cat === shopCat);
+      itemsHtml = items.map((it) => {
+        const owned = it.price === 0 || pet.ownedItems.includes(it.id);
+        const eq = isItemEquipped(pet, it);
+        const locked = !owned && pet.level < it.reqLvl;
+        const poor = !owned && !locked && pet.emeralds < it.price;
+        const badge = owned ? (eq ? '✓' : escapeHtml(it.name)) : (locked ? `🔒${it.reqLvl}` : `💎${it.price}`);
+        return `<button type="button" class="kl-tp-item ${eq ? 'eq' : ''}" data-item="${it.id}" ${(locked || poor) ? 'disabled' : ''}><span style="font-size:1.55rem;line-height:1.05;">${it.ico}</span><span style="font-size:0.69rem;font-weight:800;color:${eq ? '#ffe39d' : '#dbe5ff'};">${badge}</span></button>`;
+      }).join('');
+    }
+
     dr.innerHTML = `
       <div class="kl-tp-dhead">
         <div style="display:flex;align-items:center;gap:6px;">
@@ -304,32 +336,36 @@ export function renderKingdomView(container, callbacks = {}) {
         <button type="button" class="kl-tp-ico-btn" id="kl-tp-dclose" style="width:32px;height:32px;font-size:0.95rem;">✕</button>
       </div>
       <div class="kl-tp-cats">${SHOP_CATEGORIES.map((c) => `<button type="button" class="kl-tp-cat ${shopCat === c.id ? 'active' : ''}" data-cat="${c.id}">${c.label}</button>`).join('')}</div>
-      <div class="kl-tp-items">
-        ${items.map((it) => {
-          const owned = it.price === 0 || pet.ownedItems.includes(it.id);
-          const eq = isItemEquipped(pet, it);
-          const locked = !owned && pet.level < it.reqLvl;
-          const poor = !owned && !locked && pet.emeralds < it.price;
-          const badge = owned ? (eq ? '✓' : escapeHtml(it.name)) : (locked ? `🔒${it.reqLvl}` : `💎${it.price}`);
-          return `<button type="button" class="kl-tp-item ${eq ? 'eq' : ''}" data-item="${it.id}" ${(locked || poor) ? 'disabled' : ''}><span style="font-size:1.55rem;line-height:1.05;">${it.ico}</span><span style="font-size:0.69rem;font-weight:800;color:${eq ? '#ffe39d' : '#dbe5ff'};">${badge}</span></button>`;
-        }).join('')}
-      </div>`;
+      <div class="kl-tp-items">${itemsHtml}</div>`;
 
-    dr.querySelector('#kl-tp-dclose')?.addEventListener('click', () => { hapticTap(); drawerOpen = false; renderDrawer(); });
+    dr.querySelector('#kl-tp-dclose')?.addEventListener('click', () => { hapticTap(); drawerOpen = false; renderOverlays(); });
     dr.querySelector('#kl-tp-savename')?.addEventListener('click', () => {
       const v = String(dr.querySelector('#kl-tp-name')?.value || '').trim(); if (!v) return;
-      hapticTap();
-      const p = loadPetState(); p.petName = v.slice(0, 20); savePetState(p, true); syncCloudQuiet(); updateTopOverlay();
+      hapticTap(); const p = loadPetState(); p.petName = v.slice(0, 20); savePetState(p, true); syncCloudQuiet(); updateTopOverlay();
     });
     dr.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => { hapticTap(); shopCat = b.dataset.cat; renderDrawer(); }));
+
+    dr.querySelectorAll('[data-decor]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.decor; const meta = DECOR_META[id]; if (!meta) return;
+      const p = loadPetState();
+      if (!p.roomDecors.unlocked.includes(id)) {
+        if (p.emeralds < meta.price) return;
+        hapticChest(); p.emeralds -= meta.price; p.roomDecors.unlocked.push(id); savePetState(p, true);
+        saveRoomDecorPos(id, room, 24, 66);
+      } else if (p.roomDecors.placed.some((x) => x.id === id && x.room === room)) {
+        hapticTap(); p.roomDecors.placed = p.roomDecors.placed.filter((x) => !(x.id === id && x.room === room)); savePetState(p, true);
+      } else {
+        hapticTap(); saveRoomDecorPos(id, room, 24, 66);
+      }
+      syncCloudQuiet(); callbacks.onStateChanged?.(); updateTopOverlay(); renderDrawer();
+    }));
+
     dr.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => {
       const it = SHOP_ITEMS.find((x) => x.id === b.dataset.item); if (!it) return;
-      const p = loadPetState();
-      const owned = it.price === 0 || p.ownedItems.includes(it.id);
+      const p = loadPetState(); const owned = it.price === 0 || p.ownedItems.includes(it.id);
       if (owned) { hapticTap(); applyEquip(p, it, true); savePetState(p, true); syncCloudQuiet(); }
       else if (p.level >= it.reqLvl && p.emeralds >= it.price) {
-        hapticChest();
-        p.emeralds -= it.price; if (!p.ownedItems.includes(it.id)) p.ownedItems.push(it.id);
+        hapticChest(); p.emeralds -= it.price; if (!p.ownedItems.includes(it.id)) p.ownedItems.push(it.id);
         applyEquip(p, it, false); savePetState(p, true); worldCtrl?.triggerCelebration('levelup'); syncCloudQuiet(); callbacks.onStateChanged?.();
       }
       updateTopOverlay(); renderDrawer();
@@ -342,48 +378,26 @@ export function renderKingdomView(container, callbacks = {}) {
     const pet = refreshPet();
     if (drawerOpen) { tray.innerHTML = ''; return; }
     const isPuffy = (pet.weightKg || 4) >= 5;
+    const waterDrops = pet.gardenPlant?.waterDrops || 0;
 
     if (room === 'kitchen') {
-      const magicHtml = MAGIC_TREATS.filter((mt) => (pet.magicTreats?.[mt.id] || 0) > 0).map((mt) => {
-        const cnt = pet.magicTreats[mt.id];
-        return `<button type="button" class="kl-tp-food magic" data-fid="magic_${mt.id}" data-fico="${mt.badge}"><span class="kl-tp-food-ico">${mt.badge}</span><span class="kl-tp-food-p" style="color:#ffd2f5;">✨×${cnt}</span></button>`;
-      }).join('');
-
-      const stdHtml = FOOD_CATALOG.map((f) => {
-        const price = getFoodEffectivePrice(f, pet);
-        const isFree = price === 0;
-        return `<button type="button" class="kl-tp-food ${isFree ? 'free' : ''}" data-fid="${f.id}" data-fico="${f.ico}" ${pet.emeralds < price ? 'disabled' : ''}><span class="kl-tp-food-ico">${f.ico}</span><span class="kl-tp-food-p">${isFree ? '★' : `💎${price}`}</span></button>`;
-      }).join('');
-
-      const gymQuick = isPuffy
-        ? `<button type="button" class="kl-tp-dock-btn gym" id="kl-tp-gym-k" title="Gimnastyka: 1 gra dla oczu daje +⚡ zwinności!" aria-label="Gimnastyka">🤸<span class="kl-tp-dock-badge">+⚡</span></button>`
-        : '';
-
+      const magicHtml = MAGIC_TREATS.filter((mt) => (pet.magicTreats?.[mt.id] || 0) > 0).map((mt) => `<button type="button" class="kl-tp-food magic" data-fid="magic_${mt.id}" data-fico="${mt.badge}"><span class="kl-tp-food-ico">${mt.badge}</span><span class="kl-tp-food-p" style="color:#ffd2f5;">✨×${pet.magicTreats[mt.id]}</span></button>`).join('');
+      const stdHtml = FOOD_CATALOG.map((f) => { const pr = getFoodEffectivePrice(f, pet); return `<button type="button" class="kl-tp-food ${pr === 0 ? 'free' : ''}" data-fid="${f.id}" data-fico="${f.ico}" ${pet.emeralds < pr ? 'disabled' : ''}><span class="kl-tp-food-ico">${f.ico}</span><span class="kl-tp-food-p">${pr === 0 ? '★' : `💎${pr}`}</span></button>`; }).join('');
+      const gymQuick = isPuffy ? `<button type="button" class="kl-tp-dock-btn gym" id="kl-tp-gym-k" aria-label="Gimnastyka">🤸<span class="kl-tp-dock-badge">+⚡</span></button>` : '';
       tray.innerHTML = `<div class="kl-tp-scroll" id="kl-tp-foodbar">${magicHtml}${stdHtml}</div>${gymQuick}`;
       tray.querySelector('#kl-tp-gym-k')?.addEventListener('click', launchGym);
-
       tray.querySelectorAll('[data-fid]').forEach((btn) => {
         let sx = 0; let sy = 0; let dragged = false; let down = false;
         btn.addEventListener('pointerdown', (e) => { down = true; dragged = false; sx = e.clientX; sy = e.clientY; });
         btn.addEventListener('pointermove', (e) => {
           if (!down || dragged) return;
-          const dx = e.clientX - sx; const dy = e.clientY - sy;
-          if (dy < -10 && Math.abs(dy) >= Math.abs(dx) * 0.7) {
-            dragged = true; down = false;
-            hapticTap();
-            worldCtrl?.startFoodDrag(btn.dataset.fid, btn.dataset.fico, e.clientX, e.clientY);
-          }
+          if (e.clientY - sy < -10 && Math.abs(e.clientY - sy) >= Math.abs(e.clientX - sx) * 0.7) { dragged = true; down = false; hapticTap(); worldCtrl?.startFoodDrag(btn.dataset.fid, btn.dataset.fico, e.clientX, e.clientY); }
         });
-        btn.addEventListener('pointerup', () => { down = false; });
-        btn.addEventListener('pointercancel', () => { down = false; });
+        btn.addEventListener('pointerup', () => { down = false; }); btn.addEventListener('pointercancel', () => { down = false; });
         btn.addEventListener('click', () => {
           if (dragged) { dragged = false; return; }
           const res = feedPet(btn.dataset.fid);
-          if (res.ok) {
-            if (res.isMagic) hapticChest(); else hapticPou();
-            worldCtrl?.feedAnimated(btn.dataset.fid, btn.dataset.fico, false, Boolean(res.overfed));
-            syncCloudQuiet(); updateTopOverlay(); renderTray();
-          }
+          if (res.ok) { if (res.isMagic) hapticChest(); else hapticPou(); worldCtrl?.feedAnimated(btn.dataset.fid, btn.dataset.fico, false, Boolean(res.overfed)); syncCloudQuiet(); updateTopOverlay(); renderTray(); }
         });
       });
       return;
@@ -394,7 +408,6 @@ export function renderKingdomView(container, callbacks = {}) {
       tray.querySelector('#kl-tp-shower')?.addEventListener('click', () => { hapticTap(); worldCtrl?.startShower(); });
       return;
     }
-
     if (room === 'sleep') {
       tray.innerHTML = `<button type="button" class="kl-tp-dock-btn ${pet.isSleeping ? 'gold' : ''}" id="kl-tp-lamp" aria-label="Lampka">${pet.isSleeping ? '☀️' : '🌙'}</button>`;
       tray.querySelector('#kl-tp-lamp')?.addEventListener('click', () => { hapticTap(); togglePetSleep(); syncCloudQuiet(); renderOverlays(); });
@@ -404,27 +417,19 @@ export function renderKingdomView(container, callbacks = {}) {
     const dayIco = DAY_ICONS[pet.dayTimeTheme || 'sunset'] || '🌅';
     tray.innerHTML = `
       <button type="button" class="kl-tp-dock-btn" id="kl-tp-day" aria-label="Pora dnia">${dayIco}</button>
-      <button type="button" class="kl-tp-dock-btn" id="kl-tp-closet" aria-label="Szafa i Tapety">👗</button>
-      <button type="button" class="kl-tp-dock-btn gym" id="kl-tp-gym" title="Gimnastyka Mruczka: 1 gra dla oczu daje +⚡ zwinności!" aria-label="Gimnastyka">🤸${isPuffy ? '<span class="kl-tp-dock-badge">+⚡</span>' : ''}</button>
+      <button type="button" class="kl-tp-dock-btn" id="kl-tp-closet" aria-label="Szafa i Pokój">👗</button>
+      ${waterDrops > 0 ? `<button type="button" class="kl-tp-dock-btn water" id="kl-tp-water" aria-label="Podlej roślinkę">💧<span class="kl-tp-dock-badge">${waterDrops}</span></button>` : ''}
+      <button type="button" class="kl-tp-dock-btn gym" id="kl-tp-gym" aria-label="Gimnastyka">🤸${isPuffy ? '<span class="kl-tp-dock-badge">+⚡</span>' : ''}</button>
       <button type="button" class="kl-tp-dock-btn gold" id="kl-tp-play" aria-label="Graj">🎮</button>`;
-    tray.querySelector('#kl-tp-day')?.addEventListener('click', () => {
-      hapticTap();
-      const p = loadPetState(); p.dayTimeTheme = DAY_CYCLE[(DAY_CYCLE.indexOf(p.dayTimeTheme || 'sunset') + 1) % DAY_CYCLE.length];
-      savePetState(p, true); syncCloudQuiet(); renderTray();
-    });
+    tray.querySelector('#kl-tp-day')?.addEventListener('click', () => { hapticTap(); const p = loadPetState(); p.dayTimeTheme = DAY_CYCLE[(DAY_CYCLE.indexOf(p.dayTimeTheme || 'sunset') + 1) % DAY_CYCLE.length]; savePetState(p, true); syncCloudQuiet(); renderTray(); });
     tray.querySelector('#kl-tp-closet')?.addEventListener('click', () => { hapticTap(); drawerOpen = true; renderOverlays(); });
+    tray.querySelector('#kl-tp-water')?.addEventListener('click', handleWaterPlant);
     tray.querySelector('#kl-tp-gym')?.addEventListener('click', launchGym);
     tray.querySelector('#kl-tp-play')?.addEventListener('click', () => { hapticTap(); callbacks.onGoToGames?.(); });
   }
 
   function renderOverlays() { updateTopOverlay(); renderTray(); renderDrawer(); }
-
-  function shiftRoom(delta) {
-    hapticTap();
-    room = ROOM_ORDER[(ROOM_ORDER.indexOf(room) + delta + ROOM_ORDER.length) % ROOM_ORDER.length];
-    drawerOpen = false;
-    renderOverlays();
-  }
+  function shiftRoom(delta) { hapticTap(); room = ROOM_ORDER[(ROOM_ORDER.indexOf(room) + delta + ROOM_ORDER.length) % ROOM_ORDER.length]; drawerOpen = false; renderOverlays(); }
 
   container.innerHTML = `
     <div class="kl-tp-stage">
@@ -432,12 +437,14 @@ export function renderKingdomView(container, callbacks = {}) {
       <div class="kl-tp-top">
         <div class="kl-tp-gauges" id="kl-tp-gauges"></div>
         <div class="kl-tp-right">
-          <span class="kl-tp-chip" id="kl-tp-agility-chip" title="Zwinność Mruczka (Gimnastyka dodaje +⚡)">⚡ Zwinny</span>
+          <span class="kl-tp-chip" id="kl-tp-agility-chip">⚡ Zwinny</span>
           <span class="kl-tp-chip">💎 <span id="kl-tp-emeralds">0</span></span>
-          <button type="button" class="kl-tp-ico-btn" id="kl-tp-mode-top" aria-label="Okulary" title="Zmień okulary">👓</button>
-          <button type="button" class="kl-tp-ico-btn" id="kl-tp-closet-top" aria-label="Szafa i Tapety">👗</button>
+          <button type="button" class="kl-tp-ico-btn" id="kl-tp-mode-top" aria-label="Okulary">👓</button>
+          <button type="button" class="kl-tp-ico-btn" id="kl-tp-closet-top" aria-label="Szafa">👗</button>
         </div>
       </div>
+      <button type="button" class="kl-tp-drop-float" id="kl-tp-drops-float" style="display:none;">🌟 Drop</button>
+      <div class="kl-tp-tricks" id="kl-tp-tricks"></div>
       <button type="button" class="kl-tp-arrow l" id="kl-tp-prev" aria-label="Poprzedni pokój">◀</button>
       <button type="button" class="kl-tp-arrow r" id="kl-tp-next" aria-label="Następny pokój">▶</button>
       <div class="kl-tp-tray" id="kl-tp-tray"></div>
@@ -445,78 +452,47 @@ export function renderKingdomView(container, callbacks = {}) {
     </div>`;
 
   worldCtrl = mountWorldScene(container.querySelector('#kl-world-canvas'), {
-    getPetState: () => cachedPet,
-    getRoom: () => room,
-    getVisualMode: getEffectiveVisualMode,
+    getPetState: () => cachedPet, getRoom: () => room, getVisualMode: getEffectiveVisualMode,
+    getRawGlassesMode: () => loadUiState().glassesMode || 'dichoptic',
     onPetTap: () => {
-      hapticPou();
-      const p = loadPetState();
+      hapticPou(); const p = loadPetState();
       if (p.isSleeping) { p.isSleeping = false; savePetState(p, true); syncCloudQuiet(); renderOverlays(); return; }
       p.mood = Math.min(100, p.mood + 5); p.daily.petInteractionsToday = (p.daily.petInteractionsToday || 0) + 1;
       savePetState(p, true); syncCloudQuiet(); updateTopOverlay();
     },
-    onWakeByAction: () => {
-      const p = loadPetState();
-      if (p.isSleeping) { p.isSleeping = false; savePetState(p, true); syncCloudQuiet(); renderOverlays(); }
-    },
+    onPetPurr: () => { hapticPurr(); },
+    onWakeByAction: () => { const p = loadPetState(); if (p.isSleeping) { p.isSleeping = false; savePetState(p, true); syncCloudQuiet(); renderOverlays(); } },
     onMysteryBoxTap: () => {
-      const res = openDailyMysteryBox();
-      if (!res) return;
-      hapticChest();
-      const mt = getMagicTreatById(res.treatId);
-      worldCtrl?.triggerBoxOpen(mt?.badge || '🧁');
-      syncCloudQuiet();
-      callbacks.onStateChanged?.();
-      renderOverlays();
+      const res = openDailyMysteryBox(); if (!res) return;
+      hapticChest(); worldCtrl?.triggerBoxOpen(getMagicTreatById(res.treatId)?.badge || '🧁');
+      syncCloudQuiet(); callbacks.onStateChanged?.(); renderOverlays();
     },
-    onPoopTap: () => {
-      const res = cleanOnePoop();
-      if (res.ok) {
-        hapticPou();
-        syncCloudQuiet();
-        callbacks.onStateChanged?.();
-        renderOverlays();
-      }
-    },
-    onFoodDropped: (foodId) => {
-      const res = feedPet(foodId);
-      if (res.ok) {
-        if (res.isMagic) hapticChest(); else hapticPou();
-        syncCloudQuiet(); updateTopOverlay(); renderTray();
-      }
-      return res;
-    },
+    onPoopTap: () => { const res = cleanOnePoop(); if (res.ok) { hapticPou(); syncCloudQuiet(); callbacks.onStateChanged?.(); renderOverlays(); } },
+    onPlantTap: handleWaterPlant,
+    onStarCatch: () => { const p = loadPetState(); p.emeralds += 3; savePetState(p, true); hapticChest(); syncCloudQuiet(); callbacks.onStateChanged?.(); updateTopOverlay(); },
+    onDecorMoved: (id, rm, xPct, yPct) => { saveRoomDecorPos(id, rm, xPct, yPct); hapticTap(); syncCloudQuiet(); },
+    onFoodDropped: (foodId) => { const res = feedPet(foodId); if (res.ok) { if (res.isMagic) hapticChest(); else hapticPou(); syncCloudQuiet(); updateTopOverlay(); renderTray(); } return res; },
     onBallBounce: () => { hapticPou(); recordBallBounce(); updateTopOverlay(); },
     onSoapAdd: () => { hapticPou(); },
     onBathClean: () => { hapticPou(); finishPetBath(); syncCloudQuiet(); renderOverlays(); },
     onLampToggle: () => { hapticTap(); togglePetSleep(); syncCloudQuiet(); renderOverlays(); }
   });
 
+  container.querySelector('#kl-tp-drops-float')?.addEventListener('click', () => {
+    hapticTap();
+    openStarDropModal({ glassesMode: loadUiState().glassesMode || 'dichoptic', onComplete: () => { callbacks.onStateChanged?.(); renderOverlays(); } });
+  });
   container.querySelector('#kl-tp-prev')?.addEventListener('click', () => shiftRoom(-1));
   container.querySelector('#kl-tp-next')?.addEventListener('click', () => shiftRoom(1));
   container.querySelector('#kl-tp-closet-top')?.addEventListener('click', () => { hapticTap(); drawerOpen = !drawerOpen; renderOverlays(); });
-  container.querySelector('#kl-tp-mode-top')?.addEventListener('click', () => {
-    hapticTap();
-    openModeChoiceModal({
-      showCancel: true,
-      onSelect: () => { callbacks.onStateChanged?.(); renderOverlays(); }
-    });
-  });
+  container.querySelector('#kl-tp-mode-top')?.addEventListener('click', () => { hapticTap(); openModeChoiceModal({ showCancel: true, onSelect: () => { callbacks.onStateChanged?.(); renderOverlays(); } }); });
 
   sleepInterval = window.setInterval(() => {
     if (document.hidden) return;
-    if (cachedPet.isSleeping) {
-      cachedPet = tickActiveSleepBoost(1);
-      updateTopOverlay();
-      if (!cachedPet.isSleeping) renderOverlays();
-    }
+    if (cachedPet.isSleeping) { cachedPet = tickActiveSleepBoost(1); updateTopOverlay(); if (!cachedPet.isSleeping) renderOverlays(); }
   }, 1000);
 
   renderOverlays();
 
-  return function destroy() {
-    if (sleepInterval !== null) { window.clearInterval(sleepInterval); sleepInterval = null; }
-    worldCtrl?.destroy();
-    worldCtrl = null;
-  };
+  return function destroy() { if (sleepInterval !== null) { window.clearInterval(sleepInterval); sleepInterval = null; } worldCtrl?.destroy(); worldCtrl = null; };
 }
