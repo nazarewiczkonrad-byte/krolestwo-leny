@@ -1,9 +1,9 @@
 /**
- * Królestwo Leny v11.00 — Service Worker PWA/TWA (Supercell 2.5D + 3D + 33 Gry Offline)
- * Cache-First dla Three.js i assets/img/* + Network-First dla kodu aplikacji
+ * Królestwo Leny v11.20 — Service Worker PWA/TWA (Live Chroma Video + 2.5D + 3D + 33 Gry)
+ * Cache-First dla Three.js, assets/img/* i assets/video/* + Network-First dla kodu aplikacji
  */
 
-const CACHE_NAME = 'krolestwo-leny-v1100';
+const CACHE_NAME = 'krolestwo-leny-v1120';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -17,7 +17,8 @@ const PRECACHE_URLS = [
   './assets/img/lena_idle.png',
   './assets/img/lena_happy.png',
   './assets/img/lena_victory.png',
-  './assets/img/mruczek_idle.png'
+  './assets/img/mruczek_idle.png',
+  './assets/video/lena_idle.mp4'
 ];
 
 self.addEventListener('install', (event) => {
@@ -42,7 +43,12 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (url.pathname.endsWith('/lib/three.module.min.js') || url.pathname.includes('/assets/img/')) {
+  const isStaticAsset =
+    url.pathname.endsWith('/lib/three.module.min.js') ||
+    url.pathname.includes('/assets/img/') ||
+    url.pathname.includes('/assets/video/');
+
+  if (isStaticAsset) {
     event.respondWith(
       caches.match(event.request).then((cached) => {
         if (cached) return cached;
