@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny Silnik Gier 60fps (v7.0: Konfetti, Mikro-Fabuła, Asystent Bez Frustracji + Haptyka)
- * Krok 11.2 | ZERO dźwięku | Konfetti wyłącznie PO zakończeniu planszy medycznej
+ * Królestwo Leny — Główny Silnik Gier 60fps (v7.2: Gwiezdne Dropy po rundzie + Puchar Rodziny + Konfetti)
+ * Krok 13.2a | ZERO dźwięku | Delikatna haptyka + tura Rodzica w pełni izolowana
  */
 
 import {
@@ -13,8 +13,10 @@ import {
   loadSessions,
   saveSession,
   updateSession,
+  loadUiState,
   getPlBestThreshold,
-  recordCompletedRoundProgress
+  recordCompletedRoundProgress,
+  recordFamilyCupResult
 } from './storage.js';
 import {
   CW,
@@ -48,6 +50,7 @@ import {
   hapticWin,
   stopHaptics
 } from './haptics.js';
+import { openStarDropModal } from './drops.js';
 
 let activeEngineDestroy = null;
 
@@ -150,6 +153,8 @@ function ensureEngineStyles() {
     .kl-eng-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; margin-top:12px; }
     .kl-eng-btn { appearance:none; border:1.5px solid rgba(246,206,114,.45); background:linear-gradient(180deg,rgba(54,74,128,.92),rgba(30,44,82,.96)); color:#fff8e7; font-weight:800; font-size:0.92rem; padding:10px 15px; border-radius:14px; cursor:pointer; touch-action:manipulation; }
     .kl-eng-btn-gold { background:linear-gradient(180deg,#f3c45f,#cc9129); color:#1c1304; border-color:#ffeaad; }
+    .kl-eng-btn-drop { width:100%; background:linear-gradient(135deg,#9f46c9,#f59e0b); color:#fff; border-color:#fff0bd; font-size:1rem; padding:12px 16px; box-shadow:0 8px 22px rgba(176,72,168,.38); }
+    .kl-eng-btn-drop:disabled { opacity:.7; cursor:default; }
     .kl-eng-btn-danger { background:linear-gradient(180deg,rgba(164,44,58,.92),rgba(112,26,38,.96)); border-color:rgba(255,148,158,.5); }
     .kl-eng-badge-test { display:inline-block; margin-bottom:8px; padding:4px 11px; border-radius:999px; background:rgba(212,112,46,.24); border:1px solid rgba(255,179,97,.6); color:#ffdfb8; font-size:0.8rem; font-weight:800; }
     .kl-eng-note { background:rgba(130,195,255,.12); border:1px solid rgba(130,195,255,.34); border-radius:12px; padding:8px 11px; font-size:0.83rem; color:#d7e8ff; margin:8px 0; }
@@ -383,21 +388,16 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
 
     const w = Math.max(300, Math.round(overlay.clientWidth || window.innerWidth || 640));
     const h = Math.max(240, Math.round(overlay.clientHeight || window.innerHeight || 480));
-    confettiCanvas.width = w;
-    confettiCanvas.height = h;
+    confettiCanvas.width = w; confettiCanvas.height = h;
 
     const colors = ['#ffd978', '#68e09e', '#78c6ff', '#ff8cb8', '#c7a2ff'];
     const parts = Array.from({ length: 56 }, (_, idx) => ({
       x: (w * ((idx + 0.5) / 56)) + (Math.random() - 0.5) * 28,
       y: -15 - Math.random() * 140,
-      vx: (Math.random() - 0.5) * 90,
-      vy: 110 + Math.random() * 150,
-      rot: Math.random() * Math.PI * 2,
-      vrot: (Math.random() - 0.5) * 8,
-      w: 6 + Math.random() * 6,
-      h: 4 + Math.random() * 5,
-      color: colors[idx % colors.length],
-      life: 2.8 + Math.random() * 1.1
+      vx: (Math.random() - 0.5) * 90, vy: 110 + Math.random() * 150,
+      rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 8,
+      w: 6 + Math.random() * 6, h: 4 + Math.random() * 5,
+      color: colors[idx % colors.length], life: 2.8 + Math.random() * 1.1
     }));
 
     let prev = performance.now();
@@ -413,15 +413,11 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
         p.life -= dt;
         if (p.life <= 0 || p.y > h + 20) continue;
         alive += 1;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.vy += 85 * dt;
-        p.rot += p.vrot * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 85 * dt; p.rot += p.vrot * dt;
 
         cctx.save();
         cctx.globalAlpha = clamp(p.life / 0.8, 0, 0.88, 0.88);
-        cctx.translate(p.x, p.y);
-        cctx.rotate(p.rot);
+        cctx.translate(p.x, p.y); cctx.rotate(p.rot);
         cctx.fillStyle = p.color;
         cctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
         cctx.restore();
@@ -485,15 +481,18 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
     const result = telemetry.finalize({ durationSec: roundSec, nowMs: performance.now(), plMetrics });
     const session = result.session;
     const totalAttempts = session.hits + session.misses;
+    const plLocks = isPlGame ? Math.min(5, Math.floor(Math.max(0, totalAttempts) / 4)) : 0;
     const unlockedAll5Locks = Boolean(isPlGame && result.valid && totalAttempts >= 20);
     if (result.valid || isParentDuelTurn) hapticWin();
 
-    // Karta finałowa Tury 2 (Rodzic vs Lena) — zero zapisu dla tury Rodzica!
     if (isParentDuelTurn && lenaDuelResult) {
       const lenaScore = lenaDuelResult.score || 0;
       const parentScore = session.score || 0;
       const lenaWon = lenaScore > parentScore;
       const tie = lenaScore === parentScore;
+      const cupPet = recordFamilyCupResult(lenaWon ? 'lena' : (tie ? 'tie' : 'parent'));
+      triggerCloudSync('duel', false);
+
       overlay.classList.remove('hidden');
       overlay.innerHTML = `
         <canvas class="kl-eng-confetti" id="kl-eng-confetti"></canvas>
@@ -512,6 +511,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
               <div style="font-size:0.8rem;color:#c2d2f0;">Celność: ${session.accuracyPct}%</div>
             </div>
           </div>
+          <div class="kl-eng-note">🏆 Puchar Rodziny (ten tydzień): <strong>Lena ${cupPet.familyCup.lenaWins} : ${cupPet.familyCup.parentWins} Rodzic</strong></div>
           <div class="kl-eng-actions">
             <button type="button" class="kl-eng-btn kl-eng-btn-gold" id="kl-duel-rematch">🔄 Rewanż (Tura Leny)</button>
             <button type="button" class="kl-eng-btn" id="kl-duel-exit">🐾 Wróć</button>
@@ -538,7 +538,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
         plThresholdValue: session.plThresholdValue, deviceType: session.deviceType, dataQuality: session.dataQuality,
         hits: session.hits, fusionHits: result.fusionHits, accuracyPct: session.accuracyPct,
         starsEarned: session.starsEarned, score: session.score, maxCombo: session.maxCombo,
-        medianReactionMs: session.medianReactionMs, avgReactionMs: session.avgReactionMs
+        medianReactionMs: session.medianReactionMs, avgReactionMs: session.avgReactionMs, plLocks
       });
       if (unlockedAll5Locks) {
         const p = loadPetState(); p.emeralds += 5; savePetState(p, true);
@@ -548,26 +548,23 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
       triggerCloudSync(session.id, false);
     }
 
+    const queuedDrop = reward?.queuedDrop || null;
     let pouStatusLine = '';
     if (reward?.petState) {
       const ps = reward.petState;
       const parts = [];
-      if (reward.boxJustUnlocked) parts.push('🎁 Tajemnicza Skrzynia czeka u Pupila!');
-      parts.push('⚡ Ruch (-8% pulchności)');
-      if (ps.totalRounds % 2 === 0 && ps.dirtSpots > 0) parts.push('🫧 ma błotko z przygody!');
-      else if (ps.energy < 45) parts.push('😴 ziewa — zrób 20-20-20 (+25%⚡)');
+      if (!reward.lowAttention) parts.push('💧 +1 Kropelka • 🧩 +1 Puzzel');
+      if (reward.boxJustUnlocked) parts.push('🎁 Tajemnicza Skrzynia u Pupila!');
+      if (ps.totalRounds % 2 === 0 && ps.dirtSpots > 0) parts.push('🫧 ma błotko!');
+      else if (ps.energy < 45) parts.push('😴 ziewa — przerwa 20-20-20 (+25%⚡)');
       pouStatusLine = parts.join(' • ');
     }
 
     let easeBannerHtml = '';
     if (lowAccEncourage) {
-      if (isPlGame) {
-        easeBannerHtml = '<div class="kl-eng-ease">🌟 Świetnie, że ćwiczysz! W tych łamigłówkach im większe wyzwanie, tym szybciej oczy się uczą.</div>';
-      } else if (offerEase) {
-        easeBannerHtml = `<div class="kl-eng-ease">🌟 Oczy się rozgrzewają! Każda runda je wzmacnia — możesz spróbować spokojniejszego Poziomu ${level - 1}.</div>`;
-      } else {
-        easeBannerHtml = '<div class="kl-eng-ease">🌟 Oczy się rozgrzewają — brawo za wytrwałość! Kolejna runda pójdzie jeszcze sprawniej.</div>';
-      }
+      if (isPlGame) easeBannerHtml = '<div class="kl-eng-ease">🌟 Świetnie, że ćwiczysz! W tych łamigłówkach im większe wyzwanie, tym szybciej oczy się uczą.</div>';
+      else if (offerEase) easeBannerHtml = `<div class="kl-eng-ease">🌟 Oczy się rozgrzewają! Każda runda je wzmacnia — możesz spróbować spokojniejszego Poziomu ${level - 1}.</div>`;
+      else easeBannerHtml = '<div class="kl-eng-ease">🌟 Oczy się rozgrzewają — brawo za wytrwałość! Kolejna runda pójdzie jeszcze sprawniej.</div>';
     }
 
     const starsStr = session.starsEarned > 0 ? '⭐'.repeat(session.starsEarned) + '☆'.repeat(3 - session.starsEarned) : '☆☆☆';
@@ -590,6 +587,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
           <div class="kl-eng-kpi"><div class="kl-eng-kpi-k">Punkty</div><div class="kl-eng-kpi-v">${session.score}</div></div>
         </div>
         ${reward ? `<div class="kl-eng-rewards"><span class="kl-eng-pill">+${reward.xpGain} XP</span><span class="kl-eng-pill">+${reward.emeraldGain} 💎</span>${reward.leveledUp ? `<span class="kl-eng-pill">🎉 Poz. ${reward.levelAfter}!</span>` : ''}${unlockedNext ? `<span class="kl-eng-pill">🔓 Poz. ${level + 1}!</span>` : ''}</div>` : ''}
+        ${queuedDrop ? '<div style="margin:8px 0;"><button type="button" class="kl-eng-btn kl-eng-btn-drop" id="kl-fin-drop">🌟 Otwórz Gwiezdny Drop!</button></div>' : ''}
         ${pouStatusLine ? `<div class="kl-eng-pou">${escapeHtml(pouStatusLine)}</div>` : ''}
         ${savedLocally ? `<div style="font-size:0.84rem;color:#c8d5f0;font-weight:700;margin-bottom:6px;">Jak się czują Twoje oczy?</div><div class="kl-eng-faces"><button type="button" class="kl-eng-face active" data-fat="1">😄 Świeże</button><button type="button" class="kl-eng-face" data-fat="2">🙂 OK</button><button type="button" class="kl-eng-face" data-fat="4">🥱 Zmęczone</button><button type="button" class="kl-eng-face" data-fat="5">😵 Podwójne</button></div>` : ''}
         <div class="kl-eng-actions">
@@ -604,6 +602,20 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, duelR
       </div>`;
 
     if (result.valid) startSummaryConfetti(overlay.querySelector('#kl-eng-confetti'));
+
+    const dropBtn = overlay.querySelector('#kl-fin-drop');
+    dropBtn?.addEventListener('click', () => {
+      hapticTap();
+      dropBtn.disabled = true;
+      openStarDropModal({
+        drop: queuedDrop,
+        glassesMode: loadUiState().glassesMode || therapyMode,
+        onComplete: () => {
+          dropBtn.textContent = '✅ Gwiezdny Drop otwarty!';
+          onConfigChanged?.();
+        }
+      });
+    });
 
     overlay.querySelectorAll('[data-fat]').forEach((btn) => btn.addEventListener('click', () => {
       hapticTap();
