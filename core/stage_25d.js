@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v11.0 — Silnik 2.5D „Super-Premium Brawl Stars Stage”
- * Lena + Mruczek + Portal | Smart Edge Flood-Fill White-to-Alpha | Paralaksa 3D | 100% cisza
+ * Królestwo Leny v11.1 — Silnik 2.5D „Living Toy-Box Physics” (Brawl Stars × Nintendo)
+ * Podwójna warstwa cross-fade | Fizyka sprężyn (squash & stretch) | Głaskanie | Idle Life | 100% cisza
  */
 
 import { clamp } from './storage.js';
@@ -17,10 +17,6 @@ export const STAGE_ASSETS = Object.freeze({
 const spriteCache = new Map();
 const rawImageCache = new Map();
 
-/**
- * Ładuje obrazek i (tylko gdy nie ma własnej przezroczystości!) wycina zewnętrzne
- * białe tło metodą BFS flood-fill ze wszystkich 4 krawędzi + wygładza 1px obrys.
- */
 function loadImageEl(src) {
   return new Promise((resolve) => {
     const img = new Image();
@@ -37,103 +33,64 @@ function removeOuterWhiteBackground(img) {
   const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
   const w = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
   const h = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
-
   const cv = document.createElement('canvas');
-  cv.width = w;
-  cv.height = h;
+  cv.width = w; cv.height = h;
   const ctx = cv.getContext('2d', { willReadFrequently: true });
   if (!ctx) return { url: img.src, canvas: null };
 
   ctx.drawImage(img, 0, 0, w, h);
   let imgData;
-  try {
-    imgData = ctx.getImageData(0, 0, w, h);
-  } catch {
-    return { url: img.src, canvas: cv };
-  }
+  try { imgData = ctx.getImageData(0, 0, w, h); }
+  catch { return { url: img.src, canvas: cv }; }
 
   const d = imgData.data;
-  // Sprawdź czy obrazek już ma przezroczyste rogi — jeśli tak, nie ruszamy go!
-  const cornerPts = [0, w - 1, (h - 1) * w, (h - 1) * w + (w - 1)];
-  let transparentCorners = 0;
-  for (let i = 0; i < cornerPts.length; i += 1) {
-    if (d[cornerPts[i] * 4 + 3] < 245) transparentCorners += 1;
-  }
-  if (transparentCorners >= 2) {
-    return { url: img.src, canvas: cv };
-  }
+  const corners = [0, w - 1, (h - 1) * w, (h - 1) * w + (w - 1)];
+  let transp = 0;
+  for (let i = 0; i < corners.length; i += 1) { if (d[corners[i] * 4 + 3] < 245) transp += 1; }
+  if (transp >= 2) return { url: img.src, canvas: cv };
 
   const isBgWhite = (idx) => {
     const o = idx * 4;
-    const a = d[o + 3];
-    if (a < 20) return true;
-    const r = d[o];
-    const g = d[o + 1];
-    const b = d[o + 2];
-    const mx = Math.max(r, g, b);
-    const mn = Math.min(r, g, b);
-    return r >= 230 && g >= 230 && b >= 230 && (mx - mn) <= 28;
+    if (d[o + 3] < 20) return true;
+    const r = d[o]; const g = d[o + 1]; const b = d[o + 2];
+    return r >= 230 && g >= 230 && b >= 230 && (Math.max(r, g, b) - Math.min(r, g, b)) <= 28;
   };
 
   const total = w * h;
   const visited = new Uint8Array(total);
   const queue = new Int32Array(total);
-  let head = 0;
-  let tail = 0;
-
-  const pushIfBg = (x, y) => {
+  let head = 0; let tail = 0;
+  const push = (x, y) => {
     if (x < 0 || x >= w || y < 0 || y >= h) return;
     const idx = y * w + x;
-    if (visited[idx]) return;
-    if (isBgWhite(idx)) {
-      visited[idx] = 1;
-      queue[tail] = idx;
-      tail += 1;
-    }
+    if (visited[idx] || !isBgWhite(idx)) return;
+    visited[idx] = 1; queue[tail++] = idx;
   };
-
-  for (let x = 0; x < w; x += 1) { pushIfBg(x, 0); pushIfBg(x, h - 1); }
-  for (let y = 0; y < h; y += 1) { pushIfBg(0, y); pushIfBg(w - 1, y); }
-
+  for (let x = 0; x < w; x += 1) { push(x, 0); push(x, h - 1); }
+  for (let y = 0; y < h; y += 1) { push(0, y); push(w - 1, y); }
   while (head < tail) {
-    const idx = queue[head];
-    head += 1;
+    const idx = queue[head++];
     d[idx * 4 + 3] = 0;
-    const x = idx % w;
-    const y = (idx - x) / w;
-    if (x > 0) pushIfBg(x - 1, y);
-    if (x + 1 < w) pushIfBg(x + 1, y);
-    if (y > 0) pushIfBg(x, y - 1);
-    if (y + 1 < h) pushIfBg(x, y + 1);
+    const x = idx % w; const y = (idx - x) / w;
+    if (x > 0) push(x - 1, y);
+    if (x + 1 < w) push(x + 1, y);
+    if (y > 0) push(x, y - 1);
+    if (y + 1 < h) push(x, y + 1);
   }
-
-  // Delikatne wygładzenie 1px krawędzi (likwiduje białą otoczkę przy włosach)
   for (let y = 1; y < h - 1; y += 1) {
     for (let x = 1; x < w - 1; x += 1) {
       const idx = y * w + x;
       if (visited[idx]) continue;
-      const touchesBg = visited[idx - 1] || visited[idx + 1] || visited[idx - w] || visited[idx + w];
-      if (!touchesBg) continue;
+      if (!(visited[idx - 1] || visited[idx + 1] || visited[idx - w] || visited[idx + w])) continue;
       const o = idx * 4;
-      const r = d[o];
-      const g = d[o + 1];
-      const b = d[o + 2];
-      const lum = (r + g + b) / 3;
-      const sat = Math.max(r, g, b) - Math.min(r, g, b);
-      if (lum > 205 && sat < 38) {
-        const factor = clamp((245 - lum) / 40, 0.12, 1, 1);
-        d[o + 3] = Math.round(d[o + 3] * factor);
-      }
+      const lum = (d[o] + d[o + 1] + d[o + 2]) / 3;
+      const sat = Math.max(d[o], d[o + 1], d[o + 2]) - Math.min(d[o], d[o + 1], d[o + 2]);
+      if (lum > 205 && sat < 38) d[o + 3] = Math.round(d[o + 3] * clamp((245 - lum) / 40, 0.12, 1, 1));
     }
   }
-
   ctx.putImageData(imgData, 0, 0);
   let outUrl = img.src;
-  try {
-    outUrl = cv.toDataURL('image/png');
-  } catch {
-    outUrl = img.src;
-  }
+  try { outUrl = cv.toDataURL('image/png'); } catch { outUrl = img.src; }
   return { url: outUrl, canvas: cv };
 }
 
@@ -149,48 +106,57 @@ export function getCleanSpriteUrl(src) {
   return p;
 }
 
+function makeSpring(k = 240, d = 17) {
+  return {
+    v: 0, target: 0, vel: 0, k, d,
+    step(dt) {
+      const f = -this.k * (this.v - this.target) - this.d * this.vel;
+      this.vel += f * dt;
+      this.v += this.vel * dt;
+      return this.v;
+    }
+  };
+}
+
 function ensureStage25DStyles() {
   if (document.getElementById('kl-s25-styles')) return;
   const s = document.createElement('style');
   s.id = 'kl-s25-styles';
   s.textContent = `
     .s25-root { position:absolute; inset:0; overflow:hidden; background:#091d5c; touch-action:none; user-select:none; -webkit-user-select:none; }
-    .s25-bg { position:absolute; inset:-4%; background-size:cover; background-position:center 55%; background-repeat:no-repeat; will-change:transform,filter; transition:filter .35s ease; }
+    .s25-bg { position:absolute; inset:-4%; background-size:cover; background-position:center 55%; background-repeat:no-repeat; will-change:transform,filter; transition:filter .4s ease; }
     .s25-bg.mood-day { filter:brightness(1.12) saturate(1.16) hue-rotate(-4deg); }
     .s25-bg.mood-sunset { filter:brightness(1.02) saturate(1.14) sepia(0.08); }
-    .s25-bg.mood-night { filter:brightness(0.76) saturate(1.25) hue-rotate(8deg); }
-    .s25-bg.mood-sleep { filter:brightness(0.46) saturate(0.85) hue-rotate(12deg); }
-    .s25-vignette { position:absolute; inset:0; pointer-events:none; background:radial-gradient(ellipse 68% 72% at 50% 52%, rgba(0,0,0,0) 42%, rgba(5,12,42,0.48) 100%); }
-    .s25-halo { position:absolute; left:50%; top:47%; width:min(54vh,440px); height:min(54vh,440px); transform:translate(-50%,-50%); border-radius:50%; pointer-events:none; background:radial-gradient(circle, rgba(160,240,255,0.46) 0%, rgba(255,228,110,0.22) 38%, rgba(255,255,255,0) 70%); animation:s25HaloPulse 3.6s ease-in-out infinite; mix-blend-mode:screen; }
-    .s25-halo.sleep { opacity:0.25; }
-    @keyframes s25HaloPulse { 0%,100% { transform:translate(-50%,-50%) scale(0.95); opacity:0.78; } 50% { transform:translate(-50%,-50%) scale(1.08); opacity:1; } }
-    .s25-fx-cv { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:4; }
+    .s25-bg.mood-night { filter:brightness(0.76) saturate(1.26) hue-rotate(8deg); }
+    .s25-bg.mood-sleep { filter:brightness(0.45) saturate(0.82) hue-rotate(14deg); }
+    .s25-vignette { position:absolute; inset:0; pointer-events:none; background:radial-gradient(ellipse 68% 72% at 50% 52%, rgba(0,0,0,0) 40%, rgba(5,12,42,0.5) 100%); }
+    .s25-halo { position:absolute; left:50%; top:46%; width:min(58vh,470px); height:min(58vh,470px); transform:translate(-50%,-50%); border-radius:50%; pointer-events:none; background:radial-gradient(circle, rgba(165,243,255,0.52) 0%, rgba(255,230,115,0.24) 38%, rgba(255,255,255,0) 70%); animation:s25Halo 3.8s ease-in-out infinite; mix-blend-mode:screen; transition:opacity .4s ease; }
+    .s25-halo.sleep { opacity:0.2; }
+    @keyframes s25Halo { 0%,100% { transform:translate(-50%,-50%) scale(0.94); opacity:0.74; } 50% { transform:translate(-50%,-50%) scale(1.1); opacity:1; } }
+    .s25-rays { position:absolute; left:50%; top:44%; width:min(90vh,700px); height:min(90vh,700px); transform:translate(-50%,-50%); pointer-events:none; opacity:0.16; background:repeating-conic-gradient(from 0deg, rgba(255,246,180,0.65) 0deg 8deg, rgba(255,255,255,0) 8deg 24deg); -webkit-mask-image:radial-gradient(circle, #000 0%, rgba(0,0,0,0) 64%); mask-image:radial-gradient(circle, #000 0%, rgba(0,0,0,0) 64%); animation:s25Rays 34s linear infinite; mix-blend-mode:screen; }
+    @keyframes s25Rays { from { transform:translate(-50%,-50%) rotate(0deg); } to { transform:translate(-50%,-50%) rotate(360deg); } }
+    .s25-fx-cv { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:6; }
     .s25-stage { position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:center; padding-bottom:clamp(54px, 11vh, 96px); z-index:3; pointer-events:none; will-change:transform; }
     .s25-actors { position:relative; display:flex; align-items:flex-end; justify-content:center; height:min(68vh, 420px); }
-    .s25-hero-wrap { position:relative; height:100%; aspect-ratio:1/1; display:flex; align-items:flex-end; justify-content:center; pointer-events:auto; cursor:pointer; z-index:3; -webkit-tap-highlight-color:transparent; }
-    .s25-shadow { position:absolute; bottom:4%; left:50%; transform:translateX(-50%); width:56%; height:12%; border-radius:50%; background:radial-gradient(ellipse, rgba(6,10,32,0.58) 0%, rgba(6,10,32,0.18) 55%, rgba(6,10,32,0) 78%); pointer-events:none; transition:transform .22s ease, opacity .22s ease; }
+    .s25-hero-wrap { position:relative; height:100%; aspect-ratio:1/1; pointer-events:auto; cursor:pointer; z-index:3; -webkit-tap-highlight-color:transparent; }
+    .s25-pet-wrap { position:relative; height:42%; aspect-ratio:1/1; margin-left:-14%; margin-bottom:2%; pointer-events:auto; cursor:pointer; z-index:4; -webkit-tap-highlight-color:transparent; }
+    .s25-shadow { position:absolute; bottom:4%; left:50%; width:56%; height:12%; border-radius:50%; transform:translateX(-50%); background:radial-gradient(ellipse, rgba(6,10,32,0.62) 0%, rgba(6,10,32,0.22) 55%, rgba(6,10,32,0) 78%); pointer-events:none; will-change:transform,opacity; }
     .s25-shadow.pet { width:62%; height:14%; bottom:2%; }
-    .s25-img { position:relative; max-height:100%; max-width:100%; object-fit:contain; object-position:center bottom; pointer-events:none; transform-origin:50% 94%; filter:drop-shadow(0 0 1px rgba(255,255,255,0.22)); will-change:transform; }
-    .s25-hero-wrap.idle .s25-img { animation:s25Breathe 2.9s ease-in-out infinite; }
-    .s25-hero-wrap.happy .s25-img { animation:s25Bounce .52s cubic-bezier(.18,1.45,.35,1); }
-    .s25-hero-wrap.trick-spin .s25-img { animation:s25Spin .72s cubic-bezier(.25,.9,.3,1); }
-    .s25-hero-wrap.trick-flip .s25-img { animation:s25Flip .78s cubic-bezier(.2,1.25,.35,1); }
-    .s25-hero-wrap.trick-dance .s25-img { animation:s25Dance .9s ease-in-out; }
-    .s25-hero-wrap.trick-wink_heart .s25-img { animation:s25Bounce .58s cubic-bezier(.18,1.45,.35,1); }
-    .s25-hero-wrap.trick-juggle .s25-img { animation:s25Dance .95s ease-in-out; }
-    .s25-hero-wrap.sleeping .s25-img { animation:s25SleepBreathe 3.8s ease-in-out infinite; filter:brightness(0.84) saturate(0.9); }
-    .s25-pet-wrap { position:relative; height:42%; aspect-ratio:1/1; margin-left:-14%; margin-bottom:2%; display:flex; align-items:flex-end; justify-content:center; pointer-events:auto; cursor:pointer; z-index:4; -webkit-tap-highlight-color:transparent; }
-    .s25-pet-wrap .s25-img { animation:s25PetBob 2.4s ease-in-out infinite; }
-    .s25-pet-wrap.happy .s25-img { animation:s25Bounce .48s cubic-bezier(.18,1.5,.35,1); }
-    .s25-pop-ico { position:absolute; font-size:clamp(1.4rem,3.4vw,2rem); pointer-events:none; z-index:7; animation:s25FloatUp 1.05s cubic-bezier(.15,.85,.35,1) forwards; filter:drop-shadow(0 3px 0 rgba(9,13,31,.45)); }
-    @keyframes s25Breathe { 0%,100% { transform:scale(1,1) translateY(0); } 50% { transform:scale(1.018,0.985) translateY(2px); } }
-    @keyframes s25SleepBreathe { 0%,100% { transform:scale(1,1) rotate(-2deg); } 50% { transform:scale(1.025,0.97) rotate(-2deg) translateY(3px); } }
-    @keyframes s25PetBob { 0%,100% { transform:translateY(0) scale(1,1); } 50% { transform:translateY(-6px) scale(0.98,1.03); } }
-    @keyframes s25Bounce { 0% { transform:scale(1.09,0.88) translateY(4px); } 35% { transform:scale(0.94,1.08) translateY(-22px); } 68% { transform:scale(1.04,0.95) translateY(0); } 100% { transform:scale(1,1) translateY(0); } }
-    @keyframes s25Spin { 0% { transform:scale(1) rotate(0deg); } 45% { transform:scale(0.94) translateY(-26px) rotate(185deg); } 100% { transform:scale(1) translateY(0) rotate(360deg); } }
-    @keyframes s25Flip { 0% { transform:translateY(0) scale(1,1) rotate(0deg); } 30% { transform:translateY(-44px) scale(0.96,1.04) rotate(180deg); } 70% { transform:translateY(-14px) scale(1.05,0.95) rotate(360deg); } 100% { transform:translateY(0) scale(1,1) rotate(360deg); } }
-    @keyframes s25Dance { 0%,100% { transform:translateX(0) rotate(0deg); } 20% { transform:translateX(-12px) rotate(-7deg) translateY(-8px); } 45% { transform:translateX(12px) rotate(7deg) translateY(-10px); } 70% { transform:translateX(-8px) rotate(-5deg) translateY(-6px); } }
-    @keyframes s25FloatUp { 0% { opacity:0; transform:translate(-50%, 0) scale(0.5); } 20% { opacity:1; transform:translate(-50%, -18px) scale(1.15); } 100% { opacity:0; transform:translate(-50%, -88px) scale(0.9); } }
+    .s25-ring { position:absolute; bottom:6%; left:50%; width:52%; height:14%; border-radius:50%; border:3.5px solid #ffe866; opacity:0; transform:translateX(-50%) scale(0.4); pointer-events:none; box-shadow:0 0 12px rgba(255,232,102,0.8); }
+    .s25-ring.go { animation:s25RingOut .52s cubic-bezier(.16,.88,.32,1) forwards; }
+    @keyframes s25RingOut { 0% { opacity:0.92; transform:translateX(-50%) scale(0.42); } 100% { opacity:0; transform:translateX(-50%) scale(1.75); } }
+    .s25-rig { position:absolute; inset:0; transform-origin:50% 94%; will-change:transform,filter; }
+    .s25-rig.mood-sunset { filter:drop-shadow(0 -2px 10px rgba(255,214,130,0.28)) drop-shadow(0 0 1px rgba(255,255,255,0.25)); }
+    .s25-rig.mood-day { filter:brightness(1.04) saturate(1.06) drop-shadow(0 -2px 12px rgba(135,230,255,0.34)); }
+    .s25-rig.mood-night { filter:brightness(0.92) saturate(1.06) drop-shadow(0 -2px 14px rgba(125,211,252,0.46)); }
+    .s25-rig.mood-sleep { filter:brightness(0.78) saturate(0.84) drop-shadow(0 -2px 8px rgba(125,211,252,0.2)); }
+    .s25-layer { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:center bottom; pointer-events:none; transition:opacity 160ms ease-out; will-change:opacity; }
+    .s25-layer.hidden { opacity:0; }
+    .s25-layer.shown { opacity:1; }
+    .s25-flash { position:absolute; inset:8%; border-radius:50%; pointer-events:none; opacity:0; background:radial-gradient(circle, rgba(255,255,255,0.72) 0%, rgba(255,236,128,0.28) 45%, rgba(255,255,255,0) 72%); mix-blend-mode:screen; transition:opacity 180ms ease; }
+    .s25-flash.on { opacity:0.85; }
+    .s25-pop-ico { position:absolute; font-size:clamp(1.35rem,3.2vw,1.95rem); pointer-events:none; z-index:8; animation:s25FloatUp 1.05s cubic-bezier(.15,.85,.35,1) forwards; filter:drop-shadow(0 3px 0 rgba(9,13,31,.45)); }
+    @keyframes s25FloatUp { 0% { opacity:0; transform:translate(-50%, 0) scale(0.45) rotate(-10deg); } 22% { opacity:1; transform:translate(-50%, -22px) scale(1.22) rotate(6deg); } 100% { opacity:0; transform:translate(-50%, -94px) scale(0.86) rotate(-4deg); } }
     @media (max-height: 430px) { .s25-stage { padding-bottom:46px; } .s25-actors { height:min(76vh, 330px); } }
   `;
   document.head.appendChild(s);
@@ -204,33 +170,54 @@ export function mountStage25D(host, callbacks = {}) {
   let destroyed = false;
   let rafId = 0;
   let happyTimer = 0;
-  let petHappyTimer = 0;
-  let trickTimer = 0;
-  let pointerX = 0;
-  let pointerY = 0;
-  let smoothX = 0;
-  let smoothY = 0;
-  let soapCount = 0;
+  let comboTimer = 0;
+  let autoIdleTimer = 3.8 + Math.random() * 2.5;
+  let pointerX = 0; let pointerY = 0;
+  let smoothX = 0; let smoothY = 0;
   let activePose = 'idle';
-  let idleSrc = STAGE_ASSETS.lenaIdle;
-  let happySrc = STAGE_ASSETS.lenaHappy;
-  let petSrc = STAGE_ASSETS.mruczekIdle;
   let lastMoodKey = '';
+  let clock = 0;
+  let zzzTimer = 0;
+  let rubbing = false;
+  let lastRubFx = 0;
+
+  // Fizyka sprężyn Leny i Mruczka (Brawl Stars Toy-Box!)
+  const hY = makeSpring(250, 14);
+  const hSx = makeSpring(310, 15); hSx.v = 1; hSx.target = 1;
+  const hSy = makeSpring(310, 15); hSy.v = 1; hSy.target = 1;
+  const hRot = makeSpring(210, 13);
+  const hX = makeSpring(190, 14);
+
+  const pY = makeSpring(270, 14);
+  const pSx = makeSpring(330, 15); pSx.v = 1; pSx.target = 1;
+  const pSy = makeSpring(330, 15); pSy.v = 1; pSy.target = 1;
+  const pRot = makeSpring(220, 13);
+
+  let spinMode = null; // 'spin' | 'flip' | 'dance' | null
+  let spinT = 0;
 
   host.innerHTML = `
     <div class="s25-root" id="s25-root">
       <div class="s25-bg mood-sunset" id="s25-bg"></div>
+      <div class="s25-rays"></div>
       <div class="s25-halo" id="s25-halo"></div>
       <div class="s25-vignette"></div>
       <div class="s25-stage" id="s25-stage">
         <div class="s25-actors">
-          <div class="s25-hero-wrap idle" id="s25-hero" role="button" aria-label="Lena">
+          <div class="s25-hero-wrap" id="s25-hero" role="button" aria-label="Lena">
             <div class="s25-shadow" id="s25-hero-shadow"></div>
-            <img class="s25-img" id="s25-hero-img" alt="Lena" draggable="false" />
+            <div class="s25-ring" id="s25-hero-ring"></div>
+            <div class="s25-rig mood-sunset" id="s25-hero-rig">
+              <div class="s25-flash" id="s25-hero-flash"></div>
+              <img class="s25-layer shown" id="s25-img-idle" alt="Lena" draggable="false" />
+              <img class="s25-layer hidden" id="s25-img-happy" alt="Lena uśmiechnięta" draggable="false" />
+            </div>
           </div>
           <div class="s25-pet-wrap" id="s25-pet" role="button" aria-label="Mruczek">
-            <div class="s25-shadow pet"></div>
-            <img class="s25-img" id="s25-pet-img" alt="Mruczek" draggable="false" />
+            <div class="s25-shadow pet" id="s25-pet-shadow"></div>
+            <div class="s25-rig mood-sunset" id="s25-pet-rig">
+              <img class="s25-layer shown" id="s25-pet-img" alt="Mruczek" draggable="false" />
+            </div>
           </div>
         </div>
       </div>
@@ -242,38 +229,50 @@ export function mountStage25D(host, callbacks = {}) {
   const haloEl = host.querySelector('#s25-halo');
   const stageEl = host.querySelector('#s25-stage');
   const heroWrap = host.querySelector('#s25-hero');
-  const heroImg = host.querySelector('#s25-hero-img');
+  const heroRig = host.querySelector('#s25-hero-rig');
+  const heroShadow = host.querySelector('#s25-hero-shadow');
+  const heroRing = host.querySelector('#s25-hero-ring');
+  const heroFlash = host.querySelector('#s25-hero-flash');
+  const imgIdle = host.querySelector('#s25-img-idle');
+  const imgHappy = host.querySelector('#s25-img-happy');
   const petWrap = host.querySelector('#s25-pet');
+  const petRig = host.querySelector('#s25-pet-rig');
+  const petShadow = host.querySelector('#s25-pet-shadow');
   const petImg = host.querySelector('#s25-pet-img');
   const fxCanvas = host.querySelector('#s25-fx-cv');
   const fxCtx = fxCanvas?.getContext('2d') || null;
 
-  // Lekkie pływające iskry / bańki / deszcz / Zzz na osobnym Canvas 2D
-  const motes = Array.from({ length: 22 }, (_, i) => ({
-    x: Math.random(),
-    y: Math.random(),
-    r: 1.8 + Math.random() * 3.2,
-    vy: 0.015 + Math.random() * 0.025,
-    vx: (Math.random() - 0.5) * 0.012,
-    phase: i * 0.7,
-    hue: i % 3 === 0 ? '#ffe866' : (i % 3 === 1 ? '#7ef3ff' : '#ffffff')
+  const motes = Array.from({ length: 24 }, (_, i) => ({
+    x: Math.random(), y: Math.random(), r: 1.8 + Math.random() * 3.2,
+    vy: 0.015 + Math.random() * 0.025, vx: (Math.random() - 0.5) * 0.012,
+    phase: i * 0.7, hue: i % 3 === 0 ? '#ffe866' : (i % 3 === 1 ? '#7ef3ff' : '#ffffff')
   }));
   const fxParts = [];
 
-  const spawnBurst = (cxPct, cyPct, count, mode = 'spark') => {
+  const drawStar = (ctx, x, y, r, rot) => {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.beginPath();
+    for (let i = 0; i < 8; i += 1) {
+      const rr = i % 2 === 0 ? r : r * 0.42;
+      const a = (i * Math.PI) / 4;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  };
+
+  const spawnBurst = (cx, cy, count, mode = 'star') => {
     for (let i = 0; i < count; i += 1) {
-      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
-      const spd = mode === 'rain' ? 0 : (0.08 + Math.random() * 0.14);
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+      const spd = mode === 'rain' ? 0 : (0.1 + Math.random() * 0.16);
       fxParts.push({
-        x: cxPct + (Math.random() - 0.5) * 0.08,
-        y: cyPct + (Math.random() - 0.5) * 0.08,
+        x: cx + (Math.random() - 0.5) * 0.06, y: cy + (Math.random() - 0.5) * 0.06,
         vx: mode === 'rain' ? (Math.random() - 0.5) * 0.02 : Math.cos(ang) * spd,
-        vy: mode === 'rain' ? (0.45 + Math.random() * 0.25) : (mode === 'bubble' ? -(0.06 + Math.random() * 0.09) : Math.sin(ang) * spd - 0.08),
-        r: mode === 'bubble' ? (7 + Math.random() * 9) : (mode === 'rain' ? 3 : 3 + Math.random() * 4),
-        life: mode === 'rain' ? 1.0 : (mode === 'bubble' ? 2.4 : 0.75 + Math.random() * 0.35),
-        maxLife: mode === 'bubble' ? 2.4 : 1.0,
-        mode,
-        color: mode === 'bubble' ? '#a5f3fc' : (mode === 'rain' ? '#60a5fa' : (i % 2 === 0 ? '#ffe84d' : '#ff7de6'))
+        vy: mode === 'rain' ? (0.48 + Math.random() * 0.25) : (mode === 'bubble' ? -(0.07 + Math.random() * 0.08) : Math.sin(ang) * spd - 0.14),
+        r: mode === 'bubble' ? (7 + Math.random() * 9) : (mode === 'star' ? (5 + Math.random() * 5) : 3.5),
+        rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 9,
+        life: mode === 'bubble' ? 2.2 : 0.72 + Math.random() * 0.32,
+        maxLife: mode === 'bubble' ? 2.2 : 1.0, mode,
+        color: mode === 'bubble' ? '#a5f3fc' : (mode === 'rain' ? '#60a5fa' : (i % 3 === 0 ? '#ffe84d' : (i % 3 === 1 ? '#ff72d9' : '#7ef3ff')))
       });
     }
   };
@@ -286,62 +285,89 @@ export function mountStage25D(host, callbacks = {}) {
     const el = document.createElement('span');
     el.className = 's25-pop-ico';
     el.textContent = emoji;
-    el.style.left = `${((tr.left + tr.width * 0.5 - rr.left) + offsetX)}px`;
-    el.style.top = `${Math.max(18, tr.top + tr.height * 0.2 - rr.top)}px`;
+    el.style.left = `${(tr.left + tr.width * 0.5 - rr.left) + offsetX}px`;
+    el.style.top = `${Math.max(20, tr.top + tr.height * 0.16 - rr.top)}px`;
     rootEl.appendChild(el);
     window.setTimeout(() => el.remove(), 1100);
   };
 
-  const triggerHeroHappy = (durationMs = 1550, emoji = '💖') => {
-    if (destroyed) return;
-    window.clearTimeout(happyTimer);
-    activePose = 'happy';
-    heroImg.src = happySrc;
-    heroWrap.classList.remove('idle', 'happy');
-    void heroWrap.offsetWidth;
-    heroWrap.classList.add('happy');
-    spawnDomEmoji(heroWrap, emoji, (Math.random() - 0.5) * 32);
-    spawnBurst(0.47, 0.45, 10, 'spark');
-    happyTimer = window.setTimeout(() => {
-      if (destroyed) return;
-      activePose = 'idle';
-      const petState = callbacks.getPetState?.();
-      heroImg.src = idleSrc;
-      heroWrap.classList.remove('happy');
-      heroWrap.classList.add(petState?.isSleeping ? 'sleeping' : 'idle');
-    }, durationMs);
+  const triggerRing = () => {
+    heroRing.classList.remove('go');
+    void heroRing.offsetWidth;
+    heroRing.classList.add('go');
   };
 
-  const triggerPetHappy = () => {
+  const setPose = (pose) => {
+    if (activePose === pose) return;
+    activePose = pose;
+    if (pose === 'happy') {
+      imgHappy.classList.remove('hidden'); imgHappy.classList.add('shown');
+      imgIdle.classList.remove('shown'); imgIdle.classList.add('hidden');
+    } else {
+      imgIdle.classList.remove('hidden'); imgIdle.classList.add('shown');
+      imgHappy.classList.remove('shown'); imgHappy.classList.add('hidden');
+    }
+  };
+
+  const triggerPetBounce = (big = false) => {
+    pSx.v = big ? 1.18 : 1.12; pSy.v = big ? 0.84 : 0.89;
+    pY.vel = big ? -340 : -240;
+    pRot.vel = (Math.random() > 0.5 ? 1 : -1) * (big ? 190 : 120);
+    if (big) {
+      spawnDomEmoji(petWrap, '🐾', 0);
+      spawnBurst(0.60, 0.65, 7, 'star');
+    }
+  };
+
+  const triggerHeroJoy = ({ durationMs = 1900, emoji = '💖', big = true, withRing = true } = {}) => {
     if (destroyed) return;
-    window.clearTimeout(petHappyTimer);
-    petWrap.classList.remove('happy');
-    void petWrap.offsetWidth;
-    petWrap.classList.add('happy');
-    spawnDomEmoji(petWrap, '🐾', 0);
-    spawnBurst(0.61, 0.66, 6, 'spark');
-    petHappyTimer = window.setTimeout(() => petWrap.classList.remove('happy'), 520);
+    window.clearTimeout(happyTimer);
+    window.clearTimeout(comboTimer);
+
+    // 1) Anticipation (krótki sprężysty przysiad)
+    hSx.v = big ? 1.14 : 1.07;
+    hSy.v = big ? 0.85 : 0.92;
+    hY.v = 10;
+
+    // 2) Po 55 ms wyskok + błysk + cross-fade na uśmiechniętą Lenę!
+    window.setTimeout(() => {
+      if (destroyed) return;
+      setPose('happy');
+      hY.vel = big ? -430 : -220;
+      hSx.v = big ? 0.90 : 0.95;
+      hSy.v = big ? 1.14 : 1.06;
+      hRot.vel = (Math.random() > 0.5 ? 1 : -1) * (big ? 145 : 70);
+      if (big) {
+        heroFlash.classList.add('on');
+        window.setTimeout(() => heroFlash.classList.remove('on'), 190);
+        if (withRing) triggerRing();
+        spawnDomEmoji(heroWrap, emoji, (Math.random() - 0.5) * 34);
+        spawnBurst(0.47, 0.44, 12, 'star');
+      }
+    }, 55);
+
+    // 3) Reakcja łańcuchowa Mruczka z opóźnieniem 140 ms (secondary motion!)
+    if (big) {
+      comboTimer = window.setTimeout(() => { if (!destroyed) triggerPetBounce(false); }, 140);
+    }
+
+    // 4) Miękki powrót do idle z delikatnym kiwnięciem
+    happyTimer = window.setTimeout(() => {
+      if (destroyed) return;
+      setPose('idle');
+      hRot.vel += 48;
+      hSx.v = 1.04; hSy.v = 0.96;
+    }, durationMs);
   };
 
   const triggerTrick = (id = 'spin') => {
     if (destroyed) return;
-    window.clearTimeout(trickTimer);
-    window.clearTimeout(happyTimer);
-    heroImg.src = (id === 'wink_heart' || id === 'dance') ? happySrc : idleSrc;
-    heroWrap.classList.remove('idle', 'happy', 'trick-spin', 'trick-flip', 'trick-dance', 'trick-wink_heart', 'trick-juggle');
-    void heroWrap.offsetWidth;
-    heroWrap.classList.add(`trick-${id}`);
-    spawnDomEmoji(heroWrap, id === 'wink_heart' ? '💖' : (id === 'dance' ? '✨' : '⭐'), 0);
-    spawnBurst(0.48, 0.48, 12, 'spark');
-    trickTimer = window.setTimeout(() => {
-      if (destroyed) return;
-      heroImg.src = idleSrc;
-      heroWrap.classList.remove('trick-spin', 'trick-flip', 'trick-dance', 'trick-wink_heart', 'trick-juggle');
-      heroWrap.classList.add('idle');
-    }, 980);
+    spinMode = (id === 'spin' || id === 'flip' || id === 'dance' || id === 'juggle') ? id : null;
+    spinT = 0;
+    triggerHeroJoy({ durationMs: 1400, emoji: id === 'wink_heart' ? '💖' : (id === 'dance' ? '✨' : '⭐'), big: true });
+    if (id === 'juggle') spawnBurst(0.48, 0.34, 16, 'star');
   };
 
-  // Ładowanie wszystkich obrazków z bezpiecznym fallbackiem
   Promise.all([
     loadImageEl(STAGE_ASSETS.bgPortal),
     getCleanSpriteUrl(STAGE_ASSETS.lenaIdle),
@@ -349,41 +375,49 @@ export function mountStage25D(host, callbacks = {}) {
     getCleanSpriteUrl(STAGE_ASSETS.mruczekIdle)
   ]).then(([bgImg, cIdle, cHappy, cPet]) => {
     if (destroyed) return;
-    if (!cIdle || !bgImg) {
-      callbacks.onFallbackTo3D?.();
-      return;
-    }
+    if (!cIdle || !bgImg) { callbacks.onFallbackTo3D?.(); return; }
     rawImageCache.set(STAGE_ASSETS.bgPortal, bgImg);
     bgEl.style.backgroundImage = `url("${STAGE_ASSETS.bgPortal}")`;
-    idleSrc = cIdle;
-    happySrc = cHappy || cIdle;
-    petSrc = cPet || '';
-    heroImg.src = activePose === 'happy' ? happySrc : idleSrc;
-    if (petSrc) {
-      petImg.src = petSrc;
-      petWrap.style.display = 'flex';
-    } else {
-      petWrap.style.display = 'none';
-    }
+    imgIdle.src = cIdle;
+    imgHappy.src = cHappy || cIdle;
+    if (cPet) { petImg.src = cPet; petWrap.style.display = 'flex'; }
+    else petWrap.style.display = 'none';
+    // Powitalny mały podskok na start!
+    triggerHeroJoy({ durationMs: 1300, emoji: '✨', big: false, withRing: false });
   });
 
-  // Interakcje dotyku
-  heroWrap.addEventListener('click', (e) => {
+  // Dotyk + głaskanie palcem (drag rub!)
+  heroWrap.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    rubbing = true;
+    callbacks.onWakeByAction?.();
+    callbacks.onPetTap?.();
+    callbacks.onPetPurr?.();
+    triggerHeroJoy({ durationMs: 2050, emoji: '💖', big: true });
+    autoIdleTimer = 5.5 + Math.random() * 2.5;
+  });
+  heroWrap.addEventListener('pointermove', (e) => {
+    if (!rubbing) return;
+    const now = performance.now();
+    if (now - lastRubFx < 140) return;
+    lastRubFx = now;
+    hRot.vel += (e.movementX || 6) * 6;
+    hX.vel += (e.movementX || 0) * 1.4;
+    if (activePose !== 'happy') setPose('happy');
+    spawnBurst(0.47, 0.38, 3, 'star');
+  });
+  const stopRub = () => { rubbing = false; };
+  window.addEventListener('pointerup', stopRub, { passive: true });
+  window.addEventListener('pointercancel', stopRub, { passive: true });
+
+  petWrap.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     callbacks.onWakeByAction?.();
     callbacks.onPetTap?.();
     callbacks.onPetPurr?.();
-    triggerHeroHappy(1550, '💖');
-  });
-  petWrap.addEventListener('click', (e) => {
-    e.stopPropagation();
-    callbacks.onWakeByAction?.();
-    callbacks.onPetTap?.();
-    callbacks.onPetPurr?.();
-    triggerPetHappy();
+    triggerPetBounce(true);
   });
 
-  // Paralaksa 3D przy ruchu palcem/myszą
   const onPointerMove = (e) => {
     const rr = rootEl.getBoundingClientRect();
     if (!rr.width || !rr.height) return;
@@ -397,11 +431,9 @@ export function mountStage25D(host, callbacks = {}) {
   const resizeFx = () => {
     if (!fxCanvas || !rootEl) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.max(1, rootEl.clientWidth);
-    const h = Math.max(1, rootEl.clientHeight);
+    const w = Math.max(1, rootEl.clientWidth); const h = Math.max(1, rootEl.clientHeight);
     if (fxCanvas.width !== Math.round(w * dpr) || fxCanvas.height !== Math.round(h * dpr)) {
-      fxCanvas.width = Math.round(w * dpr);
-      fxCanvas.height = Math.round(h * dpr);
+      fxCanvas.width = Math.round(w * dpr); fxCanvas.height = Math.round(h * dpr);
       if (fxCtx) fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
   };
@@ -409,18 +441,17 @@ export function mountStage25D(host, callbacks = {}) {
   window.addEventListener('resize', resizeFx, { passive: true });
 
   let prev = performance.now();
-  let zzzTimer = 0;
   const tick = (now) => {
     if (destroyed) return;
     rafId = window.requestAnimationFrame(tick);
     if (document.hidden) { prev = now; return; }
     const dt = Math.min(0.04, Math.max(0, (now - prev) / 1000));
     prev = now;
+    clock += dt;
 
-    // Płynna paralaksa tła vs postaci
     smoothX += (pointerX - smoothX) * Math.min(1, dt * 7);
     smoothY += (pointerY - smoothY) * Math.min(1, dt * 7);
-    bgEl.style.transform = `translate3d(${(-smoothX * 14).toFixed(1)}px, ${(-smoothY * 8).toFixed(1)}px, 0) scale(1.06)`;
+    bgEl.style.transform = `translate3d(${(-smoothX * 15).toFixed(1)}px, ${(-smoothY * 8).toFixed(1)}px, 0) scale(1.06)`;
     stageEl.style.transform = `translate3d(${(smoothX * 9).toFixed(1)}px, ${(smoothY * 4).toFixed(1)}px, 0)`;
 
     const petState = callbacks.getPetState?.();
@@ -430,72 +461,96 @@ export function mountStage25D(host, callbacks = {}) {
     if (moodKey !== lastMoodKey) {
       lastMoodKey = moodKey;
       bgEl.className = `s25-bg mood-${moodKey}`;
+      heroRig.className = `s25-rig mood-${moodKey}`;
+      petRig.className = `s25-rig mood-${moodKey}`;
       haloEl.classList.toggle('sleep', sleeping);
-      if (sleeping && activePose !== 'happy') {
-        heroWrap.classList.remove('idle');
-        heroWrap.classList.add('sleeping');
-      } else if (!sleeping && activePose === 'idle') {
-        heroWrap.classList.remove('sleeping');
-        heroWrap.classList.add('idle');
-      }
     }
 
+    // Spontaniczne „żywe” machnięcie Leny co 5–8 s, gdy nie śpi
+    if (!sleeping && activePose === 'idle' && !spinMode) {
+      autoIdleTimer -= dt;
+      if (autoIdleTimer <= 0) {
+        autoIdleTimer = 5.2 + Math.random() * 3.2;
+        triggerHeroJoy({ durationMs: 1450, emoji: '👋', big: false, withRing: false });
+      }
+    }
     if (sleeping) {
       zzzTimer += dt;
       if (zzzTimer > 1.7) { zzzTimer = 0; spawnDomEmoji(heroWrap, '💤', 18); }
     }
 
+    // Krok sprężyn + naturalny oddech i przenoszenie ciężaru ciała
+    hY.step(dt); hSx.step(dt); hSy.step(dt); hRot.step(dt); hX.step(dt);
+    pY.step(dt); pSx.step(dt); pSy.step(dt); pRot.step(dt);
+
+    const idleAmp = sleeping ? 0.5 : 1.0;
+    const breath = Math.sin(clock * (sleeping ? 1.55 : 2.55));
+    const sway = Math.sin(clock * 1.18) * 1.55 * idleAmp;
+    const bob = Math.sin(clock * 2.36) * 2.2 * idleAmp;
+    let extraRot = 0; let extraY = 0;
+    if (spinMode) {
+      spinT += dt;
+      if (spinMode === 'spin' || spinMode === 'flip') {
+        const p = Math.min(1, spinT / 0.72);
+        extraRot = p * 360;
+        extraY = -Math.sin(p * Math.PI) * (spinMode === 'flip' ? 46 : 22);
+        if (p >= 1) spinMode = null;
+      } else {
+        const p = Math.min(1, spinT / 0.92);
+        extraRot = Math.sin(p * Math.PI * 4) * 9;
+        extraY = -Math.abs(Math.sin(p * Math.PI * 4)) * 12;
+        if (p >= 1) spinMode = null;
+      }
+    }
+
+    const totHY = hY.v + bob + extraY;
+    const totHSx = hSx.v + breath * 0.017;
+    const totHSy = hSy.v - breath * 0.022;
+    const totHRot = hRot.v + sway + smoothX * 2.2 + extraRot;
+    heroRig.style.transform = `translate3d(${hX.v.toFixed(1)}px, ${totHY.toFixed(1)}px, 0) rotate(${totHRot.toFixed(2)}deg) scale(${totHSx.toFixed(3)}, ${totHSy.toFixed(3)})`;
+    const hLift = clamp(-totHY / 75, 0, 0.45, 0);
+    heroShadow.style.transform = `translateX(-50%) scale(${(1 - hLift * 0.62).toFixed(3)})`;
+    heroShadow.style.opacity = `${(1 - hLift * 0.72).toFixed(2)}`;
+
+    const pBreath = Math.sin(clock * 2.9 + 1.1);
+    const totPY = pY.v + Math.sin(clock * 2.7 + 0.8) * 3.8 * idleAmp;
+    const totPRot = pRot.v + Math.sin(clock * 1.5 + 0.6) * 2.4 * idleAmp;
+    petRig.style.transform = `translate3d(0, ${totPY.toFixed(1)}px, 0) rotate(${totPRot.toFixed(2)}deg) scale(${(pSx.v + pBreath * 0.022).toFixed(3)}, ${(pSy.v - pBreath * 0.026).toFixed(3)})`;
+    const pLift = clamp(-totPY / 60, 0, 0.45, 0);
+    petShadow.style.transform = `translateX(-50%) scale(${(1 - pLift * 0.6).toFixed(3)})`;
+    petShadow.style.opacity = `${(1 - pLift * 0.7).toFixed(2)}`;
+
     if (!fxCtx || !fxCanvas) return;
-    const w = rootEl.clientWidth || 1;
-    const h = rootEl.clientHeight || 1;
+    const w = rootEl.clientWidth || 1; const h = rootEl.clientHeight || 1;
     fxCtx.clearRect(0, 0, w, h);
 
-    // Pływające iskry areny
     for (let i = 0; i < motes.length; i += 1) {
       const m = motes[i];
-      m.y -= m.vy * dt;
-      m.x += Math.sin(now * 0.001 + m.phase) * 0.006 * dt + m.vx * dt;
+      m.y -= m.vy * dt; m.x += Math.sin(now * 0.001 + m.phase) * 0.006 * dt + m.vx * dt;
       if (m.y < -0.04) { m.y = 1.04; m.x = Math.random(); }
-      const alpha = sleeping ? 0.22 : (0.35 + 0.45 * (0.5 + 0.5 * Math.sin(now * 0.0028 + m.phase)));
       fxCtx.save();
-      fxCtx.globalAlpha = alpha;
+      fxCtx.globalAlpha = sleeping ? 0.2 : (0.34 + 0.46 * (0.5 + 0.5 * Math.sin(now * 0.0028 + m.phase)));
       fxCtx.fillStyle = m.hue;
-      fxCtx.beginPath();
-      fxCtx.arc(m.x * w, m.y * h, m.r, 0, Math.PI * 2);
-      fxCtx.fill();
+      fxCtx.beginPath(); fxCtx.arc(m.x * w, m.y * h, m.r, 0, Math.PI * 2); fxCtx.fill();
       fxCtx.restore();
     }
 
-    // Aktywne cząsteczki (iskierki, bańki mydlane, deszcz prysznica)
     for (let i = fxParts.length - 1; i >= 0; i -= 1) {
       const p = fxParts[i];
-      p.life -= dt;
-      if (p.life <= 0) { fxParts.splice(i, 1); continue; }
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      if (p.mode === 'spark') p.vy += 0.32 * dt;
+      p.life -= dt; if (p.life <= 0) { fxParts.splice(i, 1); continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vrot * dt;
+      if (p.mode === 'star') p.vy += 0.42 * dt;
       fxCtx.save();
-      fxCtx.globalAlpha = clamp(p.life / p.maxLife, 0, 0.92, 0.9);
+      fxCtx.globalAlpha = clamp(p.life / p.maxLife, 0, 0.96, 0.9);
       if (p.mode === 'bubble') {
-        fxCtx.strokeStyle = '#ffffff';
-        fxCtx.fillStyle = 'rgba(125,211,252,0.34)';
-        fxCtx.lineWidth = 2;
-        fxCtx.beginPath();
-        fxCtx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
-        fxCtx.fill();
-        fxCtx.stroke();
+        fxCtx.strokeStyle = '#fff'; fxCtx.fillStyle = 'rgba(125,211,252,0.34)'; fxCtx.lineWidth = 2;
+        fxCtx.beginPath(); fxCtx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2); fxCtx.fill(); fxCtx.stroke();
       } else if (p.mode === 'rain') {
-        fxCtx.strokeStyle = '#93c5fd';
-        fxCtx.lineWidth = 2.6;
-        fxCtx.beginPath();
-        fxCtx.moveTo(p.x * w, p.y * h);
-        fxCtx.lineTo(p.x * w, p.y * h + 16);
-        fxCtx.stroke();
+        fxCtx.strokeStyle = '#93c5fd'; fxCtx.lineWidth = 2.6;
+        fxCtx.beginPath(); fxCtx.moveTo(p.x * w, p.y * h); fxCtx.lineTo(p.x * w, p.y * h + 16); fxCtx.stroke();
       } else {
         fxCtx.fillStyle = p.color;
-        fxCtx.beginPath();
-        fxCtx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
-        fxCtx.fill();
+        drawStar(fxCtx, p.x * w, p.y * h, p.r * (0.6 + 0.5 * (p.life / p.maxLife)), p.rot);
       }
       fxCtx.restore();
     }
@@ -504,67 +559,43 @@ export function mountStage25D(host, callbacks = {}) {
 
   return {
     triggerTrick,
-    triggerSkinShowcase() { triggerHeroHappy(1600, '✨'); triggerPetHappy(); },
-    triggerCelebration(_kind = 'levelup', emoji = '🎉') { triggerHeroHappy(1700, emoji); spawnBurst(0.5, 0.42, 18, 'spark'); },
-    triggerPlantBloom() { triggerHeroHappy(1600, '🌸'); spawnBurst(0.5, 0.45, 16, 'spark'); },
-    triggerBoxOpen(emoji = '🧁') { triggerHeroHappy(1600, emoji); spawnBurst(0.5, 0.45, 18, 'spark'); },
-    feedAnimated(_foodId, emoji = '🍎') {
-      callbacks.onWakeByAction?.();
-      triggerHeroHappy(1400, emoji);
-      triggerPetHappy();
-    },
-    addSoapQuick() {
-      callbacks.onWakeByAction?.();
-      soapCount += 1;
-      spawnBurst(0.48, 0.52, 8, 'bubble');
-      spawnDomEmoji(heroWrap, '🫧', (Math.random() - 0.5) * 44);
-      callbacks.onSoapAdd?.();
-    },
+    triggerSkinShowcase() { triggerHeroJoy({ durationMs: 1700, emoji: '✨', big: true }); triggerPetBounce(true); },
+    triggerCelebration(_kind = 'levelup', emoji = '🎉') { triggerHeroJoy({ durationMs: 1850, emoji, big: true }); spawnBurst(0.5, 0.42, 20, 'star'); },
+    triggerPlantBloom() { triggerHeroJoy({ durationMs: 1700, emoji: '🌸', big: true }); spawnBurst(0.5, 0.45, 16, 'star'); },
+    triggerBoxOpen(emoji = '🧁') { triggerHeroJoy({ durationMs: 1700, emoji, big: true }); spawnBurst(0.5, 0.45, 18, 'star'); },
+    feedAnimated(_foodId, emoji = '🍎') { callbacks.onWakeByAction?.(); triggerHeroJoy({ durationMs: 1550, emoji, big: true }); triggerPetBounce(true); },
+    addSoapQuick() { callbacks.onWakeByAction?.(); spawnBurst(0.48, 0.52, 9, 'bubble'); spawnDomEmoji(heroWrap, '🫧', (Math.random() - 0.5) * 44); hSx.v = 1.08; hSy.v = 0.92; callbacks.onSoapAdd?.(); },
     startShower() {
       callbacks.onWakeByAction?.();
-      for (let i = 0; i < 4; i += 1) {
-        window.setTimeout(() => { if (!destroyed) spawnBurst(0.47, 0.14, 9, 'rain'); }, i * 160);
-      }
-      window.setTimeout(() => {
-        if (destroyed) return;
-        soapCount = 0;
-        triggerHeroHappy(1450, '✨');
-        callbacks.onBathClean?.();
-      }, 620);
+      for (let i = 0; i < 4; i += 1) window.setTimeout(() => { if (!destroyed) spawnBurst(0.47, 0.14, 9, 'rain'); }, i * 160);
+      window.setTimeout(() => { if (!destroyed) { triggerHeroJoy({ durationMs: 1550, emoji: '✨', big: true }); callbacks.onBathClean?.(); } }, 620);
     },
     captureSnapshotDataUrl() {
       try {
         const w = 960; const h = 540;
-        const cv = document.createElement('canvas');
-        cv.width = w; cv.height = h;
-        const ctx = cv.getContext('2d');
-        if (!ctx) return null;
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        const ctx = cv.getContext('2d'); if (!ctx) return null;
         const bg = rawImageCache.get(STAGE_ASSETS.bgPortal);
         if (bg) {
-          const s = Math.max(w / (bg.naturalWidth || bg.width), h / (bg.naturalHeight || bg.height));
-          const bw = (bg.naturalWidth || bg.width) * s;
-          const bh = (bg.naturalHeight || bg.height) * s;
-          ctx.drawImage(bg, (w - bw) / 2, (h - bh) / 2, bw, bh);
-        } else {
-          ctx.fillStyle = '#0d47d9'; ctx.fillRect(0, 0, w, h);
-        }
-        const heroKey = activePose === 'happy' ? STAGE_ASSETS.lenaHappy : STAGE_ASSETS.lenaIdle;
-        const hImg = rawImageCache.get(heroKey) || rawImageCache.get(STAGE_ASSETS.lenaIdle);
+          const bw0 = bg.naturalWidth || bg.width; const bh0 = bg.naturalHeight || bg.height;
+          const s = Math.max(w / bw0, h / bh0);
+          ctx.drawImage(bg, (w - bw0 * s) / 2, (h - bh0 * s) / 2, bw0 * s, bh0 * s);
+        } else { ctx.fillStyle = '#0d47d9'; ctx.fillRect(0, 0, w, h); }
+        const hImg = rawImageCache.get(activePose === 'happy' ? STAGE_ASSETS.lenaHappy : STAGE_ASSETS.lenaIdle) || rawImageCache.get(STAGE_ASSETS.lenaIdle);
         const pImg = rawImageCache.get(STAGE_ASSETS.mruczekIdle);
         if (hImg) ctx.drawImage(hImg, w * 0.25, h * 0.08, 410, 410);
         if (pImg) ctx.drawImage(pImg, w * 0.56, h * 0.45, 190, 190);
         return cv.toDataURL('image/png');
-      } catch {
-        return null;
-      }
+      } catch { return null; }
     },
     destroy() {
       destroyed = true;
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(happyTimer);
-      window.clearTimeout(petHappyTimer);
-      window.clearTimeout(trickTimer);
+      window.clearTimeout(comboTimer);
       window.removeEventListener('resize', resizeFx);
+      window.removeEventListener('pointerup', stopRub);
+      window.removeEventListener('pointercancel', stopRub);
       rootEl?.removeEventListener('pointermove', onPointerMove);
       rootEl?.removeEventListener('pointerleave', onPointerLeave);
     }
