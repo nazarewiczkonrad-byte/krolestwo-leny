@@ -1,9 +1,9 @@
 /**
- * Królestwo Leny v10.00 — Service Worker PWA/TWA (Supercell Edition Offline 3D + 33 Gry)
- * Krok 8 v10 | Cache-First dla Three.js + Network-First dla aplikacji
+ * Królestwo Leny v11.00 — Service Worker PWA/TWA (Supercell 2.5D + 3D + 33 Gry Offline)
+ * Cache-First dla Three.js i assets/img/* + Network-First dla kodu aplikacji
  */
 
-const CACHE_NAME = 'krolestwo-leny-v1000';
+const CACHE_NAME = 'krolestwo-leny-v1100';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -12,7 +12,12 @@ const PRECACHE_URLS = [
   './brawl_theme.css',
   './app.js',
   './manifest.json',
-  './lib/three.module.min.js'
+  './lib/three.module.min.js',
+  './assets/img/stage_portal.png',
+  './assets/img/lena_idle.png',
+  './assets/img/lena_happy.png',
+  './assets/img/lena_victory.png',
+  './assets/img/mruczek_idle.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -37,7 +42,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (url.pathname.endsWith('/lib/three.module.min.js')) {
+  if (url.pathname.endsWith('/lib/three.module.min.js') || url.pathname.includes('/assets/img/')) {
     event.respondWith(
       caches.match(event.request).then((cached) => {
         if (cached) return cached;
