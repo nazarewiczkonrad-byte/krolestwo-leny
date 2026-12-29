@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v10.0 — Lobby 3D „Melodie Stadium” + Pełnoekranowa Szatnia Skinów (Krok 4)
- * Czysty kod: zero ciasnej bocznej szuflady, re-eksport SHOP_CATEGORIES / SHOP_ITEMS z wardrobe_grid.js
+ * Królestwo Leny v10.0 — Lobby 3D „Melodie Stadium” + Pełnoekranowa Szatnia + Przymierzalnia 3D (Krok 5)
+ * Re-eksport SHOP_CATEGORIES / SHOP_ITEMS z wardrobe_grid.js | Zero bocznej szuflady
  */
 
 import {
@@ -13,12 +13,14 @@ import {
   togglePetSleep, tickActiveSleepBoost, recordBallBounce
 } from './needs.js';
 import { mountWorld3D } from './three_world.js';
+import { resumeAllThreeViewports } from './three_engine.js';
 import { openStarDropModal } from './drops.js';
 import { openAlchemyModal } from './alchemy.js';
 import { openPhotoBoothModal } from './photobooth.js';
 import { getActivePlayerCard, openPlayerCardEditor } from './playercard.js';
 import { getSeasonProgress } from './season.js';
 import { openWardrobeGrid, SHOP_CATEGORIES, SHOP_ITEMS } from './wardrobe_grid.js';
+import { openSkinShowcase } from './skin_showcase.js';
 import { brawlIcon } from './brawl_icons.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { openModeChoiceModal } from './modegate.js';
@@ -95,12 +97,21 @@ export function renderKingdomView(container, callbacks = {}) {
 
   function openFullWardrobe() {
     hapticTap();
+    let wardrobeMutated = false;
     openWardrobeGrid({
       room,
-      onChanged: () => { callbacks.onStateChanged?.(); },
+      onChanged: () => { wardrobeMutated = true; callbacks.onStateChanged?.(); },
+      onOpenShowcase: (item, { returnToGrid, onChanged }) => {
+        openSkinShowcase({
+          item, room,
+          onChanged: () => { wardrobeMutated = true; onChanged?.(); },
+          onBackToGrid: returnToGrid,
+          onGoHome: () => { resumeAllThreeViewports(); renderHud(); if (wardrobeMutated) worldCtrl?.triggerSkinShowcase(); }
+        });
+      },
       onClose: ({ mutated }) => {
         renderHud();
-        if (mutated) worldCtrl?.triggerSkinShowcase();
+        if (mutated || wardrobeMutated) worldCtrl?.triggerSkinShowcase();
       }
     });
   }
