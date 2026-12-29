@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Królestwo Leny v8.2 — Czysty Pełnoekranowy HUD Brawl Stars & 2-Poziomowa Szafa
+   Królestwo Leny v8.21 — Czysty Pełnoekranowy HUD Brawl Stars & Blokada Zaznaczania Android
    ZERO wpływu na wnętrze 33 gier (.game-stage) i druk A4
    ========================================================================== */
 
@@ -18,6 +18,18 @@
   --bs-green-t: #6ff2a6;
   --bs-green-b: #1fa35d;
   --bs-green-sh: #0b522c;
+}
+
+/* Blokada dymka "Kopiuj / Wyszukaj w Google" na Androidzie w całej aplikacji (poza polami wpisywania!) */
+*, *::before, *::after {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+input, textarea, select {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  -webkit-touch-callout: default !important;
 }
 
 .bs-txt {
@@ -42,7 +54,7 @@ html, body {
 }
 
 /* === HUD BRAWL STARS W LOBBY 3D === */
-.bs-lobby { position: relative; width: 100%; height: 100%; overflow: hidden; background: #141740; user-select: none; -webkit-user-select: none; }
+.bs-lobby { position: relative; width: 100%; height: 100%; overflow: hidden; background: #141740; }
 .bs-canvas-host { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; transition: transform .22s ease; }
 .bs-canvas-host:active { cursor: grabbing; }
 
@@ -108,7 +120,7 @@ html, body {
 .bs-act-btn { appearance: none; height: 50px; padding: 0 15px; border-radius: 12px; border: 2.5px solid var(--bs-out); background: linear-gradient(180deg,var(--bs-blue-t),var(--bs-blue-b)); box-shadow: 0 4px 0 var(--bs-blue-sh); transform: skewX(-6deg); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 .bs-act-btn.gold { background: linear-gradient(180deg,var(--bs-gold-t),var(--bs-gold-b)); box-shadow: 0 4px 0 var(--bs-gold-sh); }
 
-/* 2-POZIOMOWA BOCZNA SZAFA 3D (Najpierw Siatka Kategorii -> Potem Przedmioty!) */
+/* 2-POZIOMOWA BOCZNA SZAFA 3D */
 .bs-drawer { position: absolute; right: 0; top: 0; bottom: 0; width: min(49%, 410px); z-index: 10; background: linear-gradient(180deg,#22306b,#121a3d); border-left: 3.5px solid #ffe047; border-radius: 22px 0 0 22px; display: flex; flex-direction: column; padding: 10px 12px; box-sizing: border-box; box-shadow: -12px 0 32px rgba(0,0,0,.55); }
 .bs-drawer.hidden { display: none; }
 .bs-lobby.drawer-open .bs-top, .bs-lobby.drawer-open .bs-side.right, .bs-lobby.drawer-open .bs-bottom { opacity: 0; pointer-events: none; }
