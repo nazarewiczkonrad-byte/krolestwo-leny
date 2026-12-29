@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v8.22: Brak ekranu "Obróć telefon" + Pełnoekranowe 3D Lobby)
- * 33 czyste gry Canvas 2D (60 fps) + 3D Pupil Brawl Stars + Pauza WebGL
+ * Królestwo Leny — Główny router aplikacji (v9.06: Tarcze Mistrzostwa, Mądry Plan Dnia & Powitanie Dnia)
+ * Krok 6 | 33 czyste gry Canvas 2D (60 fps) + 3D Pupil Brawl Stars + Pauza WebGL
  */
 
 import {
@@ -18,6 +18,9 @@ import { launchGameSession } from './core/engine.js';
 import { renderProgressView, renderCompareView, evaluateAutoBalance } from './core/compare.js';
 import { buildModeSwitchBarHtml, bindModeSwitchBar, openModeChoiceModal, getGlassesSvg } from './core/modegate.js';
 import { buildAdventureCardHtml, bindAdventureCard } from './core/adventure.js';
+import { buildMasteryBadgeHtml } from './core/mastery.js';
+import { shouldShowDailyWelcome, openDailyWelcomeModal } from './core/welcome.js';
+import { staggerCards } from './core/ui_juice.js';
 import { buildIslandMapHtml } from './core/map.js';
 import { PREV_W, PREV_H, getShortGameHint, mountGamePreviews } from './core/previews.js';
 import { hapticTap } from './core/haptics.js';
@@ -29,25 +32,18 @@ import {
   ISLANDS, GAMES_CATALOG, getGamesByIsland, getPlGames, getPatchActionGames, loadGameModule
 } from './games/registry.js';
 
-export const APP_VERSION = 'v8.22';
+export const APP_VERSION = 'v9.06';
 const DUEL_GAME_IDS = new Set(['catcher', 'hockey', 'breaker', 'tictactoe']);
 const GYM_GAME_IDS = new Set(['catcher', 'starflight', 'hockey', 'breaker', 'fishing', 'racer', 'juggling', 'mole']);
 const $ = (id) => document.getElementById(id);
 
 function tryLockLandscape() { try { window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ } }
-
 function syncViewportHeight() {
   const vv = window.visualViewport;
   const raw = Math.min(window.innerHeight || 9999, vv?.height || window.innerHeight || 700);
   document.documentElement.style.setProperty('--kl-vh', `${Math.max(260, Math.floor(raw))}px`);
 }
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
+function escapeHtml(str) { return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 function formatMinSec(sec) { const s = Math.max(0, Math.floor(Number(sec) || 0)); return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`; }
 function formatPlBest(gameId, val) {
   if (!Number.isFinite(Number(val)) || Number(val) <= 0) return '—';
@@ -110,8 +106,8 @@ function ensureHubStyles() {
     .kl-hub-sec-title { margin:4px 2px 0; font-size:1rem; font-weight:900; color:#ffe5a3; text-shadow:0 2px 0 #11162a; }
     .kl-games-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr)); gap:12px; }
     .kl-gcard { padding:13px; display:flex; flex-direction:column; gap:8px; }
-    .kl-gcard-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    .kl-gcard-title { margin:0; font-size:1.02rem; font-weight:900; }
+    .kl-gcard-head { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+    .kl-gcard-title { margin:0; font-size:0.98rem; font-weight:900; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .kl-prev-box { width:100%; border-radius:14px; overflow:hidden; background:#070a14; }
     .kl-prev-cv { display:block; width:100%; height:auto; aspect-ratio:300 / 136; }
     .kl-gcard-hint { font-size:0.82rem; font-weight:800; color:#dce6ff; background:rgba(10,16,34,.72); border-radius:10px; padding:5px 8px; text-align:center; }
@@ -237,7 +233,10 @@ function buildGameCardHtml(g, { pet, cfg, ui, launchMode, weekend }) {
   }
   return `
     <article class="kl-gcard ${isPatchLaunch ? 'patch-card' : ''}">
-      <div class="kl-gcard-head"><h3 class="kl-gcard-title">${g.icon} ${escapeHtml(g.name)}</h3><span class="pill pill-g">⭐ ${gStars.total}/30</span></div>
+      <div class="kl-gcard-head">
+        <h3 class="kl-gcard-title">${g.icon} ${escapeHtml(g.name)}</h3>
+        ${buildMasteryBadgeHtml(gStars.total)}
+      </div>
       <div class="kl-prev-box"><canvas class="kl-prev-cv" width="${PREV_W}" height="${PREV_H}" data-prev-game="${g.id}" data-prev-mode="${launchMode}"></canvas></div>
       <div class="kl-gcard-hint">${escapeHtml(getShortGameHint(g.id))}</div>
       ${isPl ? `<div style="font-size:0.77rem;color:#b8dbff;text-align:center;">🎯 Najlepszy próg: <strong>${escapeHtml(formatPlBest(g.id, plBest))}</strong></div>`
@@ -290,15 +289,16 @@ function renderGamesHub(main) {
       <section class="kl-games-grid">${getGamesByIsland(activeIsland.id).map((g) => buildGameCardHtml(g, { pet, cfg, ui, launchMode: 'dichoptic', weekend })).join('')}</section>`;
   }
 
+  // Mądry Plan Dnia (Dzienna Wyprawa 3 Kroków) na samej górze -> Zero-Decision Play!
   main.innerHTML = `
     <div class="kl-hub-wrap">
       ${buildModeSwitchBarHtml(activeMode, glassesMode)}
+      ${buildAdventureCardHtml(activeMode)}
       ${weekend ? `<section class="kl-weekend-banner"><div><strong style="color:#ffe599;font-size:0.96rem;">🏆 Turniej Weekendowy: Rodzic vs Lena!</strong></div><span class="pill pill-g">Lena ${cup.lenaWins} : ${cup.parentWins} Rodzic</span></section>` : ''}
       <section class="kl-goal-card">
         <div class="kl-goal-left"><div style="display:flex;justify-content:space-between;gap:8px;font-size:0.84rem;"><strong style="color:${goalDone ? '#9bf3b4' : '#ffe5a3'};">${goalDone ? '🎉 Cel 10 min zdobyty!' : '⚡ Dzisiejsza Super Moc Oczu'}</strong><span style="font-weight:800;">${goalMinDone} / 10 min</span></div><div class="kl-goal-bar"><div class="kl-goal-fill" style="width:${goalPct}%;"></div></div></div>
         <button type="button" class="kl-surprise-btn" id="kl-surprise-btn">🎲 Zaskocz mnie! (+5 💎)</button>
       </section>
-      ${buildAdventureCardHtml(activeMode)}
       ${buildWeeklyCalendarCardHtml(pet, { compact: true })}
       ${hubNoticeMsg ? `<div class="kl-hub-ok">${escapeHtml(hubNoticeMsg)}</div>` : ''}
       ${hubErrorMsg ? `<div class="kl-hub-err">⚠️ ${escapeHtml(hubErrorMsg)}</div>` : ''}
@@ -316,6 +316,7 @@ function renderGamesHub(main) {
   main.querySelectorAll('[data-pick-key]').forEach((b) => b.addEventListener('click', () => { hapticTap(); const c = loadUiState(); saveUiState({ lastLevelByGame: { ...(c.lastLevelByGame || {}), [b.dataset.pickKey]: Number(b.dataset.pickLvl) } }); renderTab(); }));
   main.querySelectorAll('[data-launch-game]').forEach((b) => b.addEventListener('click', () => { hapticTap(); b.disabled = true; startSingleGame({ gameId: b.dataset.launchGame, level: Number(b.dataset.launchLvl) || 1, therapyMode: b.dataset.launchMode }); }));
   main.querySelectorAll('[data-launch-duel]').forEach((b) => b.addEventListener('click', () => { hapticTap(); b.disabled = true; startSingleGame({ gameId: b.dataset.launchDuel, level: Number(b.dataset.launchLvl) || 1, therapyMode: b.dataset.launchMode, versusParent: true }); }));
+  staggerCards(main, '.kl-gcard');
   return mountGamePreviews(main);
 }
 
@@ -405,4 +406,9 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('online', () => runQuietBackgroundSync(false));
 
 tryLockLandscape(); syncViewportHeight(); updateHeaderStatus(); renderTab(); runQuietBackgroundSync(true);
-if (isGlassesPromptNeeded()) openModeChoiceModal({ showCancel: true, onSelect: () => renderTab() });
+
+const maybeWelcome = () => {
+  if (shouldShowDailyWelcome()) openDailyWelcomeModal({ onClaimed: () => renderTab() });
+};
+if (isGlassesPromptNeeded()) openModeChoiceModal({ showCancel: true, onSelect: () => { renderTab(); maybeWelcome(); } });
+else maybeWelcome();
