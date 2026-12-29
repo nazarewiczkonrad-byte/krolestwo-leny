@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v7.0 — Zakładka „🎁 Nagrody” + Kalendarz 7 Naklejek + Trwały Klaser Naklejek
- * Krok 11.5 | Misje, Ścieżka XP, Klaser Naklejek Kolekcjonera, Mini-Test 20s
+ * Królestwo Leny v7.2 — Zakładka „🎁 Nagrody” (Kalendarz, Klaser HOLO, Pocztówka 9 Puzzli, Puchar & Dyplom)
+ * Krok 13.4 | Współpracuje z core/rewards_extra.js
  */
 
 import {
@@ -10,6 +10,7 @@ import {
   getGameStars,
   getWeekdayIndexMon0,
   claimWeeklyStickerChest,
+  claimPuzzlePostcard,
   WEEK_STICKERS
 } from './storage.js';
 import {
@@ -22,6 +23,7 @@ import { openWeeklyEyeTestModal, getLatestEyeTestSummary } from './eyetest.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { ISLANDS, getGamesByIsland } from '../games/registry.js';
 import { hapticTap, hapticChest } from './haptics.js';
+import { buildPostcardTabHtml, openRoyalDiplomaModal } from './rewards_extra.js';
 
 const WEEK_DAY_LABELS = Object.freeze(['Pon', 'Wt', 'Śr', 'Czw', 'Pt', 'Sob', 'Nd']);
 const ALBUM_MILESTONES = Object.freeze([7, 14, 21, 30, 50]);
@@ -65,11 +67,7 @@ function ensureWeeklyCalendarStyles() {
     .kl-wcal-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; font-size:0.81rem; color:#c8d6f4; }
     .kl-wcal-claim { appearance:none; width:100%; border:1.5px solid #fff0b8; background:linear-gradient(180deg,#f7cf6a,#cf9326); color:#1b1204; font-weight:900; font-size:0.9rem; padding:10px 14px; border-radius:13px; cursor:pointer; touch-action:manipulation; box-shadow:0 6px 18px rgba(245,201,101,.28); }
     .kl-wcal-claimed { font-size:0.82rem; font-weight:800; color:#96f4b8; }
-    @media (max-width: 440px) {
-      .kl-wcal-days { gap:4px; }
-      .kl-wcal-circle { width:25px; height:25px; font-size:0.9rem; }
-      .kl-wcal-lbl { font-size:0.65rem; }
-    }
+    @media (max-width: 440px) { .kl-wcal-days { gap:4px; } .kl-wcal-circle { width:25px; height:25px; font-size:0.9rem; } .kl-wcal-lbl { font-size:0.65rem; } }
   `;
   document.head.appendChild(style);
 }
@@ -84,33 +82,22 @@ export function buildWeeklyCalendarCardHtml(pet = loadPetState(), opts = {}) {
   const albumTotal = Array.isArray(pet?.stickerAlbum) ? pet.stickerAlbum.length : count;
 
   const daysHtml = WEEK_DAY_LABELS.map((lbl, idx) => {
-    const done = daysSet.has(idx);
-    const isToday = idx === todayIdx;
+    const done = daysSet.has(idx); const isToday = idx === todayIdx;
     const icon = done ? WEEK_STICKERS[idx] : (idx === 6 ? '👑' : (isToday ? '🎯' : '○'));
-    return `
-      <div class="kl-wcal-day ${done ? 'done' : ''} ${isToday ? 'today' : ''}" title="${lbl}${done ? ' — naklejka zdobyta!' : (isToday ? ' — zagraj dziś 1 rundę!' : '')}">
-        <div class="kl-wcal-circle">${icon}</div>
-        <div class="kl-wcal-lbl">${lbl}</div>
-      </div>`;
+    return `<div class="kl-wcal-day ${done ? 'done' : ''} ${isToday ? 'today' : ''}"><div class="kl-wcal-circle">${icon}</div><div class="kl-wcal-lbl">${lbl}</div></div>`;
   }).join('');
 
   let footerHtml = '';
-  if (cal.chestClaimed) {
-    footerHtml = `<div class="kl-wcal-claimed">👑 Królewska Nagroda Tygodnia odebrana! • W Klaserze: ${albumTotal} naklejek</div>`;
-  } else if (canClaim) {
-    footerHtml = '<button type="button" class="kl-wcal-claim" data-claim-weekly-chest="1">👑 Odbierz Królewską Nagrodę Tygodnia! (+80 💎, +60 XP, 2 Przysmaki)</button>';
-  } else {
-    const left = 5 - count;
-    const word = left === 1 ? 'naklejka' : (left <= 4 ? 'naklejki' : 'naklejek');
+  if (cal.chestClaimed) footerHtml = `<div class="kl-wcal-claimed">👑 Królewska Nagroda Tygodnia odebrana! • W Klaserze: ${albumTotal} naklejek</div>`;
+  else if (canClaim) footerHtml = '<button type="button" class="kl-wcal-claim" data-claim-weekly-chest="1">👑 Odbierz Królewską Nagrodę Tygodnia! (+80 💎, +60 XP, 2 Przysmaki)</button>';
+  else {
+    const left = 5 - count; const word = left === 1 ? 'naklejka' : (left <= 4 ? 'naklejki' : 'naklejek');
     footerHtml = `<div class="kl-wcal-foot"><span>📒 W Klaserze: <strong>${albumTotal}</strong> • 1 runda dziennie przykleja naklejkę!</span><span>Do 👑 Nagrody: <strong>jeszcze ${left} ${word}</strong></span></div>`;
   }
 
   return `
     <section class="kl-wcal-card ${opts.compact ? 'compact' : ''}">
-      <div class="kl-wcal-head">
-        <span class="kl-wcal-title">📅 Kalendarz Naklejek Tygodnia (Pon–Nd)</span>
-        <span class="kl-wcal-pill">${count >= 5 ? '👑' : '⭐'} ${count} / 5 do Nagrody (${count}/7 dni)</span>
-      </div>
+      <div class="kl-wcal-head"><span class="kl-wcal-title">📅 Kalendarz Naklejek Tygodnia (Pon–Nd)</span><span class="kl-wcal-pill">${count >= 5 ? '👑' : '⭐'} ${count} / 5 do Nagrody (${count}/7 dni)</span></div>
       <div class="kl-wcal-days">${daysHtml}</div>
       ${footerHtml}
     </section>`;
@@ -152,11 +139,38 @@ function ensureRewardsStyles() {
     .kl-rw-mile { background:rgba(10,16,34,.82); border:1.5px solid rgba(255,255,255,.14); border-radius:15px; padding:12px; display:flex; flex-direction:column; gap:6px; }
     .kl-rw-mile.ready { border-color:#ffd978; background:linear-gradient(155deg,rgba(66,52,20,.72),rgba(18,24,48,.92)); }
     .kl-rw-mile.done { border-color:rgba(102,224,158,.45); opacity:.84; }
-    .kl-rw-album { display:grid; grid-template-columns:repeat(auto-fill,minmax(76px,1fr)); gap:8px; margin-top:10px; }
-    .kl-rw-stk { background:linear-gradient(160deg,rgba(32,54,48,.82),rgba(13,22,40,.94)); border:1.5px solid rgba(104,224,158,.58); border-radius:14px; padding:9px 4px; display:flex; flex-direction:column; align-items:center; gap:3px; text-align:center; }
+    .kl-rw-album { display:grid; grid-template-columns:repeat(auto-fill,minmax(78px,1fr)); gap:8px; margin-top:10px; }
+    .kl-rw-stk { position:relative; overflow:hidden; background:linear-gradient(160deg,rgba(32,54,48,.82),rgba(13,22,40,.94)); border:1.5px solid rgba(104,224,158,.58); border-radius:14px; padding:9px 4px; display:flex; flex-direction:column; align-items:center; gap:3px; text-align:center; }
+    .kl-rw-stk.holo { border-color:#ffd978; background:linear-gradient(135deg,rgba(145,58,165,.78),rgba(42,104,175,.82),rgba(235,168,52,.78)); box-shadow:0 0 14px rgba(255,215,120,.38); }
+    .kl-rw-stk.holo::after { content:''; position:absolute; inset:0; background:linear-gradient(115deg,transparent 25%,rgba(255,255,255,.38) 50%,transparent 75%); background-size:220% 100%; animation:klHolo 2.6s linear infinite; pointer-events:none; }
+    @keyframes klHolo { 0% { background-position:200% 0; } 100% { background-position:-200% 0; } }
     .kl-rw-stk.locked { background:rgba(10,16,34,.62); border-color:rgba(255,255,255,.12); opacity:.58; }
     .kl-rw-stk-ico { font-size:1.55rem; line-height:1.1; }
     .kl-rw-stk-dt { font-size:0.72rem; font-weight:800; color:#dce7ff; }
+    .kl-pc-wrap { background:rgba(10,16,34,.72); border:1.5px solid rgba(246,206,114,.34); border-radius:16px; padding:12px; }
+    .kl-pc-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
+    .kl-pc-stage { position:relative; width:100%; max-width:440px; margin:0 auto; border-radius:14px; overflow:hidden; border:2px solid rgba(246,206,114,.5); aspect-ratio:360 / 210; }
+    .kl-pc-grid { position:absolute; inset:0; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); }
+    .kl-pc-tile { display:flex; align-items:center; justify-content:center; font-size:1.5rem; background:linear-gradient(145deg,rgba(24,33,66,.95),rgba(14,20,42,.97)); border:1px solid rgba(246,206,114,.32); transition:opacity .35s; }
+    .kl-pc-tile.open { opacity:0; border-color:transparent; }
+    .kl-pc-done-pill { padding:4px 10px; border-radius:999px; background:rgba(104,224,158,.18); border:1px solid rgba(104,224,158,.45); color:#bbf7d2; font-size:0.78rem; font-weight:800; }
+    .kl-cup-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; background:linear-gradient(145deg,rgba(78,38,108,.55),rgba(24,34,68,.9)); border:1.5px solid rgba(255,196,238,.42); border-radius:18px; padding:12px 15px; }
+    .kl-dip-bg { position:fixed; inset:0; z-index:10020; background:rgba(6,8,20,.88); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:14px; }
+    .kl-dip-card { width:100%; max-width:560px; max-height:92vh; overflow-y:auto; background:linear-gradient(155deg,#241c4e,#121736); border:3px solid #f7cf6a; border-radius:24px; padding:22px 18px; text-align:center; color:#fff8e7; box-shadow:0 24px 60px rgba(0,0,0,.65); }
+    .kl-dip-card h2 { margin:6px 0; color:#ffe599; font-size:1.35rem; }
+    .kl-dip-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:8px; margin:12px 0; }
+    .kl-dip-box { background:rgba(255,255,255,.08); border:1px solid rgba(246,206,114,.34); border-radius:12px; padding:9px; display:flex; flex-direction:column; gap:2px; }
+    .kl-dip-box span { font-size:0.74rem; color:#c8d5f2; }
+    .kl-dip-box strong { font-size:0.94rem; color:#ffe5a3; }
+    .kl-dip-actions { display:flex; justify-content:center; gap:10px; margin-top:14px; flex-wrap:wrap; }
+    @media print {
+      body.kl-print-diploma > *:not(#kl-diploma-overlay) { display:none !important; }
+      body.kl-print-diploma #kl-diploma-overlay { position:static !important; background:#fff !important; padding:0 !important; }
+      body.kl-print-diploma #kl-diploma-card { background:#fffdf5 !important; color:#1c1304 !important; border:4px solid #c99228 !important; box-shadow:none !important; }
+      body.kl-print-diploma #kl-diploma-card h2, body.kl-print-diploma #kl-diploma-card strong { color:#2b1b04 !important; }
+      body.kl-print-diploma #kl-diploma-card span { color:#555 !important; }
+      body.kl-print-diploma .kl-dip-actions { display:none !important; }
+    }
     .kl-rw-msg { min-height:20px; font-size:0.86rem; font-weight:700; color:#9bf3b4; margin:8px 0 4px; }
     .kl-pou-btn { appearance:none; border:1.5px solid rgba(246,206,114,.44); background:linear-gradient(180deg,rgba(54,74,128,.9),rgba(30,44,82,.94)); color:#fff9ea; font-weight:800; font-size:0.82rem; padding:7px 11px; border-radius:11px; cursor:pointer; touch-action:manipulation; }
     .kl-pou-btn-gold { background:linear-gradient(180deg,#f5c965,#cd9228); color:#1b1204; border-color:#ffeaad; }
@@ -174,13 +188,8 @@ function applyRewardUnlock(pet, itemId) {
   else if (item.cat === 'species') pet.species = item.val;
   else if (item.cat === 'fur') pet.furColor = item.val;
   else if (item.cat === 'house') pet.houseLevel = Math.max(pet.houseLevel || 1, item.val);
-  else if (item.cat === 'garden') {
-    const g = new Set(pet.equipped?.garden || []);
-    g.add(item.val);
-    pet.equipped.garden = [...g];
-  } else if (['hat', 'wings', 'hand', 'aura', 'companion'].includes(item.cat)) {
-    pet.equipped[item.cat] = item.val;
-  }
+  else if (item.cat === 'garden') { const g = new Set(pet.equipped?.garden || []); g.add(item.val); pet.equipped.garden = [...g]; }
+  else if (['hat', 'wings', 'hand', 'aura', 'companion'].includes(item.cat)) pet.equipped[item.cat] = item.val;
 }
 
 export function renderRewardsView(container, callbacks = {}) {
@@ -199,39 +208,32 @@ export function renderRewardsView(container, callbacks = {}) {
     const readyMissions = countAvailableMissionRewards(pet);
     const unclaimedLvls = LEVEL_MILESTONES.filter((m) => pet.level >= m.level && !pet.claimedLevelRewards.includes(m.level)).length;
     const album = Array.isArray(pet.stickerAlbum) ? [...pet.stickerAlbum].reverse() : [];
+    const pcTiles = pet.puzzlePostcard?.tiles || 0;
+    const cup = pet.familyCup || { lenaWins: 0, parentWins: 0 };
     const rgEye = getLatestEyeTestSummary(pet, 'dichoptic');
     const patchEye = getLatestEyeTestSummary(pet, 'patch');
 
     let bodyHtml = '';
     if (subTab === 'missions') {
       bodyHtml = '<div id="kl-rw-missions-host"></div>';
+    } else if (subTab === 'postcard') {
+      bodyHtml = buildPostcardTabHtml(pet);
     } else if (subTab === 'album') {
       const nextGoal = ALBUM_MILESTONES.find((m) => m > album.length) || (album.length + 10);
       const lockedCount = Math.max(2, Math.min(5, nextGoal - album.length));
       const earnedHtml = album.map((st) => `
-        <div class="kl-rw-stk">
+        <div class="kl-rw-stk ${st.holo ? 'holo' : ''}">
           <div class="kl-rw-stk-ico">${escapeHtml(st.ico)}</div>
           <div class="kl-rw-stk-dt">${escapeHtml(formatShortDate(st.date))}</div>
-          <div style="font-size:0.68rem;color:#9ee8bd;">${st.mode === 'patch' ? '🩹 Taśma' : '👓 R/G'}</div>
+          <div style="font-size:0.66rem;color:${st.holo ? '#fff5b8' : '#9ee8bd'};">${st.holo ? '✨ HOLO' : (st.mode === 'patch' ? '🩹 Taśma' : '👓 R/G')}</div>
         </div>`).join('');
       const futureHtml = Array.from({ length: lockedCount }, (_, i) => `
-        <div class="kl-rw-stk locked">
-          <div class="kl-rw-stk-ico">✨</div>
-          <div class="kl-rw-stk-dt">#${album.length + i + 1}</div>
-          <div style="font-size:0.68rem;color:#9eb0d8;">Zagraj!</div>
-        </div>`).join('');
+        <div class="kl-rw-stk locked"><div class="kl-rw-stk-ico">✨</div><div class="kl-rw-stk-dt">#${album.length + i + 1}</div><div style="font-size:0.68rem;color:#9eb0d8;">Zagraj!</div></div>`).join('');
 
-      bodyHtml = `
-        <p style="margin:4px 0 8px;font-size:0.86rem;color:#c7d4f2;">
-          Twój trwały album kolekcjonera! Każda naklejka z Kalendarza Pon–Nd zostaje tu na zawsze.
-          Zebrano już: <strong style="color:#ffe5a3;">${album.length}</strong> (kolejny próg albumu: <strong>${nextGoal}</strong>).
-        </p>
-        <div class="kl-rw-album">${earnedHtml}${futureHtml}</div>`;
+      bodyHtml = `<p style="margin:4px 0 8px;font-size:0.86rem;color:#c7d4f2;">Zebrano: <strong style="color:#ffe5a3;">${album.length}</strong> (kolejny próg: <strong>${nextGoal}</strong>). Naklejki za 3⭐, wygrane z Rodzicem i Epickie/Legendarne Dropy błyszczą efektem <strong>HOLO</strong>!</p><div class="kl-rw-album">${earnedHtml}${futureHtml}</div>`;
     } else if (subTab === 'road') {
       bodyHtml = `
-        <p style="margin:4px 0 8px;font-size:0.86rem;color:#c7d4f2;">
-          Każda ukończona runda (R/G lub Matowa Taśma) daje <strong>+30 XP</strong> + bonusy! Odbieraj darmowe prezenty aż do Poziomu 50:
-        </p>
+        <p style="margin:4px 0 8px;font-size:0.86rem;color:#c7d4f2;">Każda ukończona runda daje <strong>+30 XP</strong> + bonusy! Odbieraj prezenty aż do Poziomu 50:</p>
         <div class="kl-rw-road">
           ${LEVEL_MILESTONES.map((m) => {
             const reached = pet.level >= m.level; const claimed = pet.claimedLevelRewards.includes(m.level);
@@ -244,16 +246,14 @@ export function renderRewardsView(container, callbacks = {}) {
         : '<div style="font-size:0.8rem;color:#9eb0d8;">Brak zapisanych testów.</div>';
 
       bodyHtml = `
-        <p style="margin:4px 0 10px;font-size:0.87rem;color:#d2dcf4;line-height:1.45;">
-          Cotygodniowa 20-sekundowa zabawa z literką <strong>E</strong> (osobno w Okularach R/G i w Matowej Taśmie!).
-        </p>
+        <p style="margin:4px 0 10px;font-size:0.87rem;color:#d2dcf4;">Cotygodniowa 20-sekundowa zabawa z literką <strong>E</strong> (osobno w R/G i w Taśmie!).</p>
         <div class="kl-rw-row" style="margin-bottom:12px;">
           <button type="button" class="kl-rw-btn kl-rw-btn-gold" data-run-et="dichoptic">👓 Test 20s (R/G) ${rgEye.due ? '🎁' : '✓'}</button>
           <button type="button" class="kl-rw-btn" data-run-et="patch">🩹 Test 20s (Taśma) ${patchEye.due ? '🎁' : '✓'}</button>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px;">
-          <div style="display:flex;flex-direction:column;gap:6px;"><strong style="font-size:0.84rem;color:#ffe39d;">👓 Historia (Okulary R/G):</strong>${renderHist(rgEye.history)}</div>
-          <div style="display:flex;flex-direction:column;gap:6px;"><strong style="font-size:0.84rem;color:#a8d8ff;">🩹 Historia (Matowa Taśma):</strong>${renderHist(patchEye.history)}</div>
+          <div style="display:flex;flex-direction:column;gap:6px;"><strong style="font-size:0.84rem;color:#ffe39d;">👓 Historia (R/G):</strong>${renderHist(rgEye.history)}</div>
+          <div style="display:flex;flex-direction:column;gap:6px;"><strong style="font-size:0.84rem;color:#a8d8ff;">🩹 Historia (Taśma):</strong>${renderHist(patchEye.history)}</div>
         </div>`;
     }
 
@@ -261,7 +261,7 @@ export function renderRewardsView(container, callbacks = {}) {
       <div class="kl-rw-wrap">
         <section class="kl-rw-card">
           <div class="kl-rw-row" style="justify-content:space-between;">
-            <div><strong style="font-size:1.12rem;color:#ffe39d;">🎁 Nagrody i Osiągnięcia • ${escapeHtml(pet.petName)}</strong><span style="font-size:0.84rem;color:#c9d6f2;margin-left:6px;">${escapeHtml(getMasterTitle(xp.level))}</span></div>
+            <div><strong style="font-size:1.12rem;color:#ffe39d;">🎁 Nagrody • ${escapeHtml(pet.petName)}</strong><span style="font-size:0.84rem;color:#c9d6f2;margin-left:6px;">${escapeHtml(getMasterTitle(xp.level))}</span></div>
             <span style="font-size:0.84rem;color:#ffe5a3;font-weight:800;">Poz. ${xp.level} / 50 (${pet.xp} XP)</span>
           </div>
           <div class="kl-rw-xpbar"><div class="kl-rw-xpfill" style="width:${xp.pct}%;"></div></div>
@@ -273,14 +273,23 @@ export function renderRewardsView(container, callbacks = {}) {
           </div>
         </section>
 
+        <section class="kl-cup-bar">
+          <div>
+            <strong style="color:#ffe39d;font-size:0.96rem;">🏆 Puchar Rodziny (ten tydzień): Lena ${cup.lenaWins} : ${cup.parentWins} Rodzic</strong>
+            <div style="font-size:0.78rem;color:#d6e0f8;margin-top:2px;">Wyzwij Mamę lub Tatę w pojedynku 👨‍👧 Rodzic vs Lena!</div>
+          </div>
+          <button type="button" class="kl-rw-btn kl-rw-btn-gold" id="kl-rw-diploma">👑 Królewski Dyplom Leny</button>
+        </section>
+
         ${buildWeeklyCalendarCardHtml(pet)}
 
         <section class="kl-rw-card">
           <div class="kl-rw-row">
-            <button type="button" class="kl-rw-pill ${subTab === 'missions' ? 'active' : ''}" data-sub="missions">🎯 Misje & Odznaki ${readyMissions > 0 ? `(${readyMissions} 🎁)` : ''}</button>
+            <button type="button" class="kl-rw-pill ${subTab === 'missions' ? 'active' : ''}" data-sub="missions">🎯 Misje ${readyMissions > 0 ? `(${readyMissions} 🎁)` : ''}</button>
+            <button type="button" class="kl-rw-pill ${subTab === 'postcard' ? 'active' : ''}" data-sub="postcard">🧩 Pocztówka (${pcTiles}/9)${pcTiles >= 9 ? ' 🎁' : ''}</button>
             <button type="button" class="kl-rw-pill ${subTab === 'album' ? 'active' : ''}" data-sub="album">📒 Klaser (${album.length})</button>
             <button type="button" class="kl-rw-pill ${subTab === 'road' ? 'active' : ''}" data-sub="road">🏆 Ścieżka XP ${unclaimedLvls > 0 ? `(${unclaimedLvls} 🎁)` : ''}</button>
-            <button type="button" class="kl-rw-pill ${subTab === 'eyetest' ? 'active' : ''}" data-sub="eyetest">👁️ Mini-Test 20s ${(rgEye.due || patchEye.due) ? '✨' : ''}</button>
+            <button type="button" class="kl-rw-pill ${subTab === 'eyetest' ? 'active' : ''}" data-sub="eyetest">👁️ Test 20s ${(rgEye.due || patchEye.due) ? '✨' : ''}</button>
           </div>
           <div class="kl-rw-msg">${escapeHtml(toastMsg)}</div>
           ${bodyHtml}
@@ -288,19 +297,26 @@ export function renderRewardsView(container, callbacks = {}) {
       </div>`;
 
     bindWeeklyCalendarCard(container, {
-      onClaimed: () => {
-        toastMsg = '👑 Odebrano Królewską Nagrodę Tygodnia! (+80 💎, +60 XP i 2 Magiczne Przysmaki!)';
-        callbacks.onStateChanged?.();
-        render();
-      }
+      onClaimed: () => { toastMsg = '👑 Odebrano Królewską Nagrodę Tygodnia! (+80 💎, +60 XP i 2 Przysmaki!)'; callbacks.onStateChanged?.(); render(); }
+    });
+    container.querySelector('#kl-rw-diploma')?.addEventListener('click', () => {
+      hapticTap();
+      openRoyalDiplomaModal(pet, { rgStars, plStars, masterTitle: getMasterTitle(xp.level) });
+    });
+    container.querySelector('#kl-rw-claim-pc')?.addEventListener('click', () => {
+      const res = claimPuzzlePostcard();
+      if (!res) return;
+      hapticChest();
+      if (isCloudConfigured()) syncPetState().catch(() => {});
+      toastMsg = '🖼️ Ukończono Pocztówkę! (+35 💎 i +25 XP!)';
+      callbacks.onStateChanged?.(); render();
     });
 
     container.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => { hapticTap(); subTab = b.dataset.sub; toastMsg = ''; render(); }));
     container.querySelectorAll('[data-claim-lvl]').forEach((b) => b.addEventListener('click', () => {
       const m = LEVEL_MILESTONES.find((x) => x.level === Number(b.dataset.claimLvl)); if (!m) return;
       const p = loadPetState(); if (p.level < m.level || p.claimedLevelRewards.includes(m.level)) return;
-      hapticChest();
-      p.claimedLevelRewards.push(m.level); p.emeralds += m.emeralds;
+      hapticChest(); p.claimedLevelRewards.push(m.level); p.emeralds += m.emeralds;
       if (m.unlockItem) applyRewardUnlock(p, m.unlockItem);
       savePetState(p, true); if (isCloudConfigured()) syncPetState().catch(() => {});
       toastMsg = `🎁 Odebrano nagrodę Poziomu ${m.level}: ${m.title}!`; callbacks.onStateChanged?.(); render();
