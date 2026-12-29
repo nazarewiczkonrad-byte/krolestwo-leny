@@ -1,11 +1,11 @@
 /**
- * Królestwo Leny v10.0 — Lobby 3D „Melodie Stadium” 1:1 (Ikony SVG, Starr Drop nad GRAJ, Kociołek, Fotobudka & Szafa)
- * Krok 2 | Zero emoji w głównych przyciskach, czysta góra bez dubli, płynny Count-Up & Skin Showcase
+ * Królestwo Leny v10.0 — Lobby 3D „Melodie Stadium” + Pełnoekranowa Szatnia Skinów (Krok 4)
+ * Czysty kod: zero ciasnej bocznej szuflady, re-eksport SHOP_CATEGORIES / SHOP_ITEMS z wardrobe_grid.js
  */
 
 import {
   loadPetState, savePetState, openDailyMysteryBox, loadUiState,
-  waterGardenPlant, saveRoomDecorPos, ROOM_DECOR_IDS, DROP_SHARDS_NEEDED
+  waterGardenPlant, saveRoomDecorPos, DROP_SHARDS_NEEDED
 } from './storage.js';
 import {
   FOOD_CATALOG, MAGIC_TREATS, getMagicTreatById, getFoodEffectivePrice,
@@ -17,95 +17,21 @@ import { openStarDropModal } from './drops.js';
 import { openAlchemyModal } from './alchemy.js';
 import { openPhotoBoothModal } from './photobooth.js';
 import { getActivePlayerCard, openPlayerCardEditor } from './playercard.js';
-import { getCurrentSeasonInfo, getSeasonProgress } from './season.js';
+import { getSeasonProgress } from './season.js';
+import { openWardrobeGrid, SHOP_CATEGORIES, SHOP_ITEMS } from './wardrobe_grid.js';
 import { brawlIcon } from './brawl_icons.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { openModeChoiceModal } from './modegate.js';
 import { hapticTap, hapticPou, hapticPurr, hapticChest } from './haptics.js';
 import { animateCountUp, flyTokensToTarget } from './ui_juice.js';
 
-function escapeHtml(str) {
-  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
+export { SHOP_CATEGORIES, SHOP_ITEMS };
 
 const DAY_CYCLE = Object.freeze(['sunset', 'day', 'night']);
 const TRICK_BTNS = Object.freeze([
   { id: 'spin', ico: '🌀', label: 'Obrót' }, { id: 'flip', ico: '🤸', label: 'Fikołek' },
   { id: 'dance', ico: '💃', label: 'Taniec' }, { id: 'wink_heart', ico: '😉', label: 'Serduszko' },
   { id: 'juggle', ico: '🤹', label: 'Żonglerka' }
-]);
-
-const DECOR_META = Object.freeze({
-  decor_pillow: { ico: '🛋️', name: 'Poduszka', price: 0, rarity: 'common' },
-  decor_poster: { ico: '🖼️', name: 'Plakat', price: 160, rarity: 'common' },
-  decor_bear: { ico: '🧸', name: 'Miś', price: 220, rarity: 'rare' },
-  decor_plant: { ico: '🪴', name: 'Kwiatek', price: 250, rarity: 'rare' },
-  decor_lamp: { ico: '🏮', name: 'Lampka', price: 320, rarity: 'epic' },
-  decor_shelf: { ico: '📚', name: 'Półka', price: 420, rarity: 'epic' }
-});
-
-export const SHOP_CATEGORIES = Object.freeze([
-  { id: 'hat', ico: '👑', name: 'Głowa', label: '👑 Głowa' },
-  { id: 'wings', ico: '🧚', name: 'Skrzydła', label: '🧚 Skrzydła' },
-  { id: 'hand', ico: '🪄', name: 'Łapka', label: '🪄 Łapka' },
-  { id: 'aura', ico: '✨', name: 'Aura', label: '✨ Aura' },
-  { id: 'fur', ico: '🌈', name: 'Futerko', label: '🌈 Futerko' },
-  { id: 'species', ico: '🐾', name: 'Pupil', label: '🐾 Pupil' },
-  { id: 'companion', ico: '🐶', name: 'Przyjaciel', label: '🐶 Przyjaciel' },
-  { id: 'wallpaper', ico: '🎨', name: 'Arena', label: '🎨 Arena' },
-  { id: 'decor', ico: '🛋️', name: 'Pokój', label: '🛋️ Pokój' },
-  { id: 'house', ico: '🏰', name: 'Zamek', label: '🏰 Zamek' },
-  { id: 'garden', ico: '🌸', name: 'Ogród', label: '🌸 Ogród' }
-]);
-
-export const SHOP_ITEMS = Object.freeze([
-  { id: 'room_lavender', cat: 'wallpaper', val: 'lavender', name: 'Lawenda', ico: '💜', price: 0, reqLvl: 1, rarity: 'common' },
-  { id: 'room_sakura', cat: 'wallpaper', val: 'sakura', name: 'Sakura', ico: '🌸', price: 140, reqLvl: 2, rarity: 'common' },
-  { id: 'room_sky', cat: 'wallpaper', val: 'sky', name: 'Błękit', ico: '🩵', price: 190, reqLvl: 4, rarity: 'rare' },
-  { id: 'room_mint', cat: 'wallpaper', val: 'mint', name: 'Mięta', ico: '💚', price: 240, reqLvl: 6, rarity: 'rare' },
-  { id: 'room_royal', cat: 'wallpaper', val: 'royal', name: 'Złoto', ico: '👑', price: 540, reqLvl: 10, rarity: 'epic' },
-  { id: 'species_cat', cat: 'species', val: 'cat', name: 'Kotek', ico: '🐱', price: 0, reqLvl: 1, rarity: 'common' },
-  { id: 'species_bunny', cat: 'species', val: 'bunny', name: 'Króliczek', ico: '🐰', price: 260, reqLvl: 3, rarity: 'rare' },
-  { id: 'species_fox', cat: 'species', val: 'fox', name: 'Lisek', ico: '🦊', price: 520, reqLvl: 7, rarity: 'epic' },
-  { id: 'species_dragon', cat: 'species', val: 'dragon', name: 'Smoczek', ico: '🐲', price: 1350, reqLvl: 15, rarity: 'legendary' },
-  { id: 'fur_cream', cat: 'fur', val: 'cream', name: 'Kremowe', ico: '🤍', price: 0, reqLvl: 1, rarity: 'common' },
-  { id: 'fur_ginger', cat: 'fur', val: 'ginger', name: 'Rude', ico: '🧡', price: 130, reqLvl: 2, rarity: 'common' },
-  { id: 'fur_lavender', cat: 'fur', val: 'lavender', name: 'Lawenda', ico: '💜', price: 190, reqLvl: 4, rarity: 'rare' },
-  { id: 'fur_sky', cat: 'fur', val: 'sky', name: 'Błękitne', ico: '🩵', price: 260, reqLvl: 6, rarity: 'rare' },
-  { id: 'fur_mint', cat: 'fur', val: 'mint', name: 'Miętowe', ico: '💚', price: 360, reqLvl: 8, rarity: 'epic' },
-  { id: 'fur_gold', cat: 'fur', val: 'gold', name: 'Złociste', ico: '💛', price: 1200, reqLvl: 25, rarity: 'legendary' },
-  { id: 'hat_sakura', cat: 'hat', val: 'hat_sakura', name: 'Wianek', ico: '🌸', price: 150, reqLvl: 2, rarity: 'common' },
-  { id: 'hat_bow', cat: 'hat', val: 'hat_bow', name: 'Kokarda', ico: '🎀', price: 240, reqLvl: 4, rarity: 'rare' },
-  { id: 'hat_headphones', cat: 'hat', val: 'hat_headphones', name: 'Słuchawki', ico: '🎧', price: 380, reqLvl: 7, rarity: 'epic' },
-  { id: 'hat_wizard', cat: 'hat', val: 'hat_wizard', name: 'Kapelusz', ico: '🧙', price: 540, reqLvl: 11, rarity: 'epic' },
-  { id: 'hat_tiara', cat: 'hat', val: 'hat_tiara', name: 'Diadem', ico: '👸', price: 820, reqLvl: 18, rarity: 'epic' },
-  { id: 'hat_crown', cat: 'hat', val: 'hat_crown', name: 'Korona', ico: '👑', price: 1650, reqLvl: 30, rarity: 'legendary' },
-  { id: 'wings_butterfly', cat: 'wings', val: 'wings_butterfly', name: 'Motyl', ico: '🦋', price: 480, reqLvl: 9, rarity: 'epic' },
-  { id: 'wings_fairy', cat: 'wings', val: 'wings_fairy', name: 'Wróżka', ico: '🧚', price: 680, reqLvl: 15, rarity: 'epic' },
-  { id: 'wings_crystal', cat: 'wings', val: 'wings_crystal', name: 'Kryształ', ico: '💎', price: 1150, reqLvl: 22, rarity: 'legendary' },
-  { id: 'wings_angel', cat: 'wings', val: 'wings_angel', name: 'Anioł', ico: '🪽', price: 1550, reqLvl: 28, rarity: 'legendary' },
-  { id: 'hand_balloon', cat: 'hand', val: 'hand_balloon', name: 'Balonik', ico: '🎈', price: 220, reqLvl: 3, rarity: 'rare' },
-  { id: 'hand_lantern', cat: 'hand', val: 'hand_lantern', name: 'Latarenka', ico: '🏮', price: 340, reqLvl: 7, rarity: 'rare' },
-  { id: 'hand_wand', cat: 'hand', val: 'hand_wand', name: 'Różdżka', ico: '🪄', price: 560, reqLvl: 12, rarity: 'epic' },
-  { id: 'hand_sword', cat: 'hand', val: 'hand_sword', name: 'Mieczyk', ico: '🗡️', price: 880, reqLvl: 16, rarity: 'legendary' },
-  { id: 'aura_stars', cat: 'aura', val: 'aura_stars', name: 'Gwiazdki', ico: '✨', price: 460, reqLvl: 8, rarity: 'epic' },
-  { id: 'aura_hearts', cat: 'aura', val: 'aura_hearts', name: 'Serduszka', ico: '💖', price: 680, reqLvl: 14, rarity: 'epic' },
-  { id: 'aura_rainbow', cat: 'aura', val: 'aura_rainbow', name: 'Tęcza', ico: '🌈', price: 1250, reqLvl: 24, rarity: 'legendary' },
-  { id: 'aura_legend', cat: 'aura', val: 'aura_legend', name: 'Legenda', ico: '🌟', price: 2400, reqLvl: 40, rarity: 'legendary' },
-  { id: 'comp_butterfly', cat: 'companion', val: 'comp_butterfly', name: 'Motylek', ico: '🦋', price: 360, reqLvl: 7, rarity: 'rare' },
-  { id: 'comp_puppy', cat: 'companion', val: 'comp_puppy', name: 'Piesek', ico: '🐶', price: 690, reqLvl: 11, rarity: 'epic' },
-  { id: 'comp_owl', cat: 'companion', val: 'comp_owl', name: 'Sówka', ico: '🦉', price: 1150, reqLvl: 20, rarity: 'legendary' },
-  { id: 'comp_dragon', cat: 'companion', val: 'comp_dragon', name: 'Smoczek', ico: '🐉', price: 1850, reqLvl: 30, rarity: 'legendary' },
-  { id: 'house_1', cat: 'house', val: 1, name: 'Domek', ico: '🏡', price: 0, reqLvl: 1, rarity: 'common' },
-  { id: 'house_2', cat: 'house', val: 2, name: 'Willa', ico: '🏘️', price: 540, reqLvl: 8, rarity: 'epic' },
-  { id: 'house_3', cat: 'house', val: 3, name: 'Zamek', ico: '🏰', price: 1200, reqLvl: 20, rarity: 'legendary' },
-  { id: 'house_4', cat: 'house', val: 4, name: 'Pałac', ico: '👑', price: 2200, reqLvl: 30, rarity: 'legendary' },
-  { id: 'garden_flowers', cat: 'garden', val: 'garden_flowers', name: 'Kwiaty', ico: '🌷', price: 160, reqLvl: 2, rarity: 'common' },
-  { id: 'garden_lanterns', cat: 'garden', val: 'garden_lanterns', name: 'Lampiony', ico: '🏮', price: 320, reqLvl: 6, rarity: 'rare' },
-  { id: 'garden_mushrooms', cat: 'garden', val: 'garden_mushrooms', name: 'Grzybki', ico: '🍄', price: 420, reqLvl: 9, rarity: 'epic' },
-  { id: 'garden_fountain', cat: 'garden', val: 'garden_fountain', name: 'Fontanna', ico: '⛲', price: 680, reqLvl: 15, rarity: 'epic' },
-  { id: 'garden_gazebo', cat: 'garden', val: 'garden_gazebo', name: 'Altanka', ico: '⛩️', price: 860, reqLvl: 18, rarity: 'epic' },
-  { id: 'garden_rainbow', cat: 'garden', val: 'garden_rainbow', name: 'Tęcza', ico: '🌈', price: 1200, reqLvl: 22, rarity: 'legendary' }
 ]);
 
 export const LEVEL_MILESTONES = Object.freeze([
@@ -136,33 +62,6 @@ function getAgilityBadge(pet) {
   const p = Math.max(0, (pet?.weightKg || 4) - 4);
   return p === 0 ? { text: 'ZWINNY', ico: 'bolt', chubby: false } : { text: `PĄCZUŚ ×${p}`, ico: 'heart', chubby: true };
 }
-function isItemEquipped(pet, item) {
-  if (item.cat === 'wallpaper') return pet.roomTheme === item.val;
-  if (item.cat === 'species') return pet.species === item.val;
-  if (item.cat === 'fur') return pet.furColor === item.val;
-  if (item.cat === 'house') return pet.houseLevel === item.val;
-  if (item.cat === 'garden') return (pet.equipped?.garden || []).includes(item.val);
-  return ['hat', 'wings', 'hand', 'aura', 'companion'].includes(item.cat) && pet.equipped?.[item.cat] === item.val;
-}
-function applyEquip(pet, item, allowOff) {
-  if (item.cat === 'wallpaper') { pet.roomTheme = item.val; return; }
-  if (item.cat === 'species') { pet.species = item.val; return; }
-  if (item.cat === 'fur') { pet.furColor = item.val; return; }
-  if (item.cat === 'house') { pet.houseLevel = item.val; return; }
-  if (item.cat === 'garden') {
-    const g = new Set(pet.equipped?.garden || []);
-    if (allowOff && g.has(item.val)) g.delete(item.val); else g.add(item.val);
-    pet.equipped.garden = [...g]; return;
-  }
-  if (['hat', 'wings', 'hand', 'aura', 'companion'].includes(item.cat)) {
-    pet.equipped[item.cat] = (allowOff && pet.equipped[item.cat] === item.val) ? null : item.val;
-  }
-}
-function countCatOwned(pet, catId) {
-  if (catId === 'decor') return { own: pet.roomDecors?.unlocked?.length || 1, tot: ROOM_DECOR_IDS.length };
-  const list = SHOP_ITEMS.filter((x) => x.cat === catId);
-  return { own: list.filter((it) => it.price === 0 || pet.ownedItems.includes(it.id)).length, tot: list.length };
-}
 function syncCloudQuiet() { if (isCloudConfigured()) syncPetState().catch(() => {}); }
 
 function ensureDropBadgeStyles() {
@@ -172,7 +71,6 @@ function ensureDropBadgeStyles() {
     .sc-play-wrap { position:relative; display:inline-flex; flex-direction:column; align-items:flex-end; }
     .sc-drop-perch { appearance:none; position:relative; margin-bottom:-8px; margin-right:6px; z-index:8; display:inline-flex; align-items:center; gap:5px; padding:3px 10px 3px 6px; border-radius:999px; border:2.5px solid #090d1f; background:linear-gradient(180deg,#1a2654,#0e1433); box-shadow:0 3px 0 #090d1f; color:#ffe866; font-family:var(--sc-font,system-ui); font-size:0.66rem; font-weight:900; text-transform:uppercase; cursor:pointer; transform:skewX(-7deg); }
     .sc-drop-perch.ready { background:linear-gradient(180deg,#ff6ad5,#a818c7); color:#fff; animation:bsBobDrop 1.4s ease-in-out infinite; }
-    .sc-svg-ic { display:inline-flex; align-items:center; justify-content:center; }
   `;
   document.head.appendChild(s);
 }
@@ -180,8 +78,7 @@ function ensureDropBadgeStyles() {
 export function renderKingdomView(container, callbacks = {}) {
   if (!container) return () => {};
   ensureDropBadgeStyles();
-  let room = 'play'; let drawerOpen = false; let shopCat = null;
-  let worldCtrl = null; let sleepInterval = null;
+  let room = 'play'; let worldCtrl = null; let sleepInterval = null;
   let cachedPet = applyLazyNeedsDecay(loadPetState());
   let displayedEmeralds = cachedPet.emeralds || 0;
 
@@ -196,14 +93,20 @@ export function renderKingdomView(container, callbacks = {}) {
     syncCloudQuiet(); callbacks.onStateChanged?.(); renderHud();
   }
 
-  function renderHud() {
-    const pet = refreshPet(); const ui = loadUiState();
-    const gMode = ui.glassesMode || 'dichoptic';
-    const lobby = container.querySelector('.bs-lobby');
-    if (lobby) { lobby.classList.toggle('drawer-open', drawerOpen); lobby.classList.toggle('is2d', !worldCtrl?.is3D?.()); }
-    worldCtrl?.setDrawerOpen(drawerOpen);
+  function openFullWardrobe() {
+    hapticTap();
+    openWardrobeGrid({
+      room,
+      onChanged: () => { callbacks.onStateChanged?.(); },
+      onClose: ({ mutated }) => {
+        renderHud();
+        if (mutated) worldCtrl?.triggerSkinShowcase();
+      }
+    });
+  }
 
-    // 1. Góra: Karta Bohaterki + Potrzeby (ikony SVG) + Zasoby (ikony SVG, okulary bez napisu!)
+  function renderHud() {
+    const pet = refreshPet(); const ui = loadUiState(); const gMode = ui.glassesMode || 'dichoptic';
     const card = getActivePlayerCard(pet);
     container.querySelector('#bs-profile').style.borderColor = card.frameObj.bd;
     container.querySelector('#bs-prof-av').textContent = card.avatar;
@@ -211,13 +114,10 @@ export function renderKingdomView(container, callbacks = {}) {
     container.querySelector('#bs-prof-sub').innerHTML = `${brawlIcon('star', 13)} POZ. ${pet.level} &bull; ${brawlIcon('trophy', 13)} ${card.totalStars}`;
 
     const emNum = container.querySelector('#bs-em-num');
-    if (pet.emeralds !== displayedEmeralds) {
-      animateCountUp(emNum, displayedEmeralds, pet.emeralds);
-      displayedEmeralds = pet.emeralds;
-    } else emNum.textContent = String(pet.emeralds);
+    if (pet.emeralds !== displayedEmeralds) { animateCountUp(emNum, displayedEmeralds, pet.emeralds); displayedEmeralds = pet.emeralds; }
+    else emNum.textContent = String(pet.emeralds);
 
-    const ag = getAgilityBadge(pet);
-    const agBtn = container.querySelector('#bs-agility');
+    const ag = getAgilityBadge(pet); const agBtn = container.querySelector('#bs-agility');
     agBtn.classList.toggle('chub', ag.chubby);
     agBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${brawlIcon(ag.ico, 17)} ${ag.text}</span>`;
 
@@ -226,10 +126,8 @@ export function renderKingdomView(container, callbacks = {}) {
 
     const needsEl = container.querySelector('#bs-needs');
     const needs = [
-      { r: 'play', ico: 'heart', val: pet.mood },
-      { r: 'kitchen', ico: 'apple', val: pet.hunger },
-      { r: 'bath', ico: 'bubble', val: pet.hygiene, warn: (pet.poopCount || 0) > 0 },
-      { r: 'sleep', ico: 'bolt', val: Math.round(pet.energy) }
+      { r: 'play', ico: 'heart', val: pet.mood }, { r: 'kitchen', ico: 'apple', val: pet.hunger },
+      { r: 'bath', ico: 'bubble', val: pet.hygiene, warn: (pet.poopCount || 0) > 0 }, { r: 'sleep', ico: 'bolt', val: Math.round(pet.energy) }
     ];
     needsEl.innerHTML = needs.map((n) => `
       <button type="button" class="bs-need-btn ${room === n.r ? 'active' : ''}" data-room="${n.r}">
@@ -237,28 +135,24 @@ export function renderKingdomView(container, callbacks = {}) {
         <span style="transform:skewX(6deg);">${brawlIcon(n.ico, 20)}</span>
         <div class="bs-need-bar"><div class="bs-need-fill" style="width:${n.val}%;background:${needColor(n.val)};"></div></div>
       </button>`).join('');
-    needsEl.querySelectorAll('[data-room]').forEach((b) => b.addEventListener('click', () => { hapticTap(); room = b.dataset.room; drawerOpen = false; renderHud(); }));
+    needsEl.querySelectorAll('[data-room]').forEach((b) => b.addEventListener('click', () => { hapticTap(); room = b.dataset.room; renderHud(); }));
 
-    // 2. Lewa krawędź (100% autorskie ikony SVG Supercell!)
     const waterDrops = pet.gardenPlant?.waterDrops || 0;
     const canBuyAny = SHOP_ITEMS.some((it) => !pet.ownedItems.includes(it.id) && pet.level >= it.reqLvl && pet.emeralds >= it.price);
     const skyIcon = (pet.dayTimeTheme || 'sunset') === 'day' ? 'sun' : ((pet.dayTimeTheme || 'sunset') === 'night' ? 'star' : 'moon');
     const leftSide = container.querySelector('#bs-side-left');
     leftSide.innerHTML = `
-      <button type="button" class="bs-tile purple" id="bs-btn-shop">${canBuyAny ? '<span class="sc-ribbon-new">NOWE</span>' : ''}<span class="bs-tile-ico">${brawlIcon('wardrobe', 28)}</span><span class="bs-tile-lbl bs-txt">SZAFA</span></button>
+      <button type="button" class="bs-tile purple" id="bs-btn-shop">${canBuyAny ? '<span class="sc-ribbon-new">NOWE</span>' : ''}<span class="bs-tile-ico">${brawlIcon('wardrobe', 28)}</span><span class="bs-tile-lbl bs-txt">SZATNIA</span></button>
       <button type="button" class="bs-tile blue" id="bs-btn-rewards"><span class="bs-tile-ico">${brawlIcon('chest', 28)}</span><span class="bs-tile-lbl bs-txt">NAGRODY</span></button>
       <button type="button" class="bs-tile" id="bs-btn-alchemy"><span class="bs-tile-ico">${brawlIcon('potion', 28)}</span><span class="bs-tile-lbl bs-txt">ELIKSIR</span></button>
       ${room === 'play' && waterDrops > 0
         ? `<button type="button" class="bs-tile green" id="bs-btn-water"><span class="sc-ribbon-new sc-ribbon-hot">${waterDrops}</span><span class="bs-tile-ico">${brawlIcon('water', 28)}</span><span class="bs-tile-lbl bs-txt">PODLEJ</span></button>`
         : `<button type="button" class="bs-tile" id="bs-btn-day"><span class="bs-tile-ico">${brawlIcon(skyIcon, 28)}</span><span class="bs-tile-lbl bs-txt">ARENA</span></button>`}`;
-    leftSide.querySelector('#bs-btn-shop')?.addEventListener('click', () => { hapticTap(); shopCat = null; drawerOpen = true; renderHud(); });
+    leftSide.querySelector('#bs-btn-shop')?.addEventListener('click', openFullWardrobe);
     leftSide.querySelector('#bs-btn-rewards')?.addEventListener('click', () => goRewards('tasks'));
     leftSide.querySelector('#bs-btn-alchemy')?.addEventListener('click', () => {
       hapticTap();
-      openAlchemyModal({
-        onDrink: (res) => { worldCtrl?.triggerTrick(res.recipe.trick || 'spin'); worldCtrl?.triggerCelebration('levelup', res.recipe.ico); renderHud(); },
-        onStateChanged: () => { callbacks.onStateChanged?.(); renderHud(); }
-      });
+      openAlchemyModal({ onDrink: (res) => { worldCtrl?.triggerTrick(res.recipe.trick || 'spin'); worldCtrl?.triggerCelebration('levelup', res.recipe.ico); renderHud(); }, onStateChanged: () => { callbacks.onStateChanged?.(); renderHud(); } });
     });
     leftSide.querySelector('#bs-btn-water')?.addEventListener('click', handleWaterPlant);
     leftSide.querySelector('#bs-btn-day')?.addEventListener('click', () => {
@@ -266,23 +160,17 @@ export function renderKingdomView(container, callbacks = {}) {
       savePetState(p, true); syncCloudQuiet(); renderHud();
     });
 
-    // 3. Prawa krawędź: Fotobudka, Ruch, Sztuczki 3D
-    const nDrops = pet.pendingDrops?.length || 0;
-    const shards = pet.dropShards || 0;
+    const nDrops = pet.pendingDrops?.length || 0; const shards = pet.dropShards || 0;
     const unlockedTricks = pet.unlockedTricks || ['spin'];
     const rightSide = container.querySelector('#bs-side-right');
     rightSide.innerHTML = `
       <button type="button" class="bs-tile blue" id="bs-btn-photo"><span class="bs-tile-ico">${brawlIcon('camera', 28)}</span><span class="bs-tile-lbl bs-txt">FOTKA</span></button>
       <button type="button" class="bs-tile green" id="bs-btn-gym">${ag.chubby ? '<span class="sc-ribbon-new sc-ribbon-hot">+⚡</span>' : ''}<span class="bs-tile-ico">${brawlIcon('gym', 28)}</span><span class="bs-tile-lbl bs-txt">RUCH</span></button>
       <div class="bs-tricks-col">${TRICK_BTNS.filter((t) => unlockedTricks.includes(t.id)).map((t) => `<button type="button" class="bs-trick-mini" data-trick="${t.id}" title="${t.label}">${t.ico}</button>`).join('')}</div>`;
-    rightSide.querySelector('#bs-btn-photo')?.addEventListener('click', () => {
-      hapticTap();
-      openPhotoBoothModal({ captureFn: () => worldCtrl?.captureSnapshotDataUrl?.(), triggerPoseFn: () => worldCtrl?.triggerTrick('wink_heart') });
-    });
+    rightSide.querySelector('#bs-btn-photo')?.addEventListener('click', () => { hapticTap(); openPhotoBoothModal({ captureFn: () => worldCtrl?.captureSnapshotDataUrl?.(), triggerPoseFn: () => worldCtrl?.triggerTrick('wink_heart') }); });
     rightSide.querySelector('#bs-btn-gym')?.addEventListener('click', launchGym);
     rightSide.querySelectorAll('[data-trick]').forEach((b) => b.addEventListener('click', () => { hapticTap(); worldCtrl?.triggerTrick(b.dataset.trick); }));
 
-    // 4. Dolna belka: Pasek Karnetu Sezonu + Ikonka Gwiezdnego Dropu siedząca nad wielkim przyciskiem GRAJ (Screen 4!)
     const botLeft = container.querySelector('#bs-bot-left');
     const prevFoodScroll = botLeft.querySelector('.bs-scroll-food')?.scrollLeft || 0;
     if (room === 'kitchen') {
@@ -308,65 +196,11 @@ export function renderKingdomView(container, callbacks = {}) {
     }
 
     const perchBtn = container.querySelector('#bs-drop-perch');
-    if (perchBtn) {
-      perchBtn.classList.toggle('ready', nDrops > 0);
-      perchBtn.innerHTML = `${brawlIcon('drop', 20)}<span>${nDrops > 0 ? `DROP ×${nDrops}!` : `${shards}/${DROP_SHARDS_NEEDED}`}</span>`;
-    }
+    if (perchBtn) { perchBtn.classList.toggle('ready', nDrops > 0); perchBtn.innerHTML = `${brawlIcon('drop', 20)}<span>${nDrops > 0 ? `DROP ×${nDrops}!` : `${shards}/${DROP_SHARDS_NEEDED}`}</span>`; }
 
     const playBtn = container.querySelector('#bs-play-btn');
     playBtn.classList.toggle('locked', gMode === 'normal');
     playBtn.innerHTML = `<span class="bs-txt" style="display:inline-flex;align-items:center;gap:6px;">${gMode === 'normal' ? brawlIcon('lock', 22) : ''} GRAJ</span>`;
-    renderDrawer();
-  }
-
-  function renderDrawer() {
-    const dr = container.querySelector('#bs-drawer'); if (!dr) return;
-    dr.classList.toggle('hidden', !drawerOpen); if (!drawerOpen) { dr.innerHTML = ''; return; }
-    const pet = refreshPet();
-
-    if (!shopCat) {
-      const catCardsHtml = SHOP_CATEGORIES.map((c) => {
-        const cnt = countCatOwned(pet, c.id);
-        return `<button type="button" class="bs-cat-card" data-open-cat="${c.id}"><span class="bs-cat-ico">${c.ico}</span><span class="bs-cat-lbl">${c.name}</span><span class="bs-cat-cnt">${cnt.own}/${cnt.tot}</span></button>`;
-      }).join('');
-      dr.innerHTML = `<div class="bs-dhead"><div style="display:flex;gap:5px;align-items:center;"><input id="bs-name-inp" class="bs-name-inp" maxlength="20" value="${escapeHtml(pet.petName)}"/><button type="button" class="bs-dback" id="bs-savename">✓</button></div><span style="display:inline-flex;align-items:center;gap:4px;font-size:0.8rem;font-weight:900;color:#ffe680;">${brawlIcon('gem', 16)} ${pet.emeralds}</span><button type="button" class="bs-ico-sq" id="bs-dclose" style="width:34px;height:32px;font-size:0.95rem;"><span>✕</span></button></div><div class="bs-cat-grid">${catCardsHtml}</div>`;
-      dr.querySelector('#bs-dclose')?.addEventListener('click', () => { hapticTap(); drawerOpen = false; renderHud(); });
-      dr.querySelector('#bs-savename')?.addEventListener('click', () => { const v = String(dr.querySelector('#bs-name-inp')?.value || '').trim(); if (!v) return; hapticTap(); const p = loadPetState(); p.petName = v.slice(0, 20); savePetState(p, true); syncCloudQuiet(); renderHud(); });
-      dr.querySelectorAll('[data-open-cat]').forEach((b) => b.addEventListener('click', () => { hapticTap(); shopCat = b.dataset.openCat; renderDrawer(); }));
-      return;
-    }
-
-    const catMeta = SHOP_CATEGORIES.find((c) => c.id === shopCat) || SHOP_CATEGORIES[0];
-    const itemsHtml = shopCat === 'decor'
-      ? ROOM_DECOR_IDS.map((id) => {
-          const m = DECOR_META[id] || { ico: '🛋️', name: 'Mebel', price: 180, rarity: 'common' };
-          const owned = pet.roomDecors.unlocked.includes(id); const placed = pet.roomDecors.placed.some((p) => p.id === id && p.room === room);
-          return `<button type="button" class="bs-item rar-${m.rarity} ${placed ? 'eq' : ''}" data-decor="${id}" ${(!owned && pet.emeralds < m.price) ? 'disabled' : ''}><span style="font-size:1.65rem;">${m.ico}</span><span style="font-size:0.7rem;font-weight:900;color:#fff;">${escapeHtml(m.name)}</span><span style="font-size:0.66rem;font-weight:900;color:${placed ? '#4ade80' : '#ffe466'};">${owned ? (placed ? '✓ W pokoju' : 'Postaw') : `💎 ${m.price}`}</span></button>`;
-        }).join('')
-      : SHOP_ITEMS.filter((it) => it.cat === shopCat).map((it) => {
-          const owned = it.price === 0 || pet.ownedItems.includes(it.id); const eq = isItemEquipped(pet, it);
-          const locked = !owned && pet.level < it.reqLvl; const poor = !owned && !locked && pet.emeralds < it.price;
-          const statusTxt = owned ? (eq ? '✓ Założone' : 'Załóż') : (locked ? `🔒 Poz.${it.reqLvl}` : `💎 ${it.price}`);
-          return `<button type="button" class="bs-item rar-${it.rarity} ${eq ? 'eq' : ''}" data-item="${it.id}" ${(locked || poor) ? 'disabled' : ''}><span style="font-size:1.65rem;">${it.ico}</span><span style="font-size:0.7rem;font-weight:900;color:#fff;">${escapeHtml(it.name)}</span><span style="font-size:0.66rem;font-weight:900;color:${eq ? '#4ade80' : (locked ? '#9eb0d8' : '#ffe466')};">${statusTxt}</span></button>`;
-        }).join('');
-
-    dr.innerHTML = `<div class="bs-dhead"><button type="button" class="bs-dback" id="bs-cat-back">◀ Kategorie</button><strong style="font-size:0.86rem;color:#ffe680;">${catMeta.ico} ${catMeta.name}</strong><button type="button" class="bs-ico-sq" id="bs-dclose" style="width:34px;height:32px;font-size:0.95rem;"><span>✕</span></button></div><div class="bs-items">${itemsHtml}</div>`;
-    dr.querySelector('#bs-cat-back')?.addEventListener('click', () => { hapticTap(); shopCat = null; renderDrawer(); });
-    dr.querySelector('#bs-dclose')?.addEventListener('click', () => { hapticTap(); drawerOpen = false; shopCat = null; renderHud(); });
-    dr.querySelectorAll('[data-decor]').forEach((b) => b.addEventListener('click', () => {
-      const id = b.dataset.decor; const m = DECOR_META[id]; if (!m) return; const p = loadPetState();
-      if (!p.roomDecors.unlocked.includes(id)) { if (p.emeralds < m.price) return; hapticChest(); p.emeralds -= m.price; p.roomDecors.unlocked.push(id); savePetState(p, true); saveRoomDecorPos(id, room, 24, 66); }
-      else if (p.roomDecors.placed.some((x) => x.id === id && x.room === room)) { hapticTap(); p.roomDecors.placed = p.roomDecors.placed.filter((x) => !(x.id === id && x.room === room)); savePetState(p, true); }
-      else { hapticTap(); saveRoomDecorPos(id, room, 24, 66); }
-      syncCloudQuiet(); callbacks.onStateChanged?.(); renderHud();
-    }));
-    dr.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => {
-      const it = SHOP_ITEMS.find((x) => x.id === b.dataset.item); if (!it) return; const p = loadPetState();
-      const owned = it.price === 0 || p.ownedItems.includes(it.id);
-      if (owned) { hapticTap(); applyEquip(p, it, true); savePetState(p, true); worldCtrl?.triggerSkinShowcase(); syncCloudQuiet(); }
-      else if (p.level >= it.reqLvl && p.emeralds >= it.price) { hapticChest(); p.emeralds -= it.price; if (!p.ownedItems.includes(it.id)) p.ownedItems.push(it.id); applyEquip(p, it, false); savePetState(p, true); worldCtrl?.triggerSkinShowcase(); syncCloudQuiet(); callbacks.onStateChanged?.(); }
-      renderHud();
-    }));
   }
 
   container.innerHTML = `
@@ -395,7 +229,6 @@ export function renderKingdomView(container, callbacks = {}) {
           </div>
         </div>
       </div>
-      <div class="bs-drawer hidden" id="bs-drawer"></div>
     </div>`;
 
   worldCtrl = mountWorld3D(container.querySelector('#kl-world-host'), {
@@ -427,8 +260,7 @@ export function renderKingdomView(container, callbacks = {}) {
   container.querySelector('#bs-parent-btn')?.addEventListener('click', () => { hapticTap(); callbacks.onGoToParent?.(); });
   container.querySelector('#bs-play-btn')?.addEventListener('click', () => { hapticTap(); callbacks.onGoToGames?.(); });
   container.querySelector('#bs-drop-perch')?.addEventListener('click', () => {
-    hapticTap();
-    const p = loadPetState();
+    hapticTap(); const p = loadPetState();
     if ((p.pendingDrops?.length || 0) > 0) openStarDropModal({ onComplete: () => { callbacks.onStateChanged?.(); renderHud(); } });
     else goRewards('tasks');
   });
