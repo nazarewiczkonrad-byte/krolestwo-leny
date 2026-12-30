@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Królestwo Leny v12.4 — Lobby Brawl Stars 1:1 (Polish kolizji ✨, +⚡ i pozycji duetu)
+   Królestwo Leny v12.5 — Lobby Brawl Stars 1:1 + Pasek Wspólnych Sztuczek Pary
    ZERO wpływu na wnętrze 33 gier (.game-stage) i druk A4
    ========================================================================== */
 
@@ -43,6 +43,28 @@ input, textarea, select {
 .bs-lobby { position: relative; width: 100%; height: 100%; overflow: hidden; background: #141740; }
 .bs-canvas-host { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; transition: transform .22s ease; }
 .bs-canvas-host:active { cursor: grabbing; }
+
+.bs-pair-toast {
+  position: absolute;
+  top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+  left: 50%;
+  transform: translateX(-50%) translateY(-10px) scale(0.92);
+  z-index: 9;
+  padding: 5px 14px;
+  border-radius: 11px;
+  border: 3px solid var(--bs-out);
+  background: linear-gradient(180deg, #ffe84d, #e88408);
+  box-shadow: 0 4px 0 var(--bs-out);
+  color: #fff;
+  font-size: 0.86rem;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .2s ease, transform .22s cubic-bezier(.2,.9,.3,1);
+}
+.bs-pair-toast.warn { background: linear-gradient(180deg, #fb7185, #be123c); }
+.bs-pair-toast.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
 
 .bs-top { position: absolute; top: max(7px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); z-index: 6; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; }
 .bs-top-l, .bs-top-r { display: flex; align-items: center; gap: 6px; pointer-events: auto; flex-wrap: nowrap; }
@@ -102,27 +124,84 @@ input, textarea, select {
 .bs-tag-ribbon { position: absolute; top: -7px; right: -7px; background: #22c55e; color: #fff; border: 2px solid var(--bs-out); border-radius: 6px; padding: 1px 5px; font-family: var(--sc-font, system-ui); font-size: 0.58rem; }
 .bs-tag-ribbon.red { background: #ef4444; }
 
-/* Przycisk Sztuczek ✨ przeniesiony w puste miejsce po lewej przy stopach Leny (jak 👕 w Brawl Stars!) */
+/* === Wspólne Sztuczki ✨ przy stopach Bohatera (rozwijane w prawo — ZERO kolizji!) === */
 .bs-tricks-fab {
   position: absolute;
   bottom: calc(max(10px, env(safe-area-inset-bottom)) + 68px);
-  left: max(96px, 14vw);
-  z-index: 6;
+  left: max(92px, 13vw);
+  z-index: 7;
   display: flex;
-  flex-direction: row-reverse;
+  flex-direction: row;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  max-width: calc(100vw - 186px);
   pointer-events: auto;
 }
 .bs-trick-toggle {
-  appearance: none; width: 40px; height: 36px; border-radius: 10px; border: 3px solid var(--bs-out);
-  background: linear-gradient(180deg, #27355c, #141c36); box-shadow: 0 3.5px 0 var(--bs-out);
+  appearance: none; position: relative; flex-shrink: 0;
+  width: 42px; height: 38px; border-radius: 10px; border: 3px solid var(--bs-out);
+  background: linear-gradient(180deg, #27355c, #141c36);
+  box-shadow: 0 3.5px 0 var(--bs-out), inset 0 2px 0 rgba(255,255,255,.18);
   display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation;
 }
+.bs-trick-toggle.open { background: linear-gradient(180deg, var(--bs-gold-t), var(--bs-gold-b)); box-shadow: 0 3.5px 0 var(--bs-gold-sh); }
 .bs-trick-toggle:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--bs-out); }
-.bs-tricks-fan { display: none; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 12px; border: 2.5px solid var(--bs-out); background: rgba(12,18,41,0.92); box-shadow: 0 4px 0 var(--bs-out); }
+.bs-trick-badge {
+  position: absolute; top: -8px; right: -8px;
+  padding: 1px 4px; border-radius: 6px; border: 2px solid var(--bs-out);
+  background: #22c55e; color: #fff; font-family: var(--sc-font, system-ui); font-size: 0.56rem; line-height: 1.1;
+  animation: bsBobDrop 1.4s ease-in-out infinite;
+}
+.bs-tricks-fan {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 13px;
+  border: 3px solid var(--bs-out);
+  background: rgba(12, 18, 41, 0.94);
+  box-shadow: 0 5px 0 var(--bs-out);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  max-width: calc(100vw - 240px);
+}
 .bs-tricks-fan.open { display: flex; }
-.bs-trick-mini { appearance: none; width: 32px; height: 32px; border-radius: 8px; border: 2px solid var(--bs-out); background: linear-gradient(180deg,#3a4f99,#1f2c61); box-shadow: 0 2.5px 0 var(--bs-out); font-size: 0.94rem; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
+
+.bs-ptrick-btn {
+  appearance: none; position: relative; flex-shrink: 0;
+  min-width: 78px; height: 50px; padding: 3px 7px;
+  border-radius: 10px; border: 2.5px solid var(--bs-out);
+  background: linear-gradient(180deg, #324a94, #1b285c);
+  box-shadow: 0 3px 0 var(--bs-out), inset 0 2px 0 rgba(255,255,255,.22);
+  color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  cursor: pointer; touch-action: pan-x;
+}
+.bs-ptrick-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--bs-out); }
+.bs-ptrick-btn.active {
+  border-color: #ffe84d;
+  background: linear-gradient(180deg, #3e7be8, #19449e);
+  box-shadow: 0 3px 0 #090d1f, 0 0 0 2px rgba(255,232,77,0.35);
+}
+.bs-ptrick-btn.locked {
+  background: linear-gradient(180deg, #1d2542, #10162b);
+  opacity: 0.78;
+}
+.bs-ptrick-btn.locked.afford {
+  opacity: 1;
+  border-color: #ffe84d;
+  background: linear-gradient(180deg, #36305c, #1c193b);
+}
+.bs-ptrick-ico { font-size: 1.24rem; line-height: 1.05; }
+.bs-ptrick-lbl { font-size: 0.58rem; line-height: 1.05; white-space: nowrap; color: #fff; }
+.bs-ptrick-price {
+  display: inline-flex; align-items: center; gap: 2px;
+  font-family: var(--sc-font, system-ui); font-size: 0.66rem; color: #ffe84d;
+  text-shadow: 0 1.5px 0 var(--bs-out);
+}
+.bs-ptrick-lock { position: absolute; top: 2px; right: 4px; font-size: 0.58rem; opacity: 0.9; }
+.bs-ptrick-dot { position: absolute; top: 1px; right: 4px; font-size: 0.64rem; color: #ffe84d; text-shadow: 0 1px 0 var(--bs-out); }
 
 /* === Dolna belka === */
 .bs-bottom { position: absolute; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: max(7px, env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; pointer-events: none; }
@@ -184,10 +263,12 @@ input, textarea, select {
   .bs-pass-ico svg { width: 38px; height: 38px; }
   .bs-play-btn { min-width: 146px; height: 50px; }
   .bs-play-btn > span { font-size: 1.42rem; }
-  .bs-tricks-fab { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 62px); left: max(88px, 13vw); }
+  .bs-tricks-fab { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 60px); left: max(78px, 12vw); max-width: calc(100vw - 156px); }
+  .bs-tricks-fan { padding: 4px 5px; gap: 5px; max-width: calc(100vw - 208px); }
+  .bs-ptrick-btn { min-width: 70px; height: 44px; padding: 2px 5px; }
+  .bs-ptrick-ico { font-size: 1.1rem; }
   .bs-scroll-food { max-width: min(50vw, 370px); padding: 3px 5px; }
   .bs-food-btn { width: 38px; height: 38px; }
-  /* Lekkie obniżenie duetu na niskich ekranach, żeby kucyk nie dotykał paska potrzeb! */
   .s25-stage { padding-bottom: 32px !important; }
   .s25-actors { height: min(74vh, 315px) !important; }
 }
