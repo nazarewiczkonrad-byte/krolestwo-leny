@@ -1,0 +1,58 @@
+name: Build OTA Bundle (Królestwo Leny)
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'ota/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ota:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobierz repozytorium
+        uses: actions/checkout@v4
+
+      - name: Spakuj czystą paczkę gry (bundle.zip)
+        id: pack
+        run: |
+          VER=$(date -u +"%Y.%m.%d-%H%M")
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          zip -r /tmp/bundle.zip . \
+            -x ".git/*" ".github/*" "ota/*" "sw.js" "CNAME" ".nojekyll" ".well-known/*" "*.md" "*.txt"
+
+      - name: Opublikuj paczkę w GitHub Release (ota-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER="${{ steps.pack.outputs.ver }}"
+          if gh release view ota-latest >/dev/null 2>&1; then
+            gh release upload ota-latest /tmp/bundle.zip --clobber
+            gh release edit ota-latest --notes "Automatyczna paczka OTA: $VER"
+          else
+            gh release create ota-latest /tmp/bundle.zip --title "Królestwo Leny OTA" --notes "Automatyczna paczka OTA: $VER"
+          fi
+
+      - name: Zapisz manifest ota/version.json na GitHub Pages
+        run: |
+          mkdir -p ota
+          VER="${{ steps.pack.outputs.ver }}"
+          NOW=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          MSG=$(git log -1 --pretty=%s | tr '"' "'" | head -c 80)
+          cat <<EOF > ota/version.json
+          {
+            "version": "$VER",
+            "url": "https://github.com/${{ github.repository }}/releases/download/ota-latest/bundle.zip?v=$VER",
+            "updatedAt": "$NOW",
+            "notes": "$MSG"
+          }
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add ota/version.json
+          git commit -m "OTA $VER [skip ci]" || exit 0
+          git push
