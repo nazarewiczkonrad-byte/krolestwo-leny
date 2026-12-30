@@ -19,14 +19,23 @@ jobs:
 
       - name: Spakuj czystą paczkę gry i zapisz manifest OTA
         run: |
-          mkdir -p ota
+          mkdir -p ota /tmp/www-clean
           rm -f ota/bundle*.zip
-          VER=$(date -u +"%Y.%m.%d-%H%M")
+
+          for f in index.html app.js styles.css brawl_theme.css brawl_ui.css manifest.json icon.svg icon-192.png icon-512.png; do
+            [ -f "$f" ] && cp "$f" /tmp/www-clean/
+          done
+          for d in core games lib assets; do
+            [ -d "$d" ] && cp -r "$d" /tmp/www-clean/
+          done
+          find /tmp/www-clean -name ".*" -delete
+
+          VER="12.5.${{ github.run_number }}"
           NOW=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           MSG=$(git log -1 --pretty=%s | tr '"' "'" | head -c 80)
 
-          zip -r "ota/bundle-$VER.zip" . \
-            -x ".git/*" ".github/*" "ota/*" "sw.js" "CNAME" ".nojekyll" ".well-known/*" "*.md" "*.txt"
+          (cd /tmp/www-clean && zip -r "$GITHUB_WORKSPACE/ota/bundle-$VER.zip" *)
+          ls -lh "ota/bundle-$VER.zip"
 
           cat <<EOF > ota/version.json
           {
