@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v12.1 — Lobby Brawl Stars 1:1 (Monety + Emeraldy + Codzienne Wygrane + Złoty Karnet)
- * Ciemne kafelki bez kolizji | Automatyczny fallback 2.5D -> 3D
+ * Królestwo Leny v12.3 — Lobby Brawl Stars 1:1 (Aktywny Bohater + Pomocnik + Monety + Emeraldy)
+ * Codzienne Wygrane 1/2/3 nad GRAJ | Złoty Karnet 30 progów | Ciemne kafelki bez kolizji
  */
 
 import {
@@ -8,6 +8,7 @@ import {
   waterGardenPlant, saveRoomDecorPos, claimDailyWinReward, DROP_SHARDS_NEEDED
 } from './storage.js';
 import { DAILY_WIN_REWARDS } from './economy.js';
+import { getActiveHeroAndHelper } from './roster.js';
 import {
   FOOD_CATALOG, MAGIC_TREATS, getMagicTreatById, getFoodEffectivePrice,
   applyLazyNeedsDecay, feedPet, finishPetBath, cleanOnePoop,
@@ -113,11 +114,12 @@ export function renderKingdomView(container, callbacks = {}) {
           item, room,
           onChanged: () => { wardrobeMutated = true; onChanged?.(); },
           onBackToGrid: returnToGrid,
-          onGoHome: () => { resumeAllThreeViewports(); renderHud(); if (wardrobeMutated) worldCtrl?.triggerSkinShowcase(); }
+          onGoHome: () => { resumeAllThreeViewports(); renderHud(); worldCtrl?.refreshRoster?.(); if (wardrobeMutated) worldCtrl?.triggerSkinShowcase(); }
         });
       },
       onClose: ({ mutated }) => {
         renderHud();
+        worldCtrl?.refreshRoster?.();
         if (mutated || wardrobeMutated) worldCtrl?.triggerSkinShowcase();
       }
     });
@@ -126,10 +128,12 @@ export function renderKingdomView(container, callbacks = {}) {
   function renderHud() {
     const pet = refreshPet(); const ui = loadUiState(); const gMode = ui.glassesMode || 'dichoptic';
     const card = getActivePlayerCard(pet);
+    const { heroMeta, heroState, helperMeta } = getActiveHeroAndHelper(pet);
+
     container.querySelector('#bs-profile').style.borderColor = card.frameObj.bd;
-    container.querySelector('#bs-prof-av').textContent = card.avatar;
-    container.querySelector('#bs-prof-name').textContent = `LENA • ${pet.petName}`;
-    container.querySelector('#bs-prof-sub').innerHTML = `${brawlIcon('star', 13)} POZ. ${pet.level} &bull; ${brawlIcon('trophy', 13)} ${card.totalStars}`;
+    container.querySelector('#bs-prof-av').textContent = heroMeta.ico || card.avatar;
+    container.querySelector('#bs-prof-name').textContent = `${heroMeta.name.toUpperCase()} • ${helperMeta.name.toUpperCase()}`;
+    container.querySelector('#bs-prof-sub').innerHTML = `${brawlIcon('star', 13)} POZ. ${pet.level} &bull; ${brawlIcon('bolt', 12)} MOC ${heroState.power}`;
 
     const coinNum = container.querySelector('#bs-coin-num');
     if ((pet.coins || 0) !== displayedCoins) { animateCountUp(coinNum, displayedCoins, pet.coins || 0); displayedCoins = pet.coins || 0; }
@@ -159,11 +163,10 @@ export function renderKingdomView(container, callbacks = {}) {
       </button>`).join('');
     needsEl.querySelectorAll('[data-room]').forEach((b) => b.addEventListener('click', () => { hapticTap(); room = b.dataset.room; renderHud(); }));
 
-    const canBuyAny = SHOP_ITEMS.some((it) => !pet.ownedItems.includes(it.id) && pet.level >= it.reqLvl && pet.emeralds >= it.price);
     const leftSide = container.querySelector('#bs-side-left');
     leftSide.innerHTML = `
-      <button type="button" class="bs-tile ${canBuyAny ? 'accent-gold' : ''}" id="bs-btn-shop">${canBuyAny ? '<span class="sc-ribbon-new">NOWE</span>' : ''}<span class="bs-tile-ico">${brawlIcon('wardrobe', 31)}</span><span class="bs-tile-lbl bs-txt">SZATNIA</span></button>
-      <button type="button" class="bs-tile" id="bs-btn-rewards"><span class="bs-tile-ico">${brawlIcon('card', 31)}</span><span class="bs-tile-lbl bs-txt">NAGRODY</span></button>
+      <button type="button" class="bs-tile accent-gold" id="bs-btn-shop"><span class="bs-tile-ico">${brawlIcon('card', 31)}</span><span class="bs-tile-lbl bs-txt">POSTACIE</span></button>
+      <button type="button" class="bs-tile" id="bs-btn-rewards"><span class="bs-tile-ico">${brawlIcon('quests', 31)}</span><span class="bs-tile-lbl bs-txt">NAGRODY</span></button>
       <button type="button" class="bs-tile" id="bs-btn-alchemy"><span class="bs-tile-ico">${brawlIcon('potion', 31)}</span><span class="bs-tile-lbl bs-txt">ELIKSIR</span></button>`;
     leftSide.querySelector('#bs-btn-shop')?.addEventListener('click', openFullWardrobe);
     leftSide.querySelector('#bs-btn-rewards')?.addEventListener('click', () => goRewards('tasks'));
@@ -221,7 +224,7 @@ export function renderKingdomView(container, callbacks = {}) {
       botLeft.querySelector('#bs-sleep-lamp')?.addEventListener('click', () => { hapticTap(); togglePetSleep(); syncCloudQuiet(); renderHud(); });
     } else {
       const seaProg = getSeasonProgress(pet);
-      const maxT = seaProg.maxTier || 20;
+      const maxT = seaProg.maxTier || 30;
       botLeft.innerHTML = `
         <button type="button" class="bs-pass-card" id="bs-season-pass">
           <span class="bs-pass-ico">${brawlIcon('ticket', 44)}</span>
@@ -234,7 +237,6 @@ export function renderKingdomView(container, callbacks = {}) {
       botLeft.querySelector('#bs-season-pass')?.addEventListener('click', () => goRewards('season'));
     }
 
-    // Pasek 3 Codziennych Wygranych + Drop nad przyciskiem GRAJ (1:1 jak Brawl Stars!)
     const nDrops = pet.pendingDrops?.length || 0; const shards = pet.dropShards || 0;
     const winsToday = pet.daily?.winsToday || 0;
     const claimedWins = pet.daily?.winRewardsClaimed || [];
@@ -279,7 +281,7 @@ export function renderKingdomView(container, callbacks = {}) {
       <div id="kl-world-host" class="bs-canvas-host"></div>
       <div class="bs-top">
         <div class="bs-top-l">
-          <button type="button" class="bs-profile" id="bs-profile"><div class="bs-prof-av" id="bs-prof-av">🐾</div><div class="bs-prof-meta"><span class="bs-prof-name bs-txt" id="bs-prof-name">LENA</span><span class="bs-prof-sub" id="bs-prof-sub" style="display:inline-flex;align-items:center;gap:4px;"></span></div></button>
+          <button type="button" class="bs-profile" id="bs-profile"><div class="bs-prof-av" id="bs-prof-av">👧</div><div class="bs-prof-meta"><span class="bs-prof-name bs-txt" id="bs-prof-name">LENA • PIORUN</span><span class="bs-prof-sub" id="bs-prof-sub" style="display:inline-flex;align-items:center;gap:4px;"></span></div></button>
           <div class="bs-needs" id="bs-needs"></div>
         </div>
         <div class="bs-top-r">
