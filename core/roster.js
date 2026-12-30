@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v12.5 — Czysta Logika Bohaterów, Pomocników, Całościowych Skinów i Wspólnych Sztuczek
- * Oddzielona od DOM | Gotowa pod modele .glb i Godot 4 | Zapis w pet.roster (JSONB Supabase)
+ * Królestwo Leny v12.9 — Czysta Logika Bohaterów, Pomocników, Całościowych Skinów i Wspólnych Sztuczek
+ * Usunięty Mruczek i stare zasoby po lena_idle.png | Gotowe pod modele .glb i Godot 4
  */
 
 import { clamp, loadPetState, savePetState } from './storage.js';
@@ -26,8 +26,7 @@ export const HEROES_CATALOG = Object.freeze([
     gadgetName: 'Różowe Okulary Mocy',
     baseStats: { agility: 3, focus: 4, heart: 4 },
     skins: [
-      { id: 'lena_base',  name: 'Lena Codzienna',   ico: '👧', price: 0,   rarity: 'starter',   img: './assets/img/lena_base.png', fallbackImg: './assets/img/lena_idle.png', vidIdle: './assets/video/lena_idle.mp4', vidHappy: './assets/video/lena_happy.mp4' },
-      { id: 'lena_hero',  name: 'Super Lena',       ico: '🦸‍♀️', price: 120, rarity: 'rare',      img: './assets/img/lena_idle.png' },
+      { id: 'lena_base',  name: 'Lena Codzienna',   ico: '👧', price: 0,   rarity: 'starter',   img: './assets/img/lena_base.png' },
       { id: 'lena_fairy', name: 'Lena Wróżka',      ico: '🧚‍♀️', price: 220, rarity: 'epic',      img: './assets/img/skin_lena_fairy.png' },
       { id: 'lena_royal', name: 'Księżniczka Lena', ico: '👸', price: 340, rarity: 'mythic',    img: './assets/img/skin_lena_royal.png' },
       { id: 'lena_astro', name: 'Astro Lena',       ico: '👩‍🚀', price: 480, rarity: 'legendary', img: './assets/img/skin_lena_astro.png' }
@@ -93,26 +92,10 @@ export const HELPERS_CATALOG = Object.freeze([
     gadgetName: 'Biały Piorun',
     baseStats: { agility: 4, focus: 3, heart: 5 },
     skins: [
-      { id: 'piorun_base',   name: 'Piorun Naturalny',  ico: '🐶', price: 0,   rarity: 'starter',   img: './assets/img/piorun_base.png', fallbackImg: './assets/img/mruczek_idle.png' },
+      { id: 'piorun_base',   name: 'Piorun Naturalny',  ico: '🐶', price: 0,   rarity: 'starter',   img: './assets/img/piorun_base.png' },
       { id: 'piorun_super',  name: 'Super Piorun',      ico: '🦸', price: 140, rarity: 'rare',      img: './assets/img/skin_piorun_super.png' },
       { id: 'piorun_prince', name: 'Książę Piorun',     ico: '👑', price: 260, rarity: 'epic',      img: './assets/img/skin_piorun_prince.png' },
       { id: 'piorun_astro',  name: 'Kosmiczny Piorun',  ico: '🚀', price: 420, rarity: 'legendary', img: './assets/img/skin_piorun_astro.png' }
-    ]
-  },
-  {
-    id: 'mruczek',
-    role: 'POMOCNIK',
-    name: 'Mruczek',
-    accName: 'Mruczka',
-    ico: '🐱',
-    rarity: 'starter',
-    unlockEmeralds: 0,
-    superName: 'KOCIE MRUCZENIE',
-    gadgetName: 'Turkusowy Szalik',
-    baseStats: { agility: 4, focus: 4, heart: 4 },
-    skins: [
-      { id: 'mruczek_base',  name: 'Mruczek Klasyczny', ico: '🐱', price: 0,   rarity: 'starter',   img: './assets/img/mruczek_idle.png', vidIdle: './assets/video/mruczek_idle.mp4' },
-      { id: 'mruczek_royal', name: 'Złoty Mruczek',     ico: '🦁', price: 240, rarity: 'epic',      img: './assets/img/skin_mruczek_royal.png' }
     ]
   },
   {
