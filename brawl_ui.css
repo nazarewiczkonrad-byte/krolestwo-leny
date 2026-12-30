@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Królestwo Leny v12.0 — Lobby Brawl Stars 1:1 (Ciemne kafelki, Złoty Karnet, Zero Kolizji)
+   Królestwo Leny v12.4 — Lobby Brawl Stars 1:1 (Polish kolizji ✨, +⚡ i pozycji duetu)
    ZERO wpływu na wnętrze 33 gier (.game-stage) i druk A4
    ========================================================================== */
 
@@ -65,7 +65,7 @@ input, textarea, select {
 .bs-ico-sq > span { line-height: 1; display: flex; }
 .bs-ico-sq.gold { background: linear-gradient(180deg,var(--bs-gold-t),var(--bs-gold-b)); color: #1b1002; box-shadow: 0 3px 0 var(--bs-gold-sh); }
 
-/* === Boczne kafelki 1:1 jak SHOP / BRAWLERS / FRIENDS (ciemne tło + wystająca kolorowa ikona!) === */
+/* === Boczne kafelki 1:1 jak SHOP / BRAWLERS / FRIENDS === */
 .bs-side {
   position: absolute;
   top: calc(max(8px, env(safe-area-inset-top)) + 52px);
@@ -93,21 +93,29 @@ input, textarea, select {
 .bs-tile.accent-gold { background: linear-gradient(180deg, #ffdd47 0%, #e58e09 100%); box-shadow: 0 4px 0 var(--bs-gold-sh), inset 0 2.5px 0 rgba(255,255,255,.55); }
 .bs-tile.accent-green { background: linear-gradient(180deg, #43e97b 0%, #15803d 100%); box-shadow: 0 4px 0 var(--bs-green-sh), inset 0 2.5px 0 rgba(255,255,255,.42); }
 .bs-tile-ico { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.bs-tile .sc-ribbon-new { top: -10px; right: -11px; font-size: 0.54rem; padding: 1px 5px; }
 .bs-side .bs-tile .bs-tile-lbl.bs-txt {
   margin-top: 7px; font-size: 0.62rem; line-height: 1.05; white-space: nowrap; letter-spacing: 0.3px;
-  text-shadow: -1.4px -1.4px 0 var(--bs-out), 1.4px -1.4px 0 var(--bs-out), -1.4px 1.4px 0 var(--sc-ink), 1.4px 1.4px 0 var(--bs-out), 0 2px 0 var(--bs-out) !important;
+  text-shadow: -1.4px -1.4px 0 var(--bs-out), 1.4px -1.4px 0 var(--bs-out), -1.4px 1.4px 0 var(--bs-out), 1.4px 1.4px 0 var(--bs-out), 0 2px 0 var(--bs-out) !important;
 }
 
 .bs-tag-ribbon { position: absolute; top: -7px; right: -7px; background: #22c55e; color: #fff; border: 2px solid var(--bs-out); border-radius: 6px; padding: 1px 5px; font-family: var(--sc-font, system-ui); font-size: 0.58rem; }
 .bs-tag-ribbon.red { background: #ef4444; }
 
-/* Dyskretny przycisk Sztuczek ✨ obok postaci (1:1 jak przycisk Wieszaka przy nogach w Brawl Stars!) */
+/* Przycisk Sztuczek ✨ przeniesiony w puste miejsce po lewej przy stopach Leny (jak 👕 w Brawl Stars!) */
 .bs-tricks-fab {
-  position: absolute; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 74px); right: max(92px, calc(12vw + 40px));
-  z-index: 6; display: flex; align-items: center; gap: 5px; pointer-events: auto;
+  position: absolute;
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 68px);
+  left: max(96px, 14vw);
+  z-index: 6;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 5px;
+  pointer-events: auto;
 }
 .bs-trick-toggle {
-  appearance: none; width: 42px; height: 38px; border-radius: 10px; border: 3px solid var(--bs-out);
+  appearance: none; width: 40px; height: 36px; border-radius: 10px; border: 3px solid var(--bs-out);
   background: linear-gradient(180deg, #27355c, #141c36); box-shadow: 0 3.5px 0 var(--bs-out);
   display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation;
 }
@@ -116,12 +124,11 @@ input, textarea, select {
 .bs-tricks-fan.open { display: flex; }
 .bs-trick-mini { appearance: none; width: 32px; height: 32px; border-radius: 8px; border: 2px solid var(--bs-out); background: linear-gradient(180deg,#3a4f99,#1f2c61); box-shadow: 0 2.5px 0 var(--bs-out); font-size: 0.94rem; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
 
-/* === Dolna belka (Złoty Karnet jak Brawl Pass + Drop nad ostrym przyciskiem GRAJ!) === */
+/* === Dolna belka === */
 .bs-bottom { position: absolute; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: max(7px, env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; pointer-events: none; }
 .bs-bot-left { display: flex; align-items: flex-end; gap: 7px; pointer-events: auto; min-width: 0; flex: 1 1 auto; }
 .bs-bot-right { display: flex; align-items: flex-end; gap: 8px; pointer-events: auto; flex-shrink: 0; }
 
-/* Złoty Karnet Sezonowy 1:1 jak Brawl Pass */
 .bs-pass-card {
   appearance: none; position: relative; min-width: 172px; padding: 7px 12px 7px 46px;
   border-radius: 10px; border: 3px solid var(--bs-out);
@@ -135,16 +142,6 @@ input, textarea, select {
 .bs-pass-fill { height: 100%; background: linear-gradient(90deg,#63f56e,#38bdf8); }
 
 .sc-play-wrap { position: relative; display: inline-flex; flex-direction: column; align-items: flex-end; }
-.sc-drop-perch {
-  appearance: none; position: relative; margin-bottom: -6px; margin-right: 4px; z-index: 8;
-  display: inline-flex; align-items: center; gap: 5px; padding: 3px 11px 3px 7px;
-  border-radius: 9px; border: 2.5px solid var(--bs-out);
-  background: linear-gradient(180deg, #253663, #111a36); box-shadow: 0 3px 0 var(--bs-out);
-  color: #ffe866; font-family: var(--sc-font, system-ui); font-size: 0.72rem;
-  text-transform: uppercase; cursor: pointer;
-}
-.sc-drop-perch.ready { background: linear-gradient(180deg,#ff6ad5,#a818c7); color: #fff; animation: bsBobDrop 1.4s ease-in-out infinite; }
-
 .bs-play-btn {
   appearance: none; min-width: 172px; height: 58px; padding: 0 26px;
   border-radius: 11px; border: 3.5px solid var(--bs-out);
@@ -157,7 +154,6 @@ input, textarea, select {
 .bs-play-btn:active { animation: none; transform: translateY(3px); box-shadow: 0 2px 0 var(--bs-gold-sh); }
 .bs-play-btn.locked { animation: none; background: linear-gradient(180deg,#8b96b5,#56607d); box-shadow: 0 6px 0 #292f42; }
 
-/* Półka jedzenia i przyciski akcji w pokojach */
 .bs-scroll-food { display: flex; align-items: center; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; padding: 4px 6px; max-width: min(54vw, 420px); border-radius: 12px; background: rgba(12,17,40,.9); border: 2.5px solid var(--bs-out); box-shadow: 0 4px 0 var(--bs-out); touch-action: pan-x; }
 .bs-food-btn { appearance: none; flex-shrink: 0; width: 42px; height: 42px; border-radius: 10px; border: 2px solid var(--bs-out); background: linear-gradient(180deg,#2c3c78,#172047); box-shadow: 0 2.5px 0 #0c1024; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; cursor: pointer; touch-action: pan-x; }
 .bs-food-btn.free { border-color: #5ef09b; }
@@ -188,9 +184,12 @@ input, textarea, select {
   .bs-pass-ico svg { width: 38px; height: 38px; }
   .bs-play-btn { min-width: 146px; height: 50px; }
   .bs-play-btn > span { font-size: 1.42rem; }
-  .bs-tricks-fab { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 64px); right: max(84px, calc(12vw + 32px)); }
+  .bs-tricks-fab { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 62px); left: max(88px, 13vw); }
   .bs-scroll-food { max-width: min(50vw, 370px); padding: 3px 5px; }
   .bs-food-btn { width: 38px; height: 38px; }
+  /* Lekkie obniżenie duetu na niskich ekranach, żeby kucyk nie dotykał paska potrzeb! */
+  .s25-stage { padding-bottom: 32px !important; }
+  .s25-actors { height: min(74vh, 315px) !important; }
 }
 
 @media print {
