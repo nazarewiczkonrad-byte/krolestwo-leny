@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b5cff" />
+  <meta name="theme-color" content="#090d1f" />
   <title>Królestwo Leny — 3D Pupil i Gry dla Oczu</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
@@ -13,30 +13,26 @@
 </head>
 <body>
   <div class="app-shell">
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-row">
-          <img src="./icon.svg" alt="" class="brand-ico" />
-          <h1>Królestwo Leny</h1>
-          <span id="htop-lvl" class="brawl-lvl-pill">⭐ Poz. 1</span>
-          <span id="htest-badge" class="hidden" style="font-size:0.72rem;font-weight:800;color:#ffd27d;background:rgba(212,112,46,.24);border:1px solid rgba(255,179,97,.55);padding:2px 7px;border-radius:999px;white-space:nowrap;">🧪 TEST</span>
-        </div>
+    <header class="topbar" id="topbar">
+      <div class="tb-left">
+        <button type="button" id="tb-back-btn" class="ntab tb-back">◀ WRÓĆ</button>
+        <span id="tb-title" class="tb-title bs-txt">NAGRODY</span>
+        <span id="htest-badge" class="hidden" style="font-size:0.72rem;font-weight:800;color:#ffd27d;background:rgba(212,112,46,.24);border:1px solid rgba(255,179,97,.55);padding:2px 7px;border-radius:999px;white-space:nowrap;">🧪 TEST</span>
       </div>
 
-      <nav class="nav-tabs" id="nav-tabs">
-        <button class="ntab active" data-tab="kingdom">🐾 Pupil</button>
-        <button class="ntab" data-tab="games">🎮 Graj</button>
-        <button class="ntab" data-tab="rewards">🎁 Nagrody</button>
-        <button class="ntab" data-tab="parent">🔒 Rodzic</button>
-      </nav>
-
-      <button type="button" id="top-glasses-btn" class="ntab" aria-label="Zmień okulary">👓 Okulary</button>
+      <div class="tb-right">
+        <div id="tb-wallet" class="tb-wallet hidden">
+          <span class="bs-res tb-pill" id="tb-coins">0</span>
+          <span class="bs-res tb-pill" id="tb-emeralds">0</span>
+        </div>
+        <button type="button" id="top-glasses-btn" class="ntab" aria-label="Zmień okulary">👓 Okulary</button>
+      </div>
     </header>
 
     <main class="main-wrap" id="main"></main>
 
     <footer class="footer">
-      <span>Królestwo Leny <b id="app-ver">v10.0</b> • Aplikacja edukacyjno-treningowa — nie zastępuje konsultacji z optometrystą ani okulistą.</span>
+      <span>Królestwo Leny <b id="app-ver">v12.8</b> • Aplikacja edukacyjno-treningowa — nie zastępuje konsultacji z optometrystą ani okulistą.</span>
     </footer>
   </div>
 
@@ -44,7 +40,7 @@
 
   <script type="module" src="./app.js"></script>
   <script>
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && !window.Capacitor?.isNativePlatform?.()) {
       const hadController = Boolean(navigator.serviceWorker.controller);
       let swReloaded = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
