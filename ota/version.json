@@ -1,7 +1,7 @@
 {
-  "version": "14.0.32",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-14.0.32.zip",
-  "checksum": "743704315f7f836812c18c9648e4473f346ff81596308616d543517c6cd45df9",
-  "updatedAt": "2026-12-30T23:56:03Z",
-  "notes": "Create chaos_drop.js"
+  "version": "14.0.34",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-14.0.34.zip",
+  "checksum": "f4272f1071d3887b5b9d1fb15db769082dbc5ddccc201273168e0547aab4e9b6",
+  "updatedAt": "2026-12-30T23:57:43Z",
+  "notes": "Update skin_showcase.js"
 }
