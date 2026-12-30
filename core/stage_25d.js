@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v12.3 — Silnik 2.5D „LIVE BOHATER + POMOCNIK + TOY-BOX PHYSICS”
- * Dynamiczna para z core/roster.js | Auto wycinanie tła (#FFFFFF i #E5E7EB!) | WebGL Chroma-Key | 100% cisza
+ * Królestwo Leny v12.4 — Silnik 2.5D „LIVE BOHATER + POMOCNIK + WSPÓLNE SZTUCZKI PARY”
+ * Dynamiczna para z core/roster.js | Auto wycinanie tła (#FFFFFF i #E5E7EB) | Zsynchronizowane animacje pary | 100% cisza
  */
 
 import { clamp } from './storage.js';
@@ -19,6 +19,8 @@ export const STAGE_ASSETS = Object.freeze({
   vidMruczekIdle: './assets/video/mruczek_idle.mp4'
 });
 
+const PAIR_TRICK_KEYS = new Set(['duo_wave', 'pet_helper', 'high_paw', 'duo_dance', 'super_pose']);
+
 const spriteCache = new Map();
 const rawImageCache = new Map();
 
@@ -33,10 +35,6 @@ function loadImageEl(src) {
   });
 }
 
-/**
- * Wycina jednolite jasne tło (#FFFFFF lub #E5E7EB z Nano Banana!) metodą BFS od 4 krawędzi.
- * Nie rusza białych trampek, białek oczu ani białego futerka Pioruna (oddzielonych obrysem!).
- */
 function removeOuterLightBackground(img) {
   const maxDim = 960;
   const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
@@ -64,7 +62,6 @@ function removeOuterLightBackground(img) {
   bgR = Math.round(bgR / 4); bgG = Math.round(bgG / 4); bgB = Math.round(bgB / 4);
   const bgLum = (bgR + bgG + bgB) / 3;
   const bgSat = Math.max(bgR, bgG, bgB) - Math.min(bgR, bgG, bgB);
-  // Jeśli narożniki nie są neutralnym jasnym tłem, zostawiamy oryginał
   if (bgLum < 188 || bgSat > 32) return { url: img.src, canvas: cv };
 
   const isBgPixel = (idx) => {
@@ -167,6 +164,7 @@ function ensureStage25DStyles() {
     .s25-shadow { position:absolute; bottom:4%; left:50%; width:54%; height:12%; border-radius:50%; transform:translateX(-50%); background:radial-gradient(ellipse, rgba(6,10,32,0.62) 0%, rgba(6,10,32,0.22) 55%, rgba(6,10,32,0) 78%); pointer-events:none; will-change:transform,opacity; }
     .s25-shadow.pet { width:62%; height:14%; bottom:2%; }
     .s25-ring { position:absolute; bottom:6%; left:50%; width:52%; height:14%; border-radius:50%; border:3.5px solid #ffe866; opacity:0; transform:translateX(-50%) scale(0.4); pointer-events:none; box-shadow:0 0 12px rgba(255,232,102,0.8); }
+    .s25-ring.pet { bottom:2%; width:64%; height:16%; border-color:#7ef3ff; box-shadow:0 0 12px rgba(126,243,255,0.85); }
     .s25-ring.go { animation:s25RingOut .52s cubic-bezier(.16,.88,.32,1) forwards; }
     @keyframes s25RingOut { 0% { opacity:0.92; transform:translateX(-50%) scale(0.42); } 100% { opacity:0; transform:translateX(-50%) scale(1.75); } }
     .s25-rig { position:absolute; inset:0; overflow:visible; transform-origin:50% 94%; will-change:transform,filter; }
@@ -201,6 +199,7 @@ export function mountStage25D(host, callbacks = {}) {
   let activePose = 'idle'; let lastMoodKey = '';
   let clock = 0; let zzzTimer = 0; let rubbing = false; let lastRubFx = 0;
   let spinMode = null; let spinT = 0;
+  let pairAnim = null;
   let rosterSignature = '';
 
   let vidIdle = null; let vidHappy = null; let vidPet = null;
@@ -210,12 +209,12 @@ export function mountStage25D(host, callbacks = {}) {
   const hY = makeSpring(250, 14);
   const hSx = makeSpring(310, 15); hSx.v = 1; hSx.target = 1;
   const hSy = makeSpring(310, 15); hSy.v = 1; hSy.target = 1;
-  const hRot = makeSpring(210, 13); const hX = makeSpring(190, 14);
+  const hRot = makeSpring(210, 13); const hX = makeSpring(180, 14);
 
   const pY = makeSpring(270, 14);
   const pSx = makeSpring(330, 15); pSx.v = 1; pSx.target = 1;
   const pSy = makeSpring(330, 15); pSy.v = 1; pSy.target = 1;
-  const pRot = makeSpring(220, 13);
+  const pRot = makeSpring(220, 13); const pX = makeSpring(190, 14);
 
   host.innerHTML = `
     <div class="s25-root" id="s25-root">
@@ -239,6 +238,7 @@ export function mountStage25D(host, callbacks = {}) {
           </div>
           <div class="s25-pet-wrap" id="s25-pet" role="button" aria-label="Pomocnik">
             <div class="s25-shadow pet" id="s25-pet-shadow"></div>
+            <div class="s25-ring pet" id="s25-pet-ring"></div>
             <div class="s25-rig mood-sunset" id="s25-pet-rig">
               <div class="s25-badge-fb pet hidden" id="s25-pet-fb">🐶</div>
               <img class="s25-layer shown" id="s25-pet-img" alt="Pomocnik" draggable="false" />
@@ -267,6 +267,7 @@ export function mountStage25D(host, callbacks = {}) {
   const petWrap = host.querySelector('#s25-pet');
   const petRig = host.querySelector('#s25-pet-rig');
   const petShadow = host.querySelector('#s25-pet-shadow');
+  const petRing = host.querySelector('#s25-pet-ring');
   const petFb = host.querySelector('#s25-pet-fb');
   const petImg = host.querySelector('#s25-pet-img');
   const cvVidPet = host.querySelector('#s25-vid-pet');
@@ -277,6 +278,13 @@ export function mountStage25D(host, callbacks = {}) {
     if (!el) return;
     el.classList.toggle('shown', Boolean(on));
     el.classList.toggle('hidden', !on);
+  };
+
+  const pulseRing = (ringEl) => {
+    if (!ringEl) return;
+    ringEl.classList.remove('go');
+    void ringEl.offsetWidth;
+    ringEl.classList.add('go');
   };
 
   const destroyVideos = () => {
@@ -325,7 +333,6 @@ export function mountStage25D(host, callbacks = {}) {
     heroFb.textContent = heroSkin.ico || heroMeta.ico;
     petFb.textContent = helperSkin.ico || helperMeta.ico;
 
-    // 1) Bohater: najpierw sprawdzamy docelowy obrazek (np. NOWĄ lena_base.png w różowych okularach!)
     const primaryHero = await getCleanSpriteUrl(heroSkin.img);
     if (destroyed) return;
     let heroUrl = primaryHero;
@@ -347,8 +354,6 @@ export function mountStage25D(host, callbacks = {}) {
       imgHappy.removeAttribute('src');
     }
 
-    // Wideo Chroma-Key dla Bohatera uruchamiamy tylko gdy pasuje do aktualnego skina
-    // (nie przykrywamy nowej lena_base.png starym filmem z czerwoną kurtką!)
     const shouldUseLegacyLenaVid = (heroSkin.id === 'lena_hero') || (heroSkin.id === 'lena_base' && usedFallbackLena);
     if (shouldUseLegacyLenaVid) {
       vidIdle = createChromaVideoLayer(cvVidIdle, {
@@ -361,7 +366,6 @@ export function mountStage25D(host, callbacks = {}) {
       });
     }
 
-    // 2) Pomocnik: np. NOWY piorun_base.png lub żywy mruczek_idle.mp4!
     const primaryPet = await getCleanSpriteUrl(helperSkin.img);
     if (destroyed) return;
     let petUrl = primaryPet;
@@ -407,19 +411,49 @@ export function mountStage25D(host, callbacks = {}) {
     ctx.closePath(); ctx.fill(); ctx.restore();
   };
 
+  const drawHeart = (ctx, x, y, r, rot) => {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.42);
+    ctx.bezierCurveTo(-r * 1.15, -r * 0.25, -r * 0.65, -r * 1.15, 0, -r * 0.42);
+    ctx.bezierCurveTo(r * 0.65, -r * 1.15, r * 1.15, -r * 0.25, 0, r * 0.42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(9,13,31,0.55)';
+    ctx.stroke();
+    ctx.restore();
+  };
+
   const spawnBurst = (cx, cy, count, mode = 'star') => {
+    const confettiCols = ['#ffe84d', '#ff64c8', '#5ce1ff', '#4ade80', '#c084fc', '#fb923c'];
+    const heartCols = ['#ff6b9d', '#ff94c2', '#ffffff', '#ffd166'];
     for (let i = 0; i < count; i += 1) {
-      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
-      const spd = mode === 'rain' ? 0 : (0.1 + Math.random() * 0.16);
+      const ang = (Math.PI * 2 * i) / Math.max(1, count) + (Math.random() - 0.5) * 0.45;
+      const spd = mode === 'rain' ? 0 : (mode === 'heart' ? (0.04 + Math.random() * 0.08) : (0.1 + Math.random() * 0.18));
       fxParts.push({
-        x: cx + (Math.random() - 0.5) * 0.06, y: cy + (Math.random() - 0.5) * 0.06,
-        vx: mode === 'rain' ? (Math.random() - 0.5) * 0.02 : Math.cos(ang) * spd,
-        vy: mode === 'rain' ? (0.48 + Math.random() * 0.25) : (mode === 'bubble' ? -(0.07 + Math.random() * 0.08) : Math.sin(ang) * spd - 0.14),
-        r: mode === 'bubble' ? (7 + Math.random() * 9) : (mode === 'star' ? (5 + Math.random() * 5) : 3.5),
-        rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 9,
-        life: mode === 'bubble' ? 2.2 : 0.72 + Math.random() * 0.32,
-        maxLife: mode === 'bubble' ? 2.2 : 1.0, mode,
-        color: mode === 'bubble' ? '#a5f3fc' : (mode === 'rain' ? '#60a5fa' : (i % 3 === 0 ? '#ffe84d' : (i % 3 === 1 ? '#ff72d9' : '#7ef3ff')))
+        x: cx + (Math.random() - 0.5) * (mode === 'confetti' ? 0.24 : 0.06),
+        y: cy + (Math.random() - 0.5) * 0.06,
+        vx: mode === 'rain' ? (Math.random() - 0.5) * 0.02
+          : (mode === 'heart' ? (Math.random() - 0.5) * 0.09 : Math.cos(ang) * spd),
+        vy: mode === 'rain' ? (0.48 + Math.random() * 0.25)
+          : (mode === 'bubble' ? -(0.07 + Math.random() * 0.08)
+          : (mode === 'heart' ? -(0.11 + Math.random() * 0.12)
+          : (mode === 'confetti' ? -(0.16 + Math.random() * 0.22) : Math.sin(ang) * spd - 0.14))),
+        r: mode === 'bubble' ? (7 + Math.random() * 9)
+          : (mode === 'heart' ? (7 + Math.random() * 5)
+          : (mode === 'confetti' ? (5 + Math.random() * 5)
+          : (mode === 'star' ? (5 + Math.random() * 5) : 3.5))),
+        rot: Math.random() * Math.PI * 2,
+        vrot: mode === 'heart' ? (Math.random() - 0.5) * 2.2 : (Math.random() - 0.5) * 10,
+        life: mode === 'bubble' ? 2.2 : (mode === 'heart' ? (1.1 + Math.random() * 0.45) : (mode === 'confetti' ? (1.35 + Math.random() * 0.5) : 0.72 + Math.random() * 0.32)),
+        maxLife: mode === 'bubble' ? 2.2 : (mode === 'confetti' ? 1.8 : (mode === 'heart' ? 1.5 : 1.0)),
+        mode,
+        color: mode === 'bubble' ? '#a5f3fc'
+          : (mode === 'rain' ? '#60a5fa'
+          : (mode === 'heart' ? heartCols[i % heartCols.length]
+          : (mode === 'confetti' ? confettiCols[i % confettiCols.length]
+          : (i % 3 === 0 ? '#ffe84d' : (i % 3 === 1 ? '#ff72d9' : '#7ef3ff')))))
       });
     }
   };
@@ -454,7 +488,7 @@ export function mountStage25D(host, callbacks = {}) {
       hRot.vel = (Math.random() > 0.5 ? 1 : -1) * (big ? 120 : 60);
       if (big) {
         heroFlash.classList.add('on'); window.setTimeout(() => heroFlash.classList.remove('on'), 190);
-        if (withRing) { heroRing.classList.remove('go'); void heroRing.offsetWidth; heroRing.classList.add('go'); }
+        if (withRing) pulseRing(heroRing);
         spawnDomEmoji(heroWrap, emoji, (Math.random() - 0.5) * 34);
         spawnBurst(0.47, 0.44, 12, 'star');
       }
@@ -467,8 +501,50 @@ export function mountStage25D(host, callbacks = {}) {
     }, durationMs);
   };
 
+  const playPairTrick = (trickId = 'duo_wave') => {
+    if (destroyed) return;
+    const id = PAIR_TRICK_KEYS.has(trickId) ? trickId : 'duo_wave';
+    const durations = { duo_wave: 1.55, pet_helper: 2.25, high_paw: 1.75, duo_dance: 2.4, super_pose: 2.1 };
+    const dur = durations[id] || 1.7;
+
+    window.clearTimeout(happyTimer);
+    window.clearTimeout(comboTimer);
+    spinMode = null;
+    activePose = 'happy';
+    applyPoseLayers();
+
+    pairAnim = { id, t: 0, dur, beatIdx: -1, peakDone: false, endDone: false };
+    callbacks.onWakeByAction?.();
+
+    if (id === 'duo_wave') {
+      spawnDomEmoji(heroWrap, '👋', -10);
+      spawnDomEmoji(petWrap, '✨', 6);
+      spawnBurst(0.52, 0.45, 10, 'star');
+    } else if (id === 'pet_helper') {
+      spawnDomEmoji(petWrap, '🤍', -6);
+    } else if (id === 'high_paw') {
+      hSx.v = 1.1; hSy.v = 0.9; pSx.v = 1.12; pSy.v = 0.88;
+    } else if (id === 'duo_dance') {
+      spawnDomEmoji(heroWrap, '✨', 0);
+      spawnDomEmoji(petWrap, '⭐', 0);
+      spawnBurst(0.50, 0.34, 18, 'confetti');
+    } else if (id === 'super_pose') {
+      hSx.v = 1.14; hSy.v = 0.86; pSx.v = 1.16; pSy.v = 0.84;
+    }
+
+    happyTimer = window.setTimeout(() => {
+      if (destroyed) return;
+      activePose = 'idle';
+      applyPoseLayers();
+    }, Math.round(dur * 1000) + 120);
+  };
+
   const triggerTrick = (id = 'spin') => {
     if (destroyed) return;
+    if (PAIR_TRICK_KEYS.has(id)) {
+      playPairTrick(id);
+      return;
+    }
     spinMode = (id === 'spin' || id === 'flip' || id === 'dance' || id === 'juggle') ? id : null;
     spinT = 0;
     triggerHeroJoy({ durationMs: 1800, emoji: id === 'wink_heart' ? '💖' : (id === 'dance' ? '✨' : '⭐'), big: true });
@@ -558,13 +634,166 @@ export function mountStage25D(host, callbacks = {}) {
       if (zzzTimer > 1.7) { zzzTimer = 0; spawnDomEmoji(heroWrap, '💤', 18); }
     }
 
+    let paHX = 0; let paHY = 0; let paHRot = 0; let paHSx = 0; let paHSy = 0;
+    let paPX = 0; let paPY = 0; let paPRot = 0; let paPSx = 0; let paPSy = 0;
+
+    if (pairAnim) {
+      pairAnim.t += dt;
+      const t = pairAnim.t;
+      const p = clamp(t / pairAnim.dur, 0, 1, 1);
+
+      if (pairAnim.id === 'duo_wave') {
+        paHX = Math.sin(p * Math.PI) * 10;
+        paPX = -Math.sin(p * Math.PI) * 8;
+        paHRot = Math.sin(p * Math.PI * 4) * 7.5;
+        paHY = -Math.abs(Math.sin(p * Math.PI * 2)) * 16;
+        paPRot = Math.sin(p * Math.PI * 6) * 12;
+        paPY = -Math.abs(Math.sin(p * Math.PI * 3)) * 22;
+        if (!pairAnim.peakDone && p >= 0.45) {
+          pairAnim.peakDone = true;
+          spawnBurst(0.54, 0.50, 9, 'star');
+        }
+      } else if (pairAnim.id === 'pet_helper') {
+        const approach = p < 0.18 ? (p / 0.18) : (p > 0.78 ? (1 - (p - 0.78) / 0.22) : 1);
+        const ease = approach * approach * (3 - 2 * approach);
+        paHX = ease * 28;
+        paPX = -ease * 20;
+        if (p >= 0.18 && p <= 0.78) {
+          const strokePhase = ((p - 0.18) / 0.60) * 3;
+          const strokeIdx = Math.floor(strokePhase);
+          const frac = strokePhase - strokeIdx;
+          const wave = Math.sin(frac * Math.PI);
+          paHRot = 10 + wave * 4.5;
+          paHY = 10 + wave * 5;
+          paHSx = 0.03; paHSy = -0.05;
+          paPRot = -8 + Math.sin(frac * Math.PI * 2) * 9;
+          paPY = -wave * 10;
+          paPSx = 0.08 * wave; paPSy = -0.08 * wave;
+          if (strokeIdx !== pairAnim.beatIdx && strokeIdx < 3) {
+            pairAnim.beatIdx = strokeIdx;
+            spawnBurst(0.56, 0.58, 6, 'heart');
+            spawnDomEmoji(petWrap, strokeIdx === 1 ? '💖' : '🤍', (strokeIdx - 1) * 14);
+          }
+        } else if (p > 0.78) {
+          const fin = (p - 0.78) / 0.22;
+          paHRot = ease * 9;
+          paHY = -Math.sin(fin * Math.PI) * 18;
+          paPY = -Math.sin(fin * Math.PI) * 28;
+          if (!pairAnim.endDone) {
+            pairAnim.endDone = true;
+            pulseRing(petRing);
+            spawnBurst(0.55, 0.52, 8, 'heart');
+          }
+        } else {
+          paHRot = ease * 10;
+          paHY = ease * 10;
+          paPRot = -ease * 8;
+        }
+      } else if (pairAnim.id === 'high_paw') {
+        if (p < 0.20) {
+          const q = p / 0.20;
+          paHX = -q * 14; paPX = q * 12;
+          paHY = q * 10; paPY = q * 8;
+          paHSx = q * 0.08; paHSy = -q * 0.09;
+          paPSx = q * 0.1; paPSy = -q * 0.1;
+          paHRot = -q * 6; paPRot = q * 8;
+        } else if (p < 0.58) {
+          const q = (p - 0.20) / 0.38;
+          const arc = Math.sin(q * Math.PI);
+          paHX = -14 + arc * 46;
+          paPX = 12 - arc * 42;
+          paHY = -arc * 40;
+          paPY = -arc * 56;
+          paHRot = arc * 12;
+          paPRot = -arc * 18;
+          paHSx = -arc * 0.05; paHSy = arc * 0.08;
+          paPSx = -arc * 0.06; paPSy = arc * 0.1;
+          if (!pairAnim.peakDone && q >= 0.45) {
+            pairAnim.peakDone = true;
+            heroFlash.classList.add('on');
+            window.setTimeout(() => heroFlash.classList.remove('on'), 210);
+            pulseRing(heroRing);
+            pulseRing(petRing);
+            spawnBurst(0.54, 0.48, 16, 'star');
+            spawnDomEmoji(heroWrap, '🖐️', 22);
+            spawnDomEmoji(petWrap, '🐾', -14);
+          }
+        } else {
+          const q = (p - 0.58) / 0.42;
+          const damp = Math.exp(-q * 4.5) * Math.sin(q * Math.PI * 3);
+          paHY = damp * 8; paPY = damp * 10;
+          paHRot = damp * 4; paPRot = -damp * 6;
+        }
+      } else if (pairAnim.id === 'duo_dance') {
+        const beat = p * 4;
+        const beatIdx = Math.floor(beat);
+        const dir = beatIdx % 2 === 0 ? 1 : -1;
+        const env = Math.sin(p * Math.PI);
+        paHX = Math.sin(p * Math.PI * 4) * 20 * env;
+        paPX = Math.sin(p * Math.PI * 4) * 18 * env;
+        paHY = -Math.abs(Math.sin(p * Math.PI * 4)) * 24;
+        paPY = -Math.abs(Math.sin(p * Math.PI * 4 + 0.55)) * 30;
+        paHRot = Math.sin(p * Math.PI * 4) * 9.5;
+        paPRot = Math.sin(p * Math.PI * 4 + 0.4) * 15;
+        paHSx = Math.cos(p * Math.PI * 8) * 0.04;
+        paHSy = -Math.cos(p * Math.PI * 8) * 0.04;
+        paPSx = Math.cos(p * Math.PI * 8) * 0.06;
+        paPSy = -Math.cos(p * Math.PI * 8) * 0.06;
+        if (beatIdx !== pairAnim.beatIdx && beatIdx < 4) {
+          pairAnim.beatIdx = beatIdx;
+          spawnBurst(0.50 + dir * 0.08, 0.36, 12, 'confetti');
+          if (beatIdx === 1) spawnDomEmoji(heroWrap, '💃', 0);
+          if (beatIdx === 2) spawnDomEmoji(petWrap, '⭐', 0);
+        }
+      } else if (pairAnim.id === 'super_pose') {
+        if (p < 0.18) {
+          const q = p / 0.18;
+          paHY = q * 14; paPY = q * 12;
+          paHSx = q * 0.12; paHSy = -q * 0.12;
+          paPSx = q * 0.14; paPSy = -q * 0.14;
+        } else if (p < 0.62) {
+          const q = (p - 0.18) / 0.44;
+          const arc = Math.sin(q * Math.PI);
+          paHX = -arc * 10; paPX = arc * 12;
+          paHY = -arc * 56; paPY = -arc * 64;
+          paHRot = -arc * 8; paPRot = arc * 14;
+          paHSx = arc * 0.05; paHSy = arc * 0.08;
+          paPSx = arc * 0.06; paPSy = arc * 0.1;
+          if (!pairAnim.peakDone && q >= 0.36) {
+            pairAnim.peakDone = true;
+            heroFlash.classList.add('on');
+            window.setTimeout(() => heroFlash.classList.remove('on'), 260);
+            pulseRing(heroRing);
+            pulseRing(petRing);
+            spawnBurst(0.49, 0.42, 18, 'star');
+            spawnBurst(0.52, 0.36, 16, 'confetti');
+            spawnDomEmoji(heroWrap, '⭐', 0);
+            spawnDomEmoji(petWrap, '✨', 0);
+          }
+        } else {
+          const q = (p - 0.62) / 0.38;
+          const settle = Math.sin(q * Math.PI);
+          paHRot = -settle * 4;
+          paPRot = settle * 8;
+          paHY = settle * 5;
+          paPY = settle * 4;
+        }
+      }
+
+      if (t >= pairAnim.dur) {
+        pairAnim = null;
+        hSx.v = 1.04; hSy.v = 0.96;
+        pSx.v = 1.05; pSy.v = 0.95;
+      }
+    }
+
     hY.step(dt); hSx.step(dt); hSy.step(dt); hRot.step(dt); hX.step(dt);
-    pY.step(dt); pSx.step(dt); pSy.step(dt); pRot.step(dt);
+    pY.step(dt); pSx.step(dt); pSy.step(dt); pRot.step(dt); pX.step(dt);
 
     const videoLive = Boolean(vidIdle?.isReady() && activePose === 'idle');
     const breathAmp = videoLive ? 0.005 : 0.017;
     const swayAmp = videoLive ? 0.55 : 1.55;
-    const idleAmp = sleeping ? 0.45 : 1.0;
+    const idleAmp = sleeping ? 0.45 : (pairAnim ? 0.2 : 1.0);
     const breath = Math.sin(clock * (sleeping ? 1.55 : 2.55));
     let extraRot = 0; let extraY = 0;
     if (spinMode) {
@@ -580,20 +809,26 @@ export function mountStage25D(host, callbacks = {}) {
       }
     }
 
-    const totHY = hY.v + (videoLive ? 0 : Math.sin(clock * 2.36) * 2.2 * idleAmp) + extraY;
-    const totHRot = hRot.v + Math.sin(clock * 1.18) * swayAmp * idleAmp + smoothX * 2.0 + extraRot;
-    heroRig.style.transform = `translate3d(${hX.v.toFixed(1)}px, ${totHY.toFixed(1)}px, 0) rotate(${totHRot.toFixed(2)}deg) scale(${(hSx.v + breath * breathAmp).toFixed(3)}, ${(hSy.v - breath * breathAmp).toFixed(3)})`;
-    const hLift = clamp(-totHY / 75, 0, 0.45, 0);
-    heroShadow.style.transform = `translateX(-50%) scale(${(1 - hLift * 0.62).toFixed(3)})`;
+    const totHX = hX.v + paHX;
+    const totHY = hY.v + (videoLive ? 0 : Math.sin(clock * 2.36) * 2.2 * idleAmp) + extraY + paHY;
+    const totHRot = hRot.v + Math.sin(clock * 1.18) * swayAmp * idleAmp + smoothX * 2.0 + extraRot + paHRot;
+    const totHSx = clamp(hSx.v + breath * breathAmp + paHSx, 0.72, 1.32, 1);
+    const totHSy = clamp(hSy.v - breath * breathAmp + paHSy, 0.72, 1.32, 1);
+    heroRig.style.transform = `translate3d(${totHX.toFixed(1)}px, ${totHY.toFixed(1)}px, 0) rotate(${totHRot.toFixed(2)}deg) scale(${totHSx.toFixed(3)}, ${totHSy.toFixed(3)})`;
+    const hLift = clamp(-totHY / 75, 0, 0.48, 0);
+    heroShadow.style.transform = `translateX(calc(-50% + ${(totHX * 0.85).toFixed(1)}px)) scale(${(1 - hLift * 0.62).toFixed(3)})`;
     heroShadow.style.opacity = `${(1 - hLift * 0.72).toFixed(2)}`;
 
     const pBreath = Math.sin(clock * 2.9 + 1.1);
     const petLive = Boolean(vidPet?.isReady());
-    const totPY = pY.v + (petLive ? 0 : Math.sin(clock * 2.7 + 0.8) * 3.8 * idleAmp);
-    const totPRot = pRot.v + Math.sin(clock * 1.5 + 0.6) * (petLive ? 0.8 : 2.4) * idleAmp;
-    petRig.style.transform = `translate3d(0, ${totPY.toFixed(1)}px, 0) rotate(${totPRot.toFixed(2)}deg) scale(${(pSx.v + pBreath * (petLive ? 0.008 : 0.022)).toFixed(3)}, ${(pSy.v - pBreath * (petLive ? 0.008 : 0.026)).toFixed(3)})`;
-    const pLift = clamp(-totPY / 60, 0, 0.45, 0);
-    petShadow.style.transform = `translateX(-50%) scale(${(1 - pLift * 0.6).toFixed(3)})`;
+    const totPX = pX.v + paPX;
+    const totPY = pY.v + (petLive ? 0 : Math.sin(clock * 2.7 + 0.8) * 3.8 * idleAmp) + paPY;
+    const totPRot = pRot.v + Math.sin(clock * 1.5 + 0.6) * (petLive ? 0.8 : 2.4) * idleAmp + paPRot;
+    const totPSx = clamp(pSx.v + pBreath * (petLive ? 0.008 : 0.022) + paPSx, 0.7, 1.35, 1);
+    const totPSy = clamp(pSy.v - pBreath * (petLive ? 0.008 : 0.026) + paPSy, 0.7, 1.35, 1);
+    petRig.style.transform = `translate3d(${totPX.toFixed(1)}px, ${totPY.toFixed(1)}px, 0) rotate(${totPRot.toFixed(2)}deg) scale(${totPSx.toFixed(3)}, ${totPSy.toFixed(3)})`;
+    const pLift = clamp(-totPY / 60, 0, 0.48, 0);
+    petShadow.style.transform = `translateX(calc(-50% + ${(totPX * 0.85).toFixed(1)}px)) scale(${(1 - pLift * 0.6).toFixed(3)})`;
     petShadow.style.opacity = `${(1 - pLift * 0.7).toFixed(2)}`;
 
     if (!fxCtx || !fxCanvas) return;
@@ -612,6 +847,9 @@ export function mountStage25D(host, callbacks = {}) {
       p.life -= dt; if (p.life <= 0) { fxParts.splice(i, 1); continue; }
       p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vrot * dt;
       if (p.mode === 'star') p.vy += 0.42 * dt;
+      else if (p.mode === 'confetti') { p.vy += 0.34 * dt; p.vx += Math.sin(now * 0.006 + p.rot) * 0.08 * dt; }
+      else if (p.mode === 'heart') { p.x += Math.sin(now * 0.005 + i) * 0.03 * dt; }
+
       fxCtx.save();
       fxCtx.globalAlpha = clamp(p.life / p.maxLife, 0, 0.96, 0.9);
       if (p.mode === 'bubble') {
@@ -620,6 +858,14 @@ export function mountStage25D(host, callbacks = {}) {
       } else if (p.mode === 'rain') {
         fxCtx.strokeStyle = '#93c5fd'; fxCtx.lineWidth = 2.6;
         fxCtx.beginPath(); fxCtx.moveTo(p.x * w, p.y * h); fxCtx.lineTo(p.x * w, p.y * h + 16); fxCtx.stroke();
+      } else if (p.mode === 'heart') {
+        fxCtx.fillStyle = p.color;
+        drawHeart(fxCtx, p.x * w, p.y * h, p.r * (0.75 + 0.35 * (p.life / p.maxLife)), Math.sin(p.rot) * 0.25);
+      } else if (p.mode === 'confetti') {
+        fxCtx.translate(p.x * w, p.y * h);
+        fxCtx.rotate(p.rot);
+        fxCtx.fillStyle = p.color;
+        fxCtx.fillRect(-p.r, -p.r * 0.45, p.r * 2, p.r * 0.9);
       } else {
         fxCtx.fillStyle = p.color; drawStar(fxCtx, p.x * w, p.y * h, p.r * (0.6 + 0.5 * (p.life / p.maxLife)), p.rot);
       }
@@ -630,6 +876,7 @@ export function mountStage25D(host, callbacks = {}) {
 
   return {
     refreshRoster() { syncActiveRoster(false); },
+    playPairTrick,
     triggerTrick,
     triggerSkinShowcase() { syncActiveRoster(false); triggerHeroJoy({ durationMs: 1850, emoji: '✨', big: true }); triggerPetBounce(true); },
     triggerCelebration(_kind = 'levelup', emoji = '🎉') { triggerHeroJoy({ durationMs: 2000, emoji, big: true }); spawnBurst(0.5, 0.42, 20, 'star'); },
