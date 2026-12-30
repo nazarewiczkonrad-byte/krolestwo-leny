@@ -1,7 +1,7 @@
 {
-  "version": "12.5.12",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.12.zip",
-  "checksum": "10b22e0ab8ee8cf834f15a5e7645a4046c3314ffbe3f635e8836f8df010616c5",
-  "updatedAt": "2026-12-30T20:10:35Z",
-  "notes": "Update settings.js"
+  "version": "12.5.13",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.13.zip",
+  "checksum": "29aa103ab120de51be011a943feb41e7e5695ddede7a12f86d2b09df19dca070",
+  "updatedAt": "2026-12-30T20:12:20Z",
+  "notes": "Update index.html"
 }
