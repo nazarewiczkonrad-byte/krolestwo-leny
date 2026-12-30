@@ -1,6 +1,8 @@
 /**
- * Królestwo Leny v12.5 — Stan Świata „Brawl-Like” (Emeraldy + Monety + 30-Progowy Karnet + Wspólne Sztuczki)
- * Zero zmian SQL Supabase (całość serializowana w istniejącej kolumnie jsonb)
+ * Królestwo Leny v14.0 — Stan Świata „Brawl Stars 2026 × Kolekcja Kart Pokémon”
+ * ZERO zmian SQL Supabase (całość serializowana w istniejącej kolumnie jsonb)
+ * Nowe pola z bezstratną migracją: powerPoints, trophies per postać, trophyRoadClaimed,
+ * pendingChaosDrops, pokemonCards, quests, recordsClaimed, shopDaily.
  */
 
 import {
@@ -10,7 +12,7 @@ import {
   getWeekdayIndexMon0, safeGet, safeSet, cloneDeep, loadParentConfig
 } from './storage_base.js';
 import {
-  SEASON_MAX_TIER, DAILY_WIN_REWARDS, calcRoundEconomyRewards
+  SEASON_MAX_TIER, PRESTIGE_TROPHIES, DAILY_WIN_REWARDS, calcRoundEconomyRewards
 } from './economy.js';
 
 export const DROP_SHARDS_NEEDED = 7;
@@ -58,13 +60,45 @@ function sanitizeSeasonPass(raw) {
     tailClaimed: Math.max(0, Math.floor(Number(raw.tailClaimed) || 0))
   };
 }
+function sanitizeCharEntry(raw, id, defaultUnlocked = false) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const defSkin = `${id}_base`;
+  const ownedSkins = Array.isArray(src.ownedSkins) && src.ownedSkins.length
+    ? [...new Set(src.ownedSkins.map(String))]
+    : [defSkin];
+  if (!ownedSkins.includes(defSkin)) ownedSkins.unshift(defSkin);
+  const trophies = Math.max(0, Math.floor(Number(src.trophies) || 0));
+  const bestTrophies = Math.max(trophies, Math.floor(Number(src.bestTrophies) || 0));
+  const prestige = Math.max(bestTrophies >= PRESTIGE_TROPHIES ? 1 : 0, Math.floor(Number(src.prestige) || 0));
+  return {
+    unlocked: Boolean(defaultUnlocked || src.unlocked),
+    power: Math.round(clamp(src.power, 1, 11, 1)),
+    skin: ownedSkins.includes(src.skin) ? src.skin : defSkin,
+    ownedSkins,
+    trophies,
+    bestTrophies,
+    winStreak: Math.max(0, Math.floor(Number(src.winStreak) || 0)),
+    wins: Math.max(0, Math.floor(Number(src.wins) || 0)),
+    prestige,
+    gadget: Boolean(src.gadget),
+    starPower: Boolean(src.starPower),
+    hyperAura: Boolean(src.hyperAura)
+  };
+}
 function sanitizeRoster(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
-  const heroes = src.heroes && typeof src.heroes === 'object' ? cloneDeep(src.heroes) : {};
-  if (!heroes.lena) heroes.lena = { unlocked: true, power: 1, skin: 'lena_base', ownedSkins: ['lena_base'] };
-  const helpers = src.helpers && typeof src.helpers === 'object' ? cloneDeep(src.helpers) : {};
-  if (!helpers.piorun) helpers.piorun = { unlocked: true, power: 1, skin: 'piorun_base', ownedSkins: ['piorun_base'] };
-  if (!helpers.mruczek) helpers.mruczek = { unlocked: true, power: 1, skin: 'mruczek_base', ownedSkins: ['mruczek_base'] };
+  const rawHeroes = src.heroes && typeof src.heroes === 'object' ? src.heroes : {};
+  const heroes = {};
+  for (const [id, val] of Object.entries(rawHeroes)) heroes[id] = sanitizeCharEntry(val, id, id === 'lena');
+  if (!heroes.lena) heroes.lena = sanitizeCharEntry(null, 'lena', true);
+
+  const rawHelpers = src.helpers && typeof src.helpers === 'object' ? src.helpers : {};
+  const helpers = {};
+  for (const [id, val] of Object.entries(rawHelpers)) {
+    if (id === 'mruczek') continue; // Mruczek wycofany
+    helpers[id] = sanitizeCharEntry(val, id, id === 'piorun');
+  }
+  if (!helpers.piorun) helpers.piorun = sanitizeCharEntry(null, 'piorun', true);
 
   const unlockedPairTricks = Array.isArray(src.unlockedPairTricks)
     ? [...new Set(src.unlockedPairTricks.filter((id) => PAIR_TRICK_IDS.includes(id)))]
@@ -86,30 +120,84 @@ function sanitizeRoster(raw) {
 }
 function mergeRosterBuckets(localBucket, remoteBucket, newerBucket) {
   const out = {};
-  const ids = new Set([
-    ...Object.keys(localBucket || {}),
-    ...Object.keys(remoteBucket || {})
-  ]);
+  const ids = new Set([...Object.keys(localBucket || {}), ...Object.keys(remoteBucket || {})]);
   for (const id of ids) {
-    const a = localBucket?.[id];
-    const b = remoteBucket?.[id];
+    const a = localBucket?.[id]; const b = remoteBucket?.[id];
     const pref = newerBucket?.[id] || b || a;
     if (!a && !b) continue;
     const ownedSkins = [...new Set([
       ...(Array.isArray(a?.ownedSkins) ? a.ownedSkins : []),
       ...(Array.isArray(b?.ownedSkins) ? b.ownedSkins : [])
     ])];
-    const skin = (pref?.skin && ownedSkins.includes(pref.skin))
-      ? pref.skin
-      : (ownedSkins[0] || `${id}_base`);
-    out[id] = {
+    const skin = (pref?.skin && ownedSkins.includes(pref.skin)) ? pref.skin : (ownedSkins[0] || `${id}_base`);
+    const trophies = Math.max(Number(a?.trophies) || 0, Number(b?.trophies) || 0);
+    const bestTrophies = Math.max(trophies, Number(a?.bestTrophies) || 0, Number(b?.bestTrophies) || 0);
+    out[id] = sanitizeCharEntry({
       unlocked: Boolean(a?.unlocked || b?.unlocked),
-      power: Math.round(clamp(Math.max(Number(a?.power) || 1, Number(b?.power) || 1), 1, 11, 1)),
-      skin,
-      ownedSkins: ownedSkins.length ? ownedSkins : [skin]
-    };
+      power: Math.max(Number(a?.power) || 1, Number(b?.power) || 1),
+      skin, ownedSkins, trophies, bestTrophies,
+      winStreak: Math.max(Number(a?.winStreak) || 0, Number(b?.winStreak) || 0),
+      wins: Math.max(Number(a?.wins) || 0, Number(b?.wins) || 0),
+      prestige: Math.max(Number(a?.prestige) || 0, Number(b?.prestige) || 0),
+      gadget: Boolean(a?.gadget || b?.gadget),
+      starPower: Boolean(a?.starPower || b?.starPower),
+      hyperAura: Boolean(a?.hyperAura || b?.hyperAura)
+    }, id);
   }
   return out;
+}
+function sanitizePokemonCards(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const owned = {};
+  if (src.owned && typeof src.owned === 'object') {
+    for (const [k, v] of Object.entries(src.owned)) {
+      const cnt = Math.max(0, Math.min(99, Math.floor(Number(v) || 0)));
+      if (k && cnt > 0) owned[String(k).slice(0, 48)] = cnt;
+    }
+  }
+  return {
+    owned,
+    pinnedCardId: typeof src.pinnedCardId === 'string' && owned[src.pinnedCardId] ? src.pinnedCardId : null,
+    unopenedPacks: Math.max(0, Math.min(30, Math.floor(Number(src.unopenedPacks) || 0))),
+    totalPacksOpened: Math.max(0, Math.floor(Number(src.totalPacksOpened) || 0))
+  };
+}
+function sanitizeQuests(raw) {
+  const today = getTodayKey();
+  const seasonKey = getCurrentSeasonKey();
+  const wk = getMondayWeekKey();
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const resetDaily = src.dailyDate !== today;
+  const resetSeason = src.seasonKey !== seasonKey;
+  const resetMega = src.megaWeekKey !== wk;
+  const claimed = Array.isArray(src.claimed) ? [...new Set(src.claimed.map(String))].slice(-80) : [];
+  const filteredClaimed = claimed.filter((id) => {
+    if (resetDaily && id.startsWith('d_')) return false;
+    if (resetMega && id.startsWith('m_')) return false;
+    if (resetSeason && id.startsWith('s_')) return false;
+    return true;
+  });
+  return {
+    dailyDate: today,
+    seasonKey,
+    megaWeekKey: wk,
+    claimed: filteredClaimed,
+    rerolledIds: resetDaily ? [] : (Array.isArray(src.rerolledIds) ? [...new Set(src.rerolledIds.map(String))] : []),
+    progress: src.progress && typeof src.progress === 'object' ? cloneDeep(src.progress) : {}
+  };
+}
+function sanitizeShopDaily(raw) {
+  const today = getTodayKey();
+  if (!raw || typeof raw !== 'object' || raw.date !== today) return { date: today, bought: [] };
+  return { date: today, bought: Array.isArray(raw.bought) ? [...new Set(raw.bought.map(String))].slice(0, 20) : [] };
+}
+function sanitizePendingChaosDrops(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((d) => d && typeof d === 'object' && d.id).map((d) => ({
+    id: String(d.id).slice(0, 50),
+    source: String(d.source || 'milestone').slice(0, 32),
+    createdAt: Number(d.createdAt) || Date.now()
+  })).slice(-8);
 }
 function sanitizePlayerCard(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
@@ -176,7 +264,7 @@ function sanitizePendingDrops(raw) {
     stars: Math.round(clamp(d.stars, 0, 3, 2)), isPlGame: Boolean(d.isPlGame),
     plLocks: Math.round(clamp(d.plLocks, 0, 5, 0)), therapyMode: d.therapyMode === 'patch' ? 'patch' : 'dichoptic',
     createdAt: Number(d.createdAt) || Date.now()
-  })).slice(-8);
+  })).slice(-10);
 }
 function sanitizeGardenPlant(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
@@ -243,7 +331,7 @@ function createEmptyDaily(dateKey = getTodayKey()) {
     highAccRoundsToday: 0, starsEarnedToday: 0, petInteractionsToday: 0, fedToday: 0, washedToday: 0,
     sleptToday: 0, ballBouncesToday: 0, lowAttentionCountToday: 0, patchCheckPassedAt: 0,
     surpriseDoneToday: 0, dropsEarnedToday: 0, mysteryBoxReady: false, mysteryBoxOpened: false,
-    winsToday: 0, winRewardsClaimed: [],
+    winsToday: 0, winRewardsClaimed: [], questRerollsLeft: 1,
     adventures: createEmptyAdventures(), missionsClaimed: [], chestsClaimed: []
   };
 }
@@ -253,14 +341,17 @@ export function createDefaultPetState() {
   return {
     id: 'corka_8', revision: 0, updatedAt: new Date().toISOString(),
     petName: 'Piorun', species: 'cat', furColor: 'cream', dayTimeTheme: 'sunset', roomTheme: 'lavender',
-    xp: 0, level: 1, emeralds: 50, coins: 250, houseLevel: 1, mood: 100,
+    xp: 0, level: 1, emeralds: 30, coins: 120, powerPoints: 40, houseLevel: 1, mood: 100,
     hunger: 82, hygiene: 90, energy: 92, chubbiness: 28, weightKg: 4, dirtSpots: 0, poopCount: 0,
     isSleeping: false, lastNeedsTickAt: Date.now(), freeAppleDate: null,
     magicTreats: { rainbow_cupcake: 0, star_cocktail: 0, golden_berry: 0 },
     elixirs: sanitizeElixirs(null), activeElixir: null, activeElixirUntil: 0,
     weeklyCalendar: sanitizeWeeklyCalendar(null), familyCup: sanitizeFamilyCup(null),
     familyRivals: {}, familyGoal: sanitizeFamilyGoal(null), stickerAlbum: [],
-    pendingDrops: [], dropShards: 0, cardsOwned: [],
+    pendingDrops: [], pendingChaosDrops: [], dropShards: 0, cardsOwned: [],
+    pokemonCards: sanitizePokemonCards(null),
+    trophyRoadClaimed: [], recordsClaimed: [],
+    quests: sanitizeQuests(null), shopDaily: sanitizeShopDaily(null),
     dropPityCount: 0, dropLegendPity: 0, totalDropsOpened: 0,
     seasonPass: sanitizeSeasonPass(null), roster: sanitizeRoster(null), playerCard: sanitizePlayerCard(null),
     streakFreezes: 1, lastFreezeWeek: wk, streakSavedDate: '',
@@ -316,7 +407,8 @@ function sanitizePetState(raw) {
         surpriseDoneToday: Math.max(0, Math.floor(Number(rawDaily.surpriseDoneToday) || 0)), dropsEarnedToday: Math.max(0, Math.floor(Number(rawDaily.dropsEarnedToday) || 0)),
         mysteryBoxReady: Boolean(rawDaily.mysteryBoxReady), mysteryBoxOpened: Boolean(rawDaily.mysteryBoxOpened),
         winsToday: Math.max(0, Math.floor(Number(rawDaily.winsToday ?? rawDaily.roundsToday) || 0)),
-        winRewardsClaimed: Array.isArray(rawDaily.winRewardsClaimed) ? [...new Set(rawDaily.winRewardsClaimed.map((n) => Math.round(Number(n))).filter((n) => n >= 1 && n <= 3))] : [],
+        winRewardsClaimed: Array.isArray(rawDaily.winRewardsClaimed) ? [...new Set(rawDaily.winRewardsClaimed.map((n) => Math.round(Number(n))).filter((n) => n >= 1 && n <= 6))] : [],
+        questRerollsLeft: Math.round(clamp(rawDaily.questRerollsLeft ?? 1, 0, 3, 1)),
         adventures: sanitizeAdventures(rawDaily.adventures),
         missionsClaimed: Array.isArray(rawDaily.missionsClaimed) ? [...new Set(rawDaily.missionsClaimed)] : [],
         chestsClaimed: Array.isArray(rawDaily.chestsClaimed) ? [...new Set(rawDaily.chestsClaimed)] : []
@@ -337,7 +429,8 @@ function sanitizePetState(raw) {
   let lastFreezeWeek = typeof src.lastFreezeWeek === 'string' ? src.lastFreezeWeek : curWeek;
   if (lastFreezeWeek !== curWeek) { lastFreezeWeek = curWeek; if (streakFreezes < 1) streakFreezes = 1; }
 
-  const coinsVal = src.coins === undefined || src.coins === null ? 250 : Math.max(0, Math.floor(Number(src.coins) || 0));
+  const coinsVal = src.coins === undefined || src.coins === null ? 120 : Math.max(0, Math.floor(Number(src.coins) || 0));
+  const ppVal = src.powerPoints === undefined || src.powerPoints === null ? 40 : Math.max(0, Math.floor(Number(src.powerPoints) || 0));
 
   return {
     ...def, id: 'corka_8',
@@ -351,6 +444,7 @@ function sanitizePetState(raw) {
     xp, level: calcLevelFromXp(xp),
     emeralds: Math.max(0, Math.floor(Number(src.emeralds) || 0)),
     coins: coinsVal,
+    powerPoints: ppVal,
     houseLevel: Math.round(clamp(src.houseLevel, 1, 4, 1)), mood: Math.round(clamp(src.mood, 40, 100, 100)),
     hunger: Math.round(clamp(src.hunger, 25, 100, 82)), hygiene: Math.round(clamp(src.hygiene, 25, 100, 90)),
     energy: Math.round(clamp(src.energy, 25, 100, 92)), chubbiness,
@@ -368,8 +462,14 @@ function sanitizePetState(raw) {
     familyGoal: sanitizeFamilyGoal(src.familyGoal),
     stickerAlbum: sanitizeStickerAlbum(src.stickerAlbum, weeklyCalendar),
     pendingDrops: sanitizePendingDrops(src.pendingDrops),
+    pendingChaosDrops: sanitizePendingChaosDrops(src.pendingChaosDrops),
     dropShards: Math.round(clamp(src.dropShards, 0, DROP_SHARDS_NEEDED - 1, 0)),
     cardsOwned: Array.isArray(src.cardsOwned) ? [...new Set(src.cardsOwned.map((c) => String(c || '').slice(0, 40)).filter(Boolean))].slice(0, 60) : [],
+    pokemonCards: sanitizePokemonCards(src.pokemonCards),
+    trophyRoadClaimed: Array.isArray(src.trophyRoadClaimed) ? [...new Set(src.trophyRoadClaimed.map((n) => Math.round(Number(n))).filter((n) => n > 0))] : [],
+    recordsClaimed: Array.isArray(src.recordsClaimed) ? [...new Set(src.recordsClaimed.map(String))] : [],
+    quests: sanitizeQuests(src.quests),
+    shopDaily: sanitizeShopDaily(src.shopDaily),
     dropPityCount: Math.max(0, Math.min(30, Math.floor(Number(src.dropPityCount) || 0))),
     dropLegendPity: Math.max(0, Math.min(30, Math.floor(Number(src.dropLegendPity) || 0))),
     totalDropsOpened: Math.max(0, Math.floor(Number(src.totalDropsOpened) || 0)),
@@ -406,11 +506,19 @@ export function savePetState(nextState, bumpRevision = true) {
   clean.updatedAt = new Date().toISOString(); safeSet(STORAGE_KEYS.PET_STATE, clean); return clean;
 }
 
+export function getTotalTrophies(petState = loadPetState()) {
+  const r = petState?.roster;
+  if (!r) return 0;
+  let sum = 0;
+  for (const v of Object.values(r.heroes || {})) sum += Math.max(0, Math.floor(Number(v?.trophies) || 0));
+  for (const v of Object.values(r.helpers || {})) sum += Math.max(0, Math.floor(Number(v?.trophies) || 0));
+  return sum;
+}
+
 export function addCoins(amount = 0) {
   const add = Math.max(0, Math.round(Number(amount) || 0));
   if (!add) return loadPetState();
-  const state = loadPetState();
-  state.coins = (state.coins || 0) + add;
+  const state = loadPetState(); state.coins = (state.coins || 0) + add;
   return savePetState(state, true);
 }
 
@@ -418,14 +526,71 @@ export function spendCoins(amount = 0) {
   const cost = Math.max(0, Math.round(Number(amount) || 0));
   const state = loadPetState();
   if ((state.coins || 0) < cost) return { ok: false, pet: state };
-  state.coins -= cost;
-  return { ok: true, pet: savePetState(state, true) };
+  state.coins -= cost; return { ok: true, pet: savePetState(state, true) };
+}
+
+export function addPowerPoints(amount = 0) {
+  const add = Math.max(0, Math.round(Number(amount) || 0));
+  if (!add) return loadPetState();
+  const state = loadPetState(); state.powerPoints = (state.powerPoints || 0) + add;
+  return savePetState(state, true);
+}
+
+export function spendPowerPoints(amount = 0) {
+  const cost = Math.max(0, Math.round(Number(amount) || 0));
+  const state = loadPetState();
+  if ((state.powerPoints || 0) < cost) return { ok: false, pet: state };
+  state.powerPoints -= cost; return { ok: true, pet: savePetState(state, true) };
+}
+
+export function addChaosDrop(source = 'milestone') {
+  const state = loadPetState();
+  if (state.pendingChaosDrops.length >= 8) return state;
+  state.pendingChaosDrops.push({
+    id: `chs_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    source: String(source || 'milestone').slice(0, 32),
+    createdAt: Date.now()
+  });
+  return savePetState(state, true);
+}
+
+export function consumePendingChaosDrop(dropId = null) {
+  const state = loadPetState();
+  if (!state.pendingChaosDrops.length) return null;
+  const idx = dropId ? state.pendingChaosDrops.findIndex((d) => d.id === dropId) : 0;
+  const [drop] = state.pendingChaosDrops.splice(idx >= 0 ? idx : 0, 1);
+  savePetState(state, true);
+  return drop || null;
+}
+
+export function addPokemonPack(count = 1) {
+  const add = Math.max(0, Math.round(Number(count) || 0));
+  if (!add) return loadPetState();
+  const state = loadPetState();
+  state.pokemonCards.unopenedPacks = Math.min(30, (state.pokemonCards.unopenedPacks || 0) + add);
+  return savePetState(state, true);
+}
+
+export function grantPokemonCard(cardId) {
+  const state = loadPetState();
+  const cleanId = String(cardId || '').slice(0, 48);
+  if (!cleanId) return { pet: state, isNew: false, count: 0 };
+  const prev = state.pokemonCards.owned[cleanId] || 0;
+  state.pokemonCards.owned[cleanId] = prev + 1;
+  return { pet: savePetState(state, true), isNew: prev === 0, count: prev + 1 };
+}
+
+export function setPinnedPokemonCard(cardId) {
+  const state = loadPetState();
+  if (cardId && !state.pokemonCards.owned[cardId]) return state;
+  state.pokemonCards.pinnedCardId = cardId || null;
+  return savePetState(state, true);
 }
 
 export function addDropShards(count = 1, meta = {}) {
   const state = loadPetState(); const add = Math.max(0, Math.round(Number(count) || 0));
   let totalShards = (state.dropShards || 0) + add; let dropsForged = 0; let forgedDrop = null;
-  while (totalShards >= DROP_SHARDS_NEEDED && state.pendingDrops.length < 8) {
+  while (totalShards >= DROP_SHARDS_NEEDED && state.pendingDrops.length < 10) {
     totalShards -= DROP_SHARDS_NEEDED;
     forgedDrop = {
       id: `drp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -449,8 +614,10 @@ export function claimDailyWinReward(winIndex) {
   const claimed = state.daily?.winRewardsClaimed || [];
   if (wins < rw.win || claimed.includes(rw.win)) return null;
   state.daily.winRewardsClaimed.push(rw.win);
-  state.coins = (state.coins || 0) + rw.coins;
-  state.seasonPass.xp += rw.seasonXp;
+  state.coins = (state.coins || 0) + (rw.coins || 0);
+  state.powerPoints = (state.powerPoints || 0) + (rw.powerPoints || 0);
+  state.seasonPass.xp += (rw.seasonXp || 0);
+  if (rw.pack) state.pokemonCards.unopenedPacks = Math.min(30, (state.pokemonCards.unopenedPacks || 0) + rw.pack);
   savePetState(state, true);
   const addSh = rw.drop ? DROP_SHARDS_NEEDED : (rw.shards || 0);
   const sh = addSh > 0 ? addDropShards(addSh, { level: 6, stars: 3 }) : { pet: loadPetState(), shardsAfter: state.dropShards, dropsForged: 0 };
@@ -473,8 +640,7 @@ export function addSeasonXp(amount = 20) {
 export function recordFamilyGoalPoints(points = 0) {
   const pts = Math.max(0, Math.round(Number(points) || 0));
   if (!pts) return loadPetState();
-  const state = loadPetState();
-  state.familyGoal.score += pts;
+  const state = loadPetState(); state.familyGoal.score += pts;
   return savePetState(state, true);
 }
 
@@ -511,12 +677,22 @@ export function mergePetStates(localRaw, remoteRaw) {
     : newer.seasonPass;
 
   const mergedRoster = sanitizeRoster({
-    activeHero: newer.roster.activeHero,
-    activeHelper: newer.roster.activeHelper,
+    activeHero: newer.roster.activeHero, activeHelper: newer.roster.activeHelper,
     heroes: mergeRosterBuckets(local.roster.heroes, remote.roster.heroes, newer.roster.heroes),
     helpers: mergeRosterBuckets(local.roster.helpers, remote.roster.helpers, newer.roster.helpers),
     unlockedPairTricks: [...new Set([...(local.roster.unlockedPairTricks || []), ...(remote.roster.unlockedPairTricks || [])])],
     activePairTrick: newer.roster.activePairTrick
+  });
+
+  const mergedPokeOwned = { ...(local.pokemonCards?.owned || {}) };
+  for (const [k, v] of Object.entries(remote.pokemonCards?.owned || {})) {
+    mergedPokeOwned[k] = Math.max(mergedPokeOwned[k] || 0, Number(v) || 0);
+  }
+  const mergedPokemonCards = sanitizePokemonCards({
+    owned: mergedPokeOwned,
+    pinnedCardId: newer.pokemonCards?.pinnedCardId,
+    unopenedPacks: Math.max(local.pokemonCards?.unopenedPacks || 0, remote.pokemonCards?.unopenedPacks || 0),
+    totalPacksOpened: Math.max(local.pokemonCards?.totalPacksOpened || 0, remote.pokemonCards?.totalPacksOpened || 0)
   });
 
   const albumMap = new Map();
@@ -542,12 +718,16 @@ export function mergePetStates(localRaw, remoteRaw) {
     ...newer, revision: Math.max(local.revision, remote.revision), xp: maxXp, level: calcLevelFromXp(maxXp),
     emeralds: Math.max(local.emeralds, remote.emeralds),
     coins: Math.max(local.coins || 0, remote.coins || 0),
+    powerPoints: Math.max(local.powerPoints || 0, remote.powerPoints || 0),
     houseLevel: Math.max(local.houseLevel, remote.houseLevel),
     streakDays: Math.max(local.streakDays, remote.streakDays), streakFreezes: Math.max(local.streakFreezes, remote.streakFreezes),
     bestBallStreak: Math.max(local.bestBallStreak, remote.bestBallStreak),
     totalPlaySec: Math.max(local.totalPlaySec, remote.totalPlaySec), totalRounds: Math.max(local.totalRounds, remote.totalRounds),
     totalDropsOpened: Math.max(local.totalDropsOpened, remote.totalDropsOpened),
     cardsOwned: [...new Set([...local.cardsOwned, ...remote.cardsOwned])],
+    pokemonCards: mergedPokemonCards,
+    trophyRoadClaimed: [...new Set([...(local.trophyRoadClaimed || []), ...(remote.trophyRoadClaimed || [])])],
+    recordsClaimed: [...new Set([...(local.recordsClaimed || []), ...(remote.recordsClaimed || [])])],
     unlockedTricks: [...new Set([...local.unlockedTricks, ...remote.unlockedTricks])],
     roster: mergedRoster,
     playerCard: { ...newer.playerCard, unlockedFrames: [...new Set([...local.playerCard.unlockedFrames, ...remote.playerCard.unlockedFrames])], unlockedTitles: [...new Set([...local.playerCard.unlockedTitles, ...remote.playerCard.unlockedTitles])] },
@@ -602,11 +782,11 @@ export function recordAdventureStepDone(therapyMode, gameId) {
 export function claimAdventureBonus(therapyMode) {
   const mode = therapyMode === 'patch' ? 'patch' : 'dichoptic'; const state = loadPetState();
   const adv = state.daily.adventures?.[mode]; if (!adv || adv.bonusClaimed) return null;
-  adv.bonusClaimed = true; state.xp += 35; state.level = calcLevelFromXp(state.xp);
-  state.emeralds += 15; state.coins = (state.coins || 0) + 90; state.seasonPass.xp += 100;
+  adv.bonusClaimed = true; state.xp += 30; state.level = calcLevelFromXp(state.xp);
+  state.emeralds += 10; state.coins = (state.coins || 0) + 60; state.powerPoints = (state.powerPoints || 0) + 25; state.seasonPass.xp += 80;
   savePetState(state, true); return addDropShards(2, { level: 6, stars: 2, therapyMode: mode }).pet;
 }
-export function grantSurpriseBonus() { const s = loadPetState(); s.emeralds += 5; s.coins = (s.coins || 0) + 25; s.daily.surpriseDoneToday = (s.daily.surpriseDoneToday || 0) + 1; return savePetState(s, true); }
+export function grantSurpriseBonus() { const s = loadPetState(); s.emeralds += 3; s.coins = (s.coins || 0) + 20; s.daily.surpriseDoneToday = (s.daily.surpriseDoneToday || 0) + 1; return savePetState(s, true); }
 export function applyGymWeightLoss(kg = 1) {
   const state = loadPetState(); const drop = Math.max(1, Math.round(Number(kg) || 1)); const beforeKg = state.weightKg || 4;
   state.weightKg = Math.max(3, beforeKg - drop); state.chubbiness = Math.round(clamp((state.chubbiness ?? 28) - 18 * drop, 10, 100, 18)); state.mood = Math.min(100, state.mood + 6);
@@ -629,7 +809,7 @@ export function waterGardenPlant() {
   if (state.gardenPlant.stage >= 3) {
     bloomedSpecies = state.gardenPlant.species; state.gardenPlant.blooms.push(bloomedSpecies);
     state.gardenPlant.species = PLANT_SPECIES[(PLANT_SPECIES.indexOf(bloomedSpecies) + 1) % PLANT_SPECIES.length];
-    state.gardenPlant.stage = 0; state.emeralds += 20; state.coins = (state.coins || 0) + 60; state.xp += 20; state.level = calcLevelFromXp(state.xp);
+    state.gardenPlant.stage = 0; state.emeralds += 15; state.coins = (state.coins || 0) + 50; state.xp += 20; state.level = calcLevelFromXp(state.xp);
     savePetState(state, true); const sh = addDropShards(2, { level: 6, stars: 3 });
     return { pet: sh.pet, bloomedSpecies, shardsRes: sh };
   }
@@ -641,7 +821,7 @@ export function claimPuzzlePostcard() {
   const finishedId = POSTCARD_IDS[state.puzzlePostcard.index % POSTCARD_IDS.length];
   if (!state.puzzlePostcard.completed.includes(finishedId)) state.puzzlePostcard.completed.push(finishedId);
   state.puzzlePostcard.tiles = 0; state.puzzlePostcard.index = (state.puzzlePostcard.index + 1) % POSTCARD_IDS.length;
-  state.emeralds += 30; state.coins = (state.coins || 0) + 90; state.xp += 25; state.level = calcLevelFromXp(state.xp);
+  state.emeralds += 20; state.coins = (state.coins || 0) + 70; state.xp += 25; state.level = calcLevelFromXp(state.xp);
   savePetState(state, true); const sh = addDropShards(3, { level: 7, stars: 3 });
   return { pet: sh.pet, finishedId, shardsRes: sh };
 }
@@ -659,17 +839,17 @@ export function consumePendingDrop(dropId = null) {
 export function openDailyMysteryBox() {
   const state = loadPetState(); if (!state.daily.mysteryBoxReady || state.daily.mysteryBoxOpened) return null;
   const pickId = MAGIC_TREAT_IDS[Math.floor(Math.random() * MAGIC_TREAT_IDS.length)];
-  const emeraldsGain = 10 + Math.floor(Math.random() * 8); const coinsGain = 55; const xpGain = 18;
+  const emeraldsGain = 6 + Math.floor(Math.random() * 6); const coinsGain = 40; const xpGain = 15;
   state.daily.mysteryBoxOpened = true; state.magicTreats[pickId] = (state.magicTreats[pickId] || 0) + 1;
-  state.emeralds += emeraldsGain; state.coins = (state.coins || 0) + coinsGain; state.xp += xpGain; state.level = calcLevelFromXp(state.xp);
+  state.emeralds += emeraldsGain; state.coins = (state.coins || 0) + coinsGain; state.powerPoints = (state.powerPoints || 0) + 15; state.xp += xpGain; state.level = calcLevelFromXp(state.xp);
   savePetState(state, true); const sh = addDropShards(1, { level: 5, stars: 2 });
   return { pet: sh.pet, treatId: pickId, emeraldsGain, coinsGain, xpGain, shardsRes: sh };
 }
 export function claimWeeklyStickerChest() {
   const state = loadPetState(); const cal = state.weeklyCalendar;
   if (!cal || cal.chestClaimed || cal.days.length < 5) return null;
-  cal.chestClaimed = true; state.emeralds += 45; state.coins = (state.coins || 0) + 180; state.xp += 50; state.level = calcLevelFromXp(state.xp);
-  state.magicTreats.rainbow_cupcake = (state.magicTreats.rainbow_cupcake || 0) + 1;
+  cal.chestClaimed = true; state.emeralds += 30; state.coins = (state.coins || 0) + 120; state.powerPoints = (state.powerPoints || 0) + 60; state.xp += 45; state.level = calcLevelFromXp(state.xp);
+  state.pokemonCards.unopenedPacks = Math.min(30, (state.pokemonCards.unopenedPacks || 0) + 1);
   savePetState(state, true); return addDropShards(DROP_SHARDS_NEEDED, { level: 8, stars: 3 }).pet;
 }
 
@@ -712,22 +892,43 @@ export function recordCompletedRoundProgress(summary) {
   const lowAttention = summary.dataQuality === 'low_attention';
   const plLocks = Math.round(clamp(summary.plLocks, 0, 5, 0));
 
-  const econ = calcRoundEconomyRewards({ hits, fusionHits, starsEarned, lowAttention });
-  const { xpGain, coinGain, emeraldGain, seasonXpGain } = econ;
+  const activeHeroId = state.roster.activeHero || 'lena';
+  const activeHelperId = state.roster.activeHelper || 'piorun';
+  if (!state.roster.heroes[activeHeroId]) state.roster.heroes[activeHeroId] = sanitizeCharEntry(null, activeHeroId, true);
+  if (!state.roster.helpers[activeHelperId]) state.roster.helpers[activeHelperId] = sanitizeCharEntry(null, activeHelperId, true);
+  const heroRec = state.roster.heroes[activeHeroId];
+  const helperRec = state.roster.helpers[activeHelperId];
+
+  const econ = calcRoundEconomyRewards({ hits, fusionHits, starsEarned, winStreakBefore: heroRec.winStreak || 0, lowAttention });
+  const { xpGain, coinGain, powerPointsGain, emeraldGain, seasonXpGain, trophiesGain, streakBonus } = econ;
+
+  // Powolne Pucharki per postać (nigdy nie spadają!) + Prestiż na 1000
+  let heroTrophiesGain = 0; let helperTrophiesGain = 0; let prestigeEarned = false;
+  if (!lowAttention) {
+    heroTrophiesGain = trophiesGain;
+    helperTrophiesGain = Math.max(2, Math.round(trophiesGain * 0.5));
+    heroRec.trophies += heroTrophiesGain;
+    heroRec.bestTrophies = Math.max(heroRec.bestTrophies || 0, heroRec.trophies);
+    heroRec.wins = (heroRec.wins || 0) + 1;
+    heroRec.winStreak = (heroRec.winStreak || 0) + 1;
+    if (heroRec.trophies >= PRESTIGE_TROPHIES && (heroRec.prestige || 0) < 1) { heroRec.prestige = 1; prestigeEarned = true; }
+
+    helperRec.trophies += helperTrophiesGain;
+    helperRec.bestTrophies = Math.max(helperRec.bestTrophies || 0, helperRec.trophies);
+    helperRec.wins = (helperRec.wins || 0) + 1;
+    helperRec.winStreak = (helperRec.winStreak || 0) + 1;
+    if (helperRec.trophies >= PRESTIGE_TROPHIES && (helperRec.prestige || 0) < 1) { helperRec.prestige = 1; prestigeEarned = true; }
+  }
 
   const levelBefore = state.level;
   state.xp += xpGain; state.level = calcLevelFromXp(state.xp);
   state.emeralds += emeraldGain;
   state.coins = (state.coins || 0) + coinGain;
+  state.powerPoints = (state.powerPoints || 0) + powerPointsGain;
   state.seasonPass.xp += seasonXpGain;
-  state.mood = Math.min(100, state.mood + 6); state.chubbiness = Math.round(clamp(state.chubbiness - 8, 0, 100, 28));
-  state.energy = Math.round(clamp(state.energy - 6, 25, 100, 90)); state.isSleeping = false;
+  state.mood = Math.min(100, state.mood + 4);
+  state.isSleeping = false;
   state.totalPlaySec += durationSec; state.totalRounds += 1;
-  if (state.totalRounds % 2 === 0) {
-    if (state.dirtSpots < 4) state.dirtSpots += 1;
-    state.hygiene = Math.round(clamp(state.hygiene - 12, 25, 100, 80));
-    if (state.dirtSpots >= 3 || state.hygiene < 52) state.poopCount = Math.min(2, (state.poopCount || 0) + 1);
-  }
   state.lastNeedsTickAt = Date.now();
 
   let streakSavedByFreeze = false;
@@ -749,16 +950,16 @@ export function recordCompletedRoundProgress(summary) {
 
   const boxJustUnlocked = !state.daily.mysteryBoxReady; state.daily.mysteryBoxReady = true;
   if (!lowAttention) {
-    state.gardenPlant.waterDrops = Math.min(30, (state.gardenPlant.waterDrops || 0) + 1);
     if ((state.puzzlePostcard.tiles || 0) < 9) state.puzzlePostcard.tiles += 1;
     state.daily.winsToday = (state.daily.winsToday || 0) + 1;
   }
 
+  // Odłamki do zwykłego Dropu: ściśle 1 za uczciwą rundę (7 rund = 1 Drop — zero rozdawania!)
   let shardsGain = 0; let queuedDrop = null;
   if (!lowAttention) {
-    shardsGain = ((starsEarned >= 3 && level >= 5) || plLocks >= 5) ? 2 : 1;
+    shardsGain = 1;
     let shTotal = (state.dropShards || 0) + shardsGain;
-    if (shTotal >= DROP_SHARDS_NEEDED && state.pendingDrops.length < 8) {
+    if (shTotal >= DROP_SHARDS_NEEDED && state.pendingDrops.length < 10) {
       shTotal -= DROP_SHARDS_NEEDED;
       queuedDrop = { id: `drp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, level, stars: starsEarned, isPlGame: isPl, plLocks, therapyMode, createdAt: Date.now() };
       state.pendingDrops.push(queuedDrop); state.daily.dropsEarnedToday = (state.daily.dropsEarnedToday || 0) + 1;
@@ -802,8 +1003,10 @@ export function recordCompletedRoundProgress(summary) {
 
   const saved = savePetState(state, true);
   return {
-    petState: saved, xpGain, coinGain, emeraldGain, seasonXpGain, levelBefore, levelAfter: saved.level,
-    leveledUp: saved.level > levelBefore, starsEarned, newStarsDelta: Math.max(0, bestStars - prevStars),
+    petState: saved, xpGain, coinGain, powerPointsGain, emeraldGain, seasonXpGain,
+    trophiesGain: heroTrophiesGain, helperTrophiesGain, streakBonus, prestigeEarned,
+    levelBefore, levelAfter: saved.level, leveledUp: saved.level > levelBefore,
+    starsEarned, newStarsDelta: Math.max(0, bestStars - prevStars),
     improvedPlThreshold, newScoreRecord, streakSavedByFreeze, lowAttention, boxJustUnlocked, queuedDrop,
     shardsGain, shardsAfter: saved.dropShards
   };
@@ -811,7 +1014,7 @@ export function recordCompletedRoundProgress(summary) {
 
 export function recordBreak202020() {
   const state = loadPetState(); state.daily.sinceBreakSec = 0; state.daily.breaksCompleted += 1;
-  state.xp += 10; state.level = calcLevelFromXp(state.xp); state.emeralds += 5; state.coins = (state.coins || 0) + 20;
+  state.xp += 10; state.level = calcLevelFromXp(state.xp); state.emeralds += 2; state.coins = (state.coins || 0) + 15; state.powerPoints = (state.powerPoints || 0) + 5;
   state.energy = Math.round(clamp(state.energy + 25, 25, 100, 100)); state.mood = Math.round(clamp(state.mood + 5, 40, 100, 100));
   state.lastNeedsTickAt = Date.now(); return savePetState(state, true);
 }
