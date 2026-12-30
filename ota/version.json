@@ -1,7 +1,7 @@
 {
-  "version": "12.5.25",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.25.zip",
-  "checksum": "ffdbefe38c3790e87be6070f148253900f1295a43171015e6f9cdb71b89fff54",
-  "updatedAt": "2026-12-30T23:49:57Z",
-  "notes": "Update roster.js"
+  "version": "12.5.26",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.26.zip",
+  "checksum": "dafe09df2cb14a2be2051ed809e4b3de2a3581a62661c36c022bc39b7b6cfbdd",
+  "updatedAt": "2026-12-30T23:50:14Z",
+  "notes": "Create pokemon_cards.js"
 }
