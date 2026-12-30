@@ -1,9 +1,9 @@
 /**
- * Królestwo Leny v11.20 — Service Worker PWA/TWA (Live Chroma Video + 2.5D + 3D + 33 Gry)
- * Cache-First dla Three.js, assets/img/* i assets/video/* + Network-First dla kodu aplikacji
+ * Królestwo Leny v12.00 — Service Worker PWA/TWA (Brawl-Like UI + Lilita One + Live Chroma Video)
+ * Cache-First dla fontów, Three.js, assets/img/* i assets/video/* + Network-First dla kodu aplikacji
  */
 
-const CACHE_NAME = 'krolestwo-leny-v1120';
+const CACHE_NAME = 'krolestwo-leny-v1200';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -13,12 +13,15 @@ const PRECACHE_URLS = [
   './app.js',
   './manifest.json',
   './lib/three.module.min.js',
+  './lib/lilita-one.ttf',
   './assets/img/stage_portal.png',
   './assets/img/lena_idle.png',
   './assets/img/lena_happy.png',
   './assets/img/lena_victory.png',
   './assets/img/mruczek_idle.png',
-  './assets/video/lena_idle.mp4'
+  './assets/video/lena_idle.mp4',
+  './assets/video/lena_happy.mp4',
+  './assets/video/mruczek_idle.mp4'
 ];
 
 self.addEventListener('install', (event) => {
@@ -45,6 +48,7 @@ self.addEventListener('fetch', (event) => {
 
   const isStaticAsset =
     url.pathname.endsWith('/lib/three.module.min.js') ||
+    url.pathname.endsWith('/lib/lilita-one.ttf') ||
     url.pathname.includes('/assets/img/') ||
     url.pathname.includes('/assets/video/');
 
