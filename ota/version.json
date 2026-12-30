@@ -1,7 +1,7 @@
 {
-  "version": "12.5.23",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.23.zip",
-  "checksum": "5515c1b24cd41a8f90b8d3f8377282a9d4d944480a93c4986e619968ab5fa2b7",
-  "updatedAt": "2026-12-30T23:46:34Z",
-  "notes": "Update economy.js"
+  "version": "12.5.24",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.24.zip",
+  "checksum": "73311ee8c0723527c496968386da3d9bf8ff9b94d1761dc48627f0deaa921584",
+  "updatedAt": "2026-12-30T23:46:46Z",
+  "notes": "Update petstate.js"
 }
