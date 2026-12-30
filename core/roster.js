@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v12.2 — Czysta Logika Bohaterów i Pomocników + Całościowe Skiny (oddzielona od DOM!)
- * Gotowe pod przyszły natywny silnik i modele .glb | Zapis w pet.roster (JSONB Supabase)
+ * Królestwo Leny v12.5 — Czysta Logika Bohaterów, Pomocników, Całościowych Skinów i Wspólnych Sztuczek
+ * Oddzielona od DOM | Gotowa pod modele .glb i Godot 4 | Zapis w pet.roster (JSONB Supabase)
  */
 
 import { clamp, loadPetState, savePetState } from './storage.js';
@@ -85,6 +85,7 @@ export const HELPERS_CATALOG = Object.freeze([
     id: 'piorun',
     role: 'POMOCNIK',
     name: 'Piorun',
+    accName: 'Pioruna',
     ico: '🐶',
     rarity: 'starter',
     unlockEmeralds: 0,
@@ -102,6 +103,7 @@ export const HELPERS_CATALOG = Object.freeze([
     id: 'mruczek',
     role: 'POMOCNIK',
     name: 'Mruczek',
+    accName: 'Mruczka',
     ico: '🐱',
     rarity: 'starter',
     unlockEmeralds: 0,
@@ -117,6 +119,7 @@ export const HELPERS_CATALOG = Object.freeze([
     id: 'kicaj',
     role: 'POMOCNIK',
     name: 'Kicaj',
+    accName: 'Kicaja',
     ico: '🐰',
     rarity: 'rare',
     unlockEmeralds: 140,
@@ -132,6 +135,7 @@ export const HELPERS_CATALOG = Object.freeze([
     id: 'lisek',
     role: 'POMOCNIK',
     name: 'Iskierka',
+    accName: 'Iskierkę',
     ico: '🦊',
     rarity: 'epic',
     unlockEmeralds: 260,
@@ -147,6 +151,7 @@ export const HELPERS_CATALOG = Object.freeze([
     id: 'smoczek',
     role: 'POMOCNIK',
     name: 'Emerald',
+    accName: 'Emeralda',
     ico: '🐲',
     rarity: 'legendary',
     unlockEmeralds: 480,
@@ -157,6 +162,55 @@ export const HELPERS_CATALOG = Object.freeze([
       { id: 'smoczek_base',   name: 'Smoczek Emerald',  ico: '🐲', price: 0,   rarity: 'legendary', img: './assets/img/smoczek_base.png' },
       { id: 'smoczek_cosmic', name: 'Kosmiczny Smok',   ico: '🌌', price: 420, rarity: 'legendary', img: './assets/img/skin_smoczek_cosmic.png' }
     ]
+  }
+]);
+
+export const PAIR_TRICKS_CATALOG = Object.freeze([
+  {
+    id: 'duo_wave',
+    name: 'Wspólne Machanie',
+    shortName: 'Machanie',
+    ico: '👋',
+    priceCoins: 0,
+    rarity: 'starter',
+    durationMs: 1550
+  },
+  {
+    id: 'pet_helper',
+    name: 'Pogłaszcz Pupila',
+    shortName: 'Głaskanie',
+    ico: '🤍',
+    priceCoins: 120,
+    rarity: 'rare',
+    durationMs: 2250,
+    useHelperAcc: true
+  },
+  {
+    id: 'high_paw',
+    name: 'Przybij Łapkę',
+    shortName: 'Piątka',
+    ico: '🖐️',
+    priceCoins: 240,
+    rarity: 'epic',
+    durationMs: 1750
+  },
+  {
+    id: 'duo_dance',
+    name: 'Wspólny Taniec',
+    shortName: 'Taniec',
+    ico: '💃',
+    priceCoins: 380,
+    rarity: 'mythic',
+    durationMs: 2400
+  },
+  {
+    id: 'super_pose',
+    name: 'Super Poza',
+    shortName: 'Super Poza',
+    ico: '⭐',
+    priceCoins: 550,
+    rarity: 'legendary',
+    durationMs: 2100
   }
 ]);
 
@@ -268,4 +322,61 @@ export function unlockOrEquipSkin(group, id, skinId) {
   pet.emeralds -= skin.price;
   pet.roster[key][id] = { ...st, skin: skinId, ownedSkins: [...st.ownedSkins, skinId] };
   return { ok: true, bought: true, pet: savePetState(pet, true) };
+}
+
+export function getPairTrickMeta(trickId) {
+  return PAIR_TRICKS_CATALOG.find((t) => t.id === trickId) || PAIR_TRICKS_CATALOG[0];
+}
+
+export function getPairTrickDisplayName(trick, helperMeta = null) {
+  if (!trick) return 'Wspólna Sztuczka';
+  if (trick.useHelperAcc && helperMeta) {
+    return `Pogłaszcz ${helperMeta.accName || helperMeta.name}`;
+  }
+  return trick.name;
+}
+
+export function getPairTricksState(pet = loadPetState()) {
+  const rawList = Array.isArray(pet?.roster?.unlockedPairTricks) ? pet.roster.unlockedPairTricks : ['duo_wave'];
+  const unlocked = [...new Set(['duo_wave', ...rawList.filter((id) => PAIR_TRICKS_CATALOG.some((t) => t.id === id))])];
+  const active = unlocked.includes(pet?.roster?.activePairTrick) ? pet.roster.activePairTrick : unlocked[0];
+  return { unlocked, active, ownedCount: unlocked.length, totalCount: PAIR_TRICKS_CATALOG.length };
+}
+
+export function selectActivePairTrick(trickId) {
+  const meta = PAIR_TRICKS_CATALOG.find((t) => t.id === trickId);
+  if (!meta) return { ok: false, reason: 'not_found' };
+  const pet = loadPetState();
+  const st = getPairTricksState(pet);
+  if (!st.unlocked.includes(trickId)) return { ok: false, reason: 'locked', pet };
+  pet.roster.activePairTrick = trickId;
+  return { ok: true, trick: meta, pet: savePetState(pet, true) };
+}
+
+export function unlockPairTrick(trickId) {
+  const meta = PAIR_TRICKS_CATALOG.find((t) => t.id === trickId);
+  if (!meta) return { ok: false, reason: 'not_found' };
+  const pet = loadPetState();
+  const st = getPairTricksState(pet);
+  if (st.unlocked.includes(trickId) || meta.priceCoins === 0) {
+    pet.roster.activePairTrick = trickId;
+    return { ok: true, bought: false, trick: meta, pet: savePetState(pet, true) };
+  }
+  if ((pet.coins || 0) < meta.priceCoins) {
+    return { ok: false, reason: 'no_coins', cost: meta.priceCoins, pet };
+  }
+  pet.coins -= meta.priceCoins;
+  pet.roster.unlockedPairTricks = [...st.unlocked, trickId];
+  pet.roster.activePairTrick = trickId;
+  return { ok: true, bought: true, cost: meta.priceCoins, trick: meta, pet: savePetState(pet, true) };
+}
+
+export function recordPairTrickPlayed(trickId) {
+  const pet = loadPetState();
+  const st = getPairTricksState(pet);
+  if (st.unlocked.includes(trickId)) pet.roster.activePairTrick = trickId;
+  pet.isSleeping = false;
+  pet.mood = Math.min(100, (pet.mood || 80) + 4);
+  if (pet.daily) pet.daily.petInteractionsToday = (pet.daily.petInteractionsToday || 0) + 1;
+  return savePetState(pet, true);
 }
