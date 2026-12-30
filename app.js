@@ -1,5 +1,5 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v12.5: Brawl Stars Lobby + Wspólne Sztuczki + OTA Updater)
+ * Królestwo Leny — Główny router aplikacji (v12.8: Czyste Lobby Brawl Stars + Spójny pasek ◀ WRÓĆ + OTA)
  * 33 czyste gry Canvas 2D (60 fps) + Lobby + Szatnia + Klub Rodzinny
  */
 
@@ -30,7 +30,7 @@ import {
 } from './core/cloud.js';
 import { GAMES_CATALOG, loadGameModule } from './games/registry.js';
 
-export const APP_VERSION = 'v12.5';
+export const APP_VERSION = 'v12.8';
 const GYM_GAME_IDS = new Set(['catcher', 'starflight', 'hockey', 'breaker', 'fishing', 'racer', 'juggling', 'mole']);
 const $ = (id) => document.getElementById(id);
 
@@ -66,38 +66,32 @@ function ensureHubStyles() {
   if (!style) { style = document.createElement('style'); style.id = 'kl-hub-styles'; document.head.appendChild(style); }
   style.textContent = `
     html.kl-lock-scroll, html.kl-lock-scroll body { height:var(--kl-vh,100vh)!important; max-height:var(--kl-vh,100vh)!important; overflow:hidden!important; margin:0!important; padding:0!important; overscroll-behavior:none!important; }
-    .topbar { padding:6px 14px!important; gap:8px!important; flex-wrap:nowrap!important; }
-    .brand { flex:0 1 auto!important; min-width:0!important; }
-    .brand-ico { width:28px!important; height:28px!important; border-radius:8px!important; }
-    .brand h1 { font-size:0.98rem!important; line-height:1.1!important; margin:0!important; white-space:nowrap!important; }
-    .nav-tabs { display:flex!important; align-items:center!important; gap:6px!important; flex-wrap:nowrap!important; }
-    .ntab { padding:6px 10px!important; font-size:0.78rem!important; white-space:nowrap!important; display:inline-flex!important; align-items:center!important; gap:5px!important; }
-    #top-glasses-btn { flex:0 0 auto!important; padding:5px 10px!important; font-size:0.78rem!important; }
+    .topbar { padding:6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left))!important; gap:10px!important; flex-wrap:nowrap!important; justify-content:space-between!important; align-items:center!important; }
+    .tb-left, .tb-right { display:flex; align-items:center; gap:9px; min-width:0; }
+    .tb-back { padding:5px 12px!important; font-size:0.82rem!important; white-space:nowrap!important; display:inline-flex!important; align-items:center!important; gap:5px!important; background:linear-gradient(180deg,#3d7cf5,#1d4ed8)!important; color:#fff!important; }
+    .tb-title { display:inline-flex; align-items:center; gap:6px; font-size:0.98rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .tb-wallet { display:inline-flex; align-items:center; gap:6px; }
+    .tb-pill { height:30px!important; padding:0 9px!important; font-size:0.82rem!important; cursor:default!important; }
+    #top-glasses-btn { flex:0 0 auto!important; padding:5px 11px!important; font-size:0.8rem!important; display:inline-flex!important; align-items:center!important; gap:5px!important; white-space:nowrap!important; }
     .app-shell.kl-room-active { position:fixed!important; inset:0!important; width:100%!important; height:var(--kl-vh,100vh)!important; overflow:hidden!important; display:flex!important; flex-direction:column!important; }
     .app-shell.kl-room-active .main-wrap { flex:1 1 0%!important; min-height:0!important; overflow:hidden!important; display:flex!important; flex-direction:column!important; }
     .app-shell.kl-room-active .footer { display:none!important; }
-    @media (max-width: 640px) {
-      .topbar { flex-wrap:wrap!important; padding:6px 10px!important; gap:6px!important; }
-      .brand { flex:1 1 0%!important; }
-      .nav-tabs { order:3; display:grid!important; grid-template-columns:repeat(4,minmax(0,1fr))!important; gap:4px!important; width:100%!important; }
-      .ntab { padding:6px 2px!important; font-size:0.72rem!important; text-align:center!important; justify-content:center!important; overflow:hidden!important; text-overflow:ellipsis!important; }
-    }
     .kl-hub-wrap { display:flex; flex-direction:column; gap:12px; max-width:1020px; width:100%; min-width:0; margin:0 auto; padding:2px 0 24px; box-sizing:border-box; touch-action:manipulation; }
-    .kl-weekend-banner { background:linear-gradient(135deg,#e65c00,#b81d6f); border:3.5px solid #090d1f; box-shadow:0 6px 0 #090d1f; border-radius:16px; padding:10px 14px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+    .kl-weekend-banner { background:linear-gradient(135deg,#e65c00,#b81d6f); border:2.5px solid #090d1f; box-shadow:0 5px 0 #090d1f; border-radius:16px; padding:10px 14px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
     .kl-lvl-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; }
-    .kl-lvl-btn { appearance:none; background:#0d173b; color:#e4ecff; border:2.5px solid #090d1f; border-radius:8px; padding:5px 2px; font-family:var(--sc-font,system-ui); font-size:0.74rem; font-weight:900; cursor:pointer; display:flex; flex-direction:column; align-items:center; line-height:1.15; box-shadow:0 3px 0 #090d1f; }
+    .kl-lvl-btn { appearance:none; background:#0d173b; color:#e4ecff; border:2px solid #090d1f; border-radius:8px; padding:5px 2px; font-family:var(--sc-font,system-ui); font-size:0.74rem; font-weight:800; cursor:pointer; display:flex; flex-direction:column; align-items:center; line-height:1.15; box-shadow:0 2.5px 0 #090d1f; }
     .kl-lvl-btn.active { background:linear-gradient(180deg,#fff05c,#e89012); color:#090d1f; }
     .kl-lvl-btn.locked { opacity:.42; cursor:not-allowed; }
     .kl-lvl-stars { font-size:0.62rem; letter-spacing:-1px; margin-top:1px; }
     .kl-play-btn { appearance:none; width:100%; font-size:0.96rem; padding:10px 14px; border-radius:12px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:7px; }
     .kl-duel-btn { appearance:none; width:100%; font-size:0.8rem; padding:8px 12px; border-radius:11px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
-    .kl-hub-err { background:#7f1d1d; border:3px solid #090d1f; color:#ffd5da; padding:10px 14px; border-radius:14px; font-size:0.88rem; font-weight:900; box-shadow:0 4px 0 #090d1f; }
-    .kl-hub-ok { background:#14532d; border:3px solid #090d1f; color:#c5ffe0; padding:10px 14px; border-radius:14px; font-size:0.88rem; font-weight:900; box-shadow:0 4px 0 #090d1f; }
+    .kl-hub-err { background:#7f1d1d; border:2.5px solid #090d1f; color:#ffd5da; padding:10px 14px; border-radius:14px; font-size:0.88rem; font-weight:800; box-shadow:0 4px 0 #090d1f; }
+    .kl-hub-ok { background:#14532d; border:2.5px solid #090d1f; color:#c5ffe0; padding:10px 14px; border-radius:14px; font-size:0.88rem; font-weight:800; box-shadow:0 4px 0 #090d1f; }
     .kl-lock-card { padding:20px 16px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:10px; }
-    .kl-gym-toast { position:absolute; top:56px; left:50%; transform:translateX(-50%); z-index:9; background:linear-gradient(135deg,#27a367,#155c3c); border:3px solid #090d1f; color:#ecfff2; padding:7px 14px; border-radius:999px; font-size:0.82rem; font-weight:900; box-shadow:0 5px 0 #090d1f; white-space:nowrap; max-width:92%; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
-    .kl-par-bar { background:linear-gradient(180deg,#1a3378,#101f4d); border:3.5px solid #090d1f; border-radius:16px; padding:11px; display:flex; flex-direction:column; gap:8px; box-shadow:0 6px 0 #090d1f; }
+    .kl-gym-toast { position:absolute; top:56px; left:50%; transform:translateX(-50%); z-index:9; background:linear-gradient(135deg,#27a367,#155c3c); border:2.5px solid #090d1f; color:#ecfff2; padding:7px 14px; border-radius:999px; font-size:0.82rem; font-weight:800; box-shadow:0 4px 0 #090d1f; white-space:nowrap; max-width:92%; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
+    .kl-par-bar { background:linear-gradient(180deg,#1a3378,#101f4d); border:2.5px solid #090d1f; border-radius:16px; padding:11px; display:flex; flex-direction:column; gap:8px; box-shadow:0 5px 0 #090d1f; }
     .kl-par-tabs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr)); gap:7px; }
-    .kl-par-tab { appearance:none; border:2.5px solid #090d1f; background:#1c2d66; color:#d8e3fb; border-radius:10px; padding:8px; font-family:var(--sc-font,system-ui); font-size:0.78rem; font-weight:900; text-transform:uppercase; cursor:pointer; box-shadow:0 3px 0 #090d1f; }
+    .kl-par-tab { appearance:none; border:2px solid #090d1f; background:#1c2d66; color:#d8e3fb; border-radius:10px; padding:8px; font-family:var(--sc-font,system-ui); font-size:0.78rem; font-weight:800; text-transform:uppercase; cursor:pointer; box-shadow:0 2.5px 0 #090d1f; }
     .kl-par-tab.active { background:linear-gradient(180deg,#ffe047,#e89617); color:#090d1f; }
     .kl-par-opt { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; font-size:0.8rem; color:#dbe7ff; padding-top:4px; border-top:1px solid rgba(255,255,255,.12); }
   `;
@@ -108,19 +102,34 @@ let activeCleanup = null; let parentSubCleanup = null;
 let hubErrorMsg = ''; let hubNoticeMsg = ''; let gymNoticeMsg = ''; let lastBgSyncTs = 0;
 
 function updateHeaderStatus() {
-  const cfg = loadParentConfig(); const ui = loadUiState(); const pet = loadPetState();
+  const cfg = loadParentConfig();
+  const ui = loadUiState();
+  const pet = loadPetState();
+
   if ($('app-ver')) $('app-ver').textContent = APP_VERSION;
-  if ($('htop-lvl')) $('htop-lvl').innerHTML = `${brawlIcon('star', 13)} POZ. ${pet.level || 1}`;
   $('htest-badge')?.classList.toggle('hidden', !cfg.testMode);
-  const gMode = ui.glassesMode || 'dichoptic';
-  const glIco = gMode === 'normal' ? 'glasses_normal' : (gMode === 'patch' ? 'patch' : 'glasses');
-  if ($('top-glasses-btn')) $('top-glasses-btn').innerHTML = `${brawlIcon(glIco, 20)} <span>${gMode === 'normal' ? 'Zwykłe' : (gMode === 'patch' ? 'Taśma' : 'R/G')}</span>`;
-  const tabIcons = { kingdom: 'heart', games: 'play', rewards: 'chest', parent: 'lock' };
-  const tabNames = { kingdom: 'Pupil', games: 'Graj', rewards: 'Nagrody', parent: 'Rodzic' };
-  document.querySelectorAll('.ntab[data-tab]').forEach((b) => {
-    const k = b.dataset.tab;
-    if (tabIcons[k]) b.innerHTML = `${brawlIcon(tabIcons[k], 17)} <span>${tabNames[k]}</span>`;
-  });
+
+  const titleEl = $('tb-title');
+  if (titleEl) {
+    if (activeTab === 'rewards') titleEl.innerHTML = `${brawlIcon('quests', 19)} NAGRODY`;
+    else if (activeTab === 'parent') titleEl.innerHTML = `${brawlIcon('lock', 19)} PANEL RODZICA`;
+    else titleEl.textContent = 'KRÓLESTWO LENY';
+  }
+
+  const walletEl = $('tb-wallet');
+  const glassesBtn = $('top-glasses-btn');
+  if (activeTab === 'rewards') {
+    walletEl?.classList.remove('hidden');
+    glassesBtn?.classList.add('hidden');
+    if ($('tb-coins')) $('tb-coins').innerHTML = `${brawlIcon('coin', 16)} <span>${pet.coins || 0}</span>`;
+    if ($('tb-emeralds')) $('tb-emeralds').innerHTML = `${brawlIcon('gem', 16)} <span>${pet.emeralds || 0}</span>`;
+  } else {
+    walletEl?.classList.add('hidden');
+    glassesBtn?.classList.remove('hidden');
+    const gMode = ui.glassesMode || 'dichoptic';
+    const glIco = gMode === 'normal' ? 'glasses_normal' : (gMode === 'patch' ? 'patch' : 'glasses');
+    if (glassesBtn) glassesBtn.innerHTML = `${brawlIcon(glIco, 19)} <span>${gMode === 'normal' ? 'Zwykłe' : (gMode === 'patch' ? 'Taśma' : 'R/G')}</span>`;
+  }
 }
 
 function handleAfterSessionSaved() {
@@ -209,7 +218,6 @@ function renderTab() {
   document.documentElement.classList.toggle('kl-lock-scroll', isFullScreen);
   document.querySelector('.app-shell')?.classList.toggle('kl-room-active', isFullScreen);
   if (isFullScreen) window.scrollTo(0, 0);
-  document.querySelectorAll('.ntab[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
   updateHeaderStatus();
   try {
     if (activeTab === 'kingdom') {
@@ -228,18 +236,27 @@ function renderTab() {
         },
         onStateChanged: updateHeaderStatus
       });
-    } else if (activeTab === 'rewards') activeCleanup = renderRewardsView(main, { initialTab: rewardsInitialTab, onStateChanged: updateHeaderStatus });
-    else if (activeTab === 'parent') activeCleanup = renderParentHub(main);
+    } else if (activeTab === 'rewards') {
+      hideOtaBanner();
+      activeCleanup = renderRewardsView(main, { initialTab: rewardsInitialTab, onStateChanged: updateHeaderStatus });
+    } else if (activeTab === 'parent') {
+      hideOtaBanner();
+      activeCleanup = renderParentHub(main);
+    }
   } catch (err) { main.innerHTML = `<section class="card"><h2 style="margin:0 0 8px">⚠️ Problem z wczytaniem zakładki</h2><p class="sub">${escapeHtml(err?.message || 'Nieznany błąd.')}</p></section>`; }
 }
 
-$('top-glasses-btn')?.addEventListener('click', () => { hapticTap(); openModeChoiceModal({ showCancel: true, onSelect: () => { hubErrorMsg = ''; hubNoticeMsg = ''; renderTab(); } }); });
-document.querySelectorAll('.ntab[data-tab]').forEach((b) => b.addEventListener('click', () => {
-  if (!b.dataset.tab) return; hapticTap(); hubErrorMsg = ''; hubNoticeMsg = '';
-  if (b.dataset.tab === 'games' && activeTab !== 'games') { goToGamesWithPrompt(); return; }
-  if (b.dataset.tab === 'rewards') rewardsInitialTab = 'tasks';
-  activeTab = b.dataset.tab; renderTab();
-}));
+$('tb-back-btn')?.addEventListener('click', () => {
+  hapticTap();
+  hubErrorMsg = '';
+  hubNoticeMsg = '';
+  activeTab = 'kingdom';
+  renderTab();
+});
+$('top-glasses-btn')?.addEventListener('click', () => {
+  hapticTap();
+  openModeChoiceModal({ showCancel: true, onSelect: () => { hubErrorMsg = ''; hubNoticeMsg = ''; renderTab(); } });
+});
 
 window.addEventListener('contextmenu', (e) => { if (!e.target?.closest?.('input, textarea, select')) e.preventDefault(); });
 window.addEventListener('pointerdown', tryLockLandscape, { passive: true });
