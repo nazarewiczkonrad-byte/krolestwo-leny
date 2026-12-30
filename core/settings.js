@@ -1,5 +1,5 @@
 /**
- * Królestwo Leny v12.5 — Panel Ustawień Rodzica (PIN, Limity, Jakość 3D, Joystick, Przypominajka, Chmura, OTA)
+ * Królestwo Leny v12.6 — Panel Ustawień Rodzica (PIN 2-kolumnowy poziomy, OTA, Limity, Chmura)
  * ZERO zmian SQL Supabase | 100% wsteczna kompatybilność
  */
 
@@ -73,13 +73,14 @@ export function computeParentAlerts(sessionsList = loadSessions()) {
 }
 
 function ensureSettingsStyles() {
-  if (document.getElementById('kl-set-styles')) return;
+  const existing = document.getElementById('kl-set-styles');
+  if (existing) existing.remove();
   const style = document.createElement('style'); style.id = 'kl-set-styles';
   style.textContent = `
     .kl-set-wrap { display:flex; flex-direction:column; gap:14px; max-width:920px; width:100%; min-width:0; margin:0 auto; padding:4px 0 28px; box-sizing:border-box; color:#f8f5ec; touch-action:manipulation; }
     .kl-set-card { width:100%; max-width:100%; min-width:0; box-sizing:border-box; background:linear-gradient(155deg,rgba(28,39,82,.94),rgba(15,22,48,.96)); border:2.5px solid #12172c; border-radius:20px; padding:17px; box-shadow:0 6px 0 #0d1226, 0 14px 30px rgba(5,8,22,.42); }
     .kl-set-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
-    .kl-set-title { margin:0; font-size:1.12rem; font-weight:900; color:#ffe680; text-shadow:0 1.5px 0 #11162a; }
+    .kl-set-title { margin:0; font-size:1.12rem; font-weight:800; color:#ffe680; text-shadow:0 1.5px 0 #11162a; }
     .kl-set-sub { margin:4px 0 0; font-size:0.86rem; color:#c8d5f2; line-height:1.45; }
     .kl-set-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:11px 0; border-top:1px solid rgba(255,255,255,.1); }
     .kl-set-row:first-of-type { border-top:none; padding-top:4px; }
@@ -88,17 +89,17 @@ function ensureSettingsStyles() {
     .kl-set-label span { display:block; font-size:0.81rem; color:#bcc9eb; margin-top:2px; line-height:1.38; }
     .kl-set-ctrl { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
     .kl-set-range { width:155px; accent-color:#ffd84d; cursor:pointer; }
-    .kl-set-num { min-width:56px; text-align:right; font-weight:900; color:#ffe680; font-variant-numeric:tabular-nums; }
+    .kl-set-num { min-width:56px; text-align:right; font-weight:800; color:#ffe680; font-variant-numeric:tabular-nums; }
     .kl-set-switch { position:relative; display:inline-flex; align-items:center; width:54px; height:30px; cursor:pointer; touch-action:manipulation; }
     .kl-set-switch input { opacity:0; width:0; height:0; }
     .kl-set-track { position:absolute; inset:0; border-radius:999px; background:rgba(95,112,152,.5); border:2px solid #12172c; transition:background .18s; }
     .kl-set-track::after { content:''; position:absolute; top:2px; left:2px; width:22px; height:22px; border-radius:50%; background:#fff9eb; transition:transform .18s; }
     .kl-set-switch input:checked + .kl-set-track { background:linear-gradient(180deg,#ffe047,#e89012); }
     .kl-set-switch input:checked + .kl-set-track::after { transform:translateX(24px); }
-    .kl-set-btn { appearance:none; border:2px solid #12172c; background:linear-gradient(180deg,#394f99,#213066); color:#fff9ea; font-weight:900; font-size:0.84rem; padding:8px 13px; border-radius:12px; cursor:pointer; touch-action:manipulation; box-shadow:0 3px 0 #101528; }
+    .kl-set-btn { appearance:none; border:2px solid #12172c; background:linear-gradient(180deg,#394f99,#213066); color:#fff9ea; font-weight:800; font-size:0.84rem; padding:8px 13px; border-radius:12px; cursor:pointer; touch-action:manipulation; box-shadow:0 3px 0 #101528; }
     .kl-set-btn:disabled { opacity:.5; cursor:not-allowed; }
     .kl-set-btn-gold { background:linear-gradient(180deg,#ffe047,#e89012); color:#1c1102; box-shadow:0 3px 0 #874104; }
-    .kl-set-pill { padding:7px 12px; border-radius:11px; border:2px solid #12172c; background:#19234a; color:#dbe5ff; font-size:0.82rem; font-weight:900; cursor:pointer; touch-action:manipulation; box-shadow:0 3px 0 #0e1326; }
+    .kl-set-pill { padding:7px 12px; border-radius:11px; border:2px solid #12172c; background:#19234a; color:#dbe5ff; font-size:0.82rem; font-weight:800; cursor:pointer; touch-action:manipulation; box-shadow:0 3px 0 #0e1326; }
     .kl-set-pill.active { background:linear-gradient(180deg,#ffe047,#e89012); color:#1b1002; box-shadow:0 3px 0 #874104; }
     .kl-set-bar { width:100%; height:10px; border-radius:999px; background:rgba(0,0,0,.35); border:1.5px solid #11162a; overflow:hidden; margin:6px 0 8px; }
     .kl-set-bar-fill { height:100%; background:linear-gradient(90deg,#62e09a,#ffe047); border-radius:999px; }
@@ -107,19 +108,42 @@ function ensureSettingsStyles() {
     .kl-set-info { background:rgba(66,142,235,.18); border:2px solid #6ec2ff; border-radius:14px; padding:10px 13px; font-size:0.85rem; color:#dcedff; line-height:1.42; margin-bottom:8px; }
     .kl-set-med { background:rgba(12,18,38,.78); border:1.5px solid rgba(255,255,255,.14); border-radius:14px; padding:12px 14px; font-size:0.82rem; color:#b7c4e4; line-height:1.45; }
     .kl-set-input { width:100%; box-sizing:border-box; background:rgba(9,14,30,.9); border:2px solid rgba(246,206,114,.4); border-radius:11px; color:#fff; padding:9px 11px; font-size:0.9rem; }
-    .kl-set-time { background:rgba(9,14,30,.9); border:2px solid rgba(246,206,114,.45); border-radius:11px; color:#ffe680; padding:7px 10px; font-size:0.92rem; font-weight:900; }
+    .kl-set-time { background:rgba(9,14,30,.9); border:2px solid rgba(246,206,114,.45); border-radius:11px; color:#ffe680; padding:7px 10px; font-size:0.92rem; font-weight:800; }
     .kl-set-cloud-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:10px; margin:8px 0 10px; }
     .kl-set-cloud-msg { min-height:20px; margin-top:8px; font-size:0.86rem; font-weight:800; color:#9bf3b4; line-height:1.4; }
     .kl-set-cloud-msg.err { color:#ff9fa8; }
-    .kl-pin-box { max-width:360px; margin:12px auto; text-align:center; }
-    .kl-pin-dots { display:flex; justify-content:center; gap:14px; margin:16px 0; }
-    .kl-pin-dot { width:18px; height:18px; border-radius:50%; border:2px solid rgba(246,206,114,.7); background:rgba(10,16,34,.75); }
-    .kl-pin-dot.filled { background:#ffe047; box-shadow:0 0 12px rgba(255,224,71,.65); }
-    .kl-pin-pad { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:10px; }
-    .kl-pin-key { height:52px; border-radius:14px; border:2px solid #12172c; background:linear-gradient(180deg,#2c3c75,#1a254d); box-shadow:0 4px 0 #0e1326; color:#fff6df; font-size:1.2rem; font-weight:900; cursor:pointer; touch-action:manipulation; }
-    .kl-pin-err { min-height:20px; color:#ff9fa8; font-size:0.86rem; font-weight:800; margin-top:8px; }
-    .kl-pin-modal-bg { position:fixed; inset:0; z-index:9990; background:rgba(6,10,24,.82); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:16px; }
+    .kl-pin-box { max-width:360px; margin:8px auto; text-align:center; display:flex; flex-direction:column; gap:10px; }
+    .kl-pin-info { display:flex; flex-direction:column; align-items:center; }
+    .kl-pin-dots { display:flex; justify-content:center; gap:14px; margin:12px 0 6px; }
+    .kl-pin-dot { width:16px; height:16px; border-radius:50%; border:2px solid rgba(246,206,114,.75); background:rgba(10,16,34,.75); }
+    .kl-pin-dot.filled { background:#ffe047; box-shadow:0 0 10px rgba(255,224,71,.65); }
+    .kl-pin-pad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+    .kl-pin-key { height:48px; border-radius:12px; border:2px solid #12172c; background:linear-gradient(180deg,#2c3c75,#1a254d); box-shadow:0 3px 0 #0e1326; color:#fff6df; font-size:1.15rem; font-weight:800; cursor:pointer; touch-action:manipulation; }
+    .kl-pin-key:active { transform:translateY(2px); box-shadow:0 1px 0 #0e1326; }
+    .kl-pin-err { min-height:18px; color:#ff9fa8; font-size:0.84rem; font-weight:800; margin-top:4px; }
+    .kl-pin-modal-bg { position:fixed; inset:0; z-index:9990; background:rgba(6,10,24,.82); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:12px; }
+    .kl-pin-modal-card { width:100%; max-width:420px; }
     .kl-set-input-pin { width:110px; background:rgba(9,14,30,.9); border:2px solid rgba(246,206,114,.45); border-radius:10px; color:#fff; padding:8px 10px; font-size:1rem; text-align:center; letter-spacing:4px; }
+    /* Układ 2-kolumnowy na ekranach poziomych (ZERO przewijania na telefonie!) */
+    @media (max-height: 540px) and (orientation: landscape) {
+      .kl-pin-modal-card { max-width: min(92vw, 580px); padding: 12px 16px !important; }
+      .kl-set-card.kl-pin-host-card { padding: 12px 16px !important; }
+      .kl-pin-box {
+        max-width: 560px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: minmax(180px, 1fr) 236px;
+        align-items: center;
+        gap: 16px;
+        text-align: left;
+      }
+      .kl-pin-info { align-items: flex-start; }
+      .kl-pin-info .kl-set-title { font-size: 1.02rem; }
+      .kl-pin-info .kl-set-sub { font-size: 0.78rem; line-height: 1.32; }
+      .kl-pin-dots { justify-content: flex-start; gap: 12px; margin: 10px 0 4px; }
+      .kl-pin-pad { gap: 6px; }
+      .kl-pin-key { height: 40px; font-size: 1.05rem; border-radius: 10px; }
+    }
   `;
   document.head.appendChild(style);
 }
@@ -128,7 +152,19 @@ function mountPinPad(targetEl, { title, subtitle, showCancel = false, onSuccess,
   const cfg = loadParentConfig(); let entered = ''; let errText = '';
   function renderPad() {
     const dots = [0, 1, 2, 3].map((i) => `<span class="kl-pin-dot ${i < entered.length ? 'filled' : ''}"></span>`).join('');
-    targetEl.innerHTML = `<div class="kl-pin-box"><h3 class="kl-set-title">🔒 ${escapeHtml(title || 'Strefa Rodzica')}</h3><p class="kl-set-sub">${escapeHtml(subtitle || 'Wpisz 4-cyfrowy PIN Rodzica (domyślny: 1234).')}</p><div class="kl-pin-dots">${dots}</div><div class="kl-pin-pad">${['1','2','3','4','5','6','7','8','9','C','0','⌫'].map((k) => `<button type="button" class="kl-pin-key" data-key="${k}">${k}</button>`).join('')}</div><div class="kl-pin-err">${escapeHtml(errText)}</div>${showCancel ? '<div style="margin-top:10px;"><button type="button" class="kl-set-btn" id="kl-pin-cancel">Anuluj</button></div>' : ''}</div>`;
+    targetEl.innerHTML = `
+      <div class="kl-pin-box">
+        <div class="kl-pin-info">
+          <h3 class="kl-set-title">🔒 ${escapeHtml(title || 'Strefa Rodzica')}</h3>
+          <p class="kl-set-sub">${escapeHtml(subtitle || 'Wpisz 4-cyfrowy PIN Rodzica (domyślny: 1234).')}</p>
+          <div class="kl-pin-dots">${dots}</div>
+          <div class="kl-pin-err">${escapeHtml(errText)}</div>
+          ${showCancel ? '<div style="margin-top:6px;"><button type="button" class="kl-set-btn" id="kl-pin-cancel">Anuluj</button></div>' : ''}
+        </div>
+        <div class="kl-pin-pad">
+          ${['1','2','3','4','5','6','7','8','9','C','0','⌫'].map((k) => `<button type="button" class="kl-pin-key" data-key="${k}">${k}</button>`).join('')}
+        </div>
+      </div>`;
     targetEl.querySelectorAll('[data-key]').forEach((b) => b.addEventListener('click', () => handleKey(b.dataset.key)));
     targetEl.querySelector('#kl-pin-cancel')?.addEventListener('click', () => { cleanup(); onCancel?.(); });
   }
@@ -156,7 +192,7 @@ function mountPinPad(targetEl, { title, subtitle, showCancel = false, onSuccess,
 export function openPinModal({ title = 'Potwierdzenie Rodzica', subtitle = '', onSuccess, onCancel } = {}) {
   ensureSettingsStyles();
   const overlay = document.createElement('div'); overlay.className = 'kl-pin-modal-bg';
-  const card = document.createElement('div'); card.className = 'kl-set-card'; card.style.cssText = 'width:100%;max-width:400px;';
+  const card = document.createElement('div'); card.className = 'kl-set-card kl-pin-modal-card';
   overlay.appendChild(card); document.body.appendChild(overlay);
   const close = () => overlay.parentNode?.removeChild(overlay);
   mountPinPad(card, { title, subtitle: subtitle || 'Wpisz 4-cyfrowy PIN Rodzica.', showCancel: true, onSuccess: () => { close(); onSuccess?.(); }, onCancel: () => { close(); onCancel?.(); } });
@@ -187,10 +223,10 @@ export function renderSettingsView(container, callbacks = {}) {
   function render() {
     if (cleanupPin) { cleanupPin(); cleanupPin = null; }
     if (!parentUnlocked) {
-      container.innerHTML = `<div class="kl-set-wrap"><section class="kl-set-card" id="kl-pin-host"></section></div>`;
+      container.innerHTML = `<div class="kl-set-wrap"><section class="kl-set-card kl-pin-host-card" id="kl-pin-host"></section></div>`;
       cleanupPin = mountPinPad(container.querySelector('#kl-pin-host'), {
         title: 'Panel Ustawień Rodzica',
-        subtitle: 'Wpisz 4-cyfrowy PIN, aby zarządzać limitami R/G + Taśmy, Grafiką 3D, Przypominajką i Chmurą (domyślny: 1234).',
+        subtitle: 'Wpisz 4-cyfrowy PIN (domyślny: 1234), aby zarządzać limitami R/G, Taśmą, Chmurą i aktualizacjami.',
         onSuccess: () => render()
       });
       return;
