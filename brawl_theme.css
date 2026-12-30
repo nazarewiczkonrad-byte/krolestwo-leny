@@ -1,20 +1,13 @@
 /* ==========================================================================
-   Królestwo Leny v12.0 — SUPERCELL PREMIUM THEME (Brawl Stars 1:1 + Lilita One)
-   Lokalna czcionka lib/lilita-one.ttf | Gruby tusz #090d1f | Płynące wzory tła
+   Królestwo Leny v12.6 — SUPERCELL PREMIUM THEME (100% Polskie Znaki + Czyste Krawędzie)
+   ZERO zepsutych polskich glifów | Precyzyjny obrys | Lekkie ramki 2–2.5px
    ZERO wpływu na wnętrze 33 gier (#game-stage) i czysty druk PDF A4!
    ========================================================================== */
 
-@font-face {
-  font-family: 'Lilita One';
-  src: url('./lib/lilita-one.ttf') format('truetype');
-  font-weight: 400 900;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root {
   --sc-ink: #090d1f;
-  --sc-font: 'Lilita One', 'Arial Black', 'Segoe UI Black', system-ui, sans-serif;
+  --sc-font-ui: 'Segoe UI', 'Roboto', system-ui, -apple-system, sans-serif;
+  --sc-font: 'Segoe UI', 'Roboto', system-ui, -apple-system, sans-serif;
   --sc-blue-1: #0753e0;
   --sc-blue-2: #1c88ff;
   --sc-mag-1: #7d0fa8;
@@ -39,13 +32,13 @@
 }
 
 @keyframes scRibbonWiggle {
-  0%, 100% { transform: rotate(6deg) scale(1); }
-  50%      { transform: rotate(4deg) scale(1.05); }
+  0%, 100% { transform: rotate(4deg) scale(1); }
+  50%      { transform: rotate(2deg) scale(1.04); }
 }
 
-/* === Żywe wzorzyste tła Supercell === */
+/* === Żywe wzorzyste tła Supercell (poza Lobby pełnoekranowym) === */
 html, body {
-  font-family: var(--sc-font), system-ui, sans-serif;
+  font-family: var(--sc-font-ui);
   background-color: var(--sc-blue-1) !important;
   background-image: var(--sc-pattern), radial-gradient(circle at 50% 24%, #2ca0ff 0%, #0d63f5 52%, #0738a8 100%) !important;
   background-size: 120px 120px, 100% 100% !important;
@@ -74,82 +67,84 @@ html, body {
   animation: scPatternDrift 16s linear infinite;
 }
 
-/* === Typografia z grubym obrysem Supercell (bez sztucznego rozmycia Lilita One) === */
+/* === Typografia Supercell — 100% ostra, bez zalewania wnętrza cyfr i liter === */
 .sc-txt, .bs-txt {
   font-family: var(--sc-font) !important;
-  font-weight: 400 !important;
+  font-weight: 900 !important;
   text-transform: uppercase;
   color: #ffffff;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
   text-shadow:
-    -1.8px -1.8px 0 var(--sc-ink), 1.8px -1.8px 0 var(--sc-ink),
-    -1.8px  1.8px 0 var(--sc-ink), 1.8px  1.8px 0 var(--sc-ink),
-    0 3px 0 var(--sc-ink);
+    -1px -1px 0 rgba(9, 13, 31, 0.92),
+     1px -1px 0 rgba(9, 13, 31, 0.92),
+    -1px  1px 0 rgba(9, 13, 31, 0.92),
+     1px  1px 0 rgba(9, 13, 31, 0.92),
+     0   2px 0 rgba(9, 13, 31, 0.92);
 }
 
 .sc-title-xl {
   font-family: var(--sc-font);
-  font-weight: 400;
+  font-weight: 900;
   font-style: italic;
   text-transform: uppercase;
   color: #ffffff;
-  letter-spacing: 1px;
+  letter-spacing: 0.8px;
   text-shadow:
-    -3px -3px 0 var(--sc-ink), 3px -3px 0 var(--sc-ink),
-    -3px  3px 0 var(--sc-ink), 3px  3px 0 var(--sc-ink),
-    0 6px 0 var(--sc-ink);
+    -2px -2px 0 var(--sc-ink), 2px -2px 0 var(--sc-ink),
+    -2px  2px 0 var(--sc-ink), 2px  2px 0 var(--sc-ink),
+    0 4px 0 var(--sc-ink);
 }
 
-/* === Twarde panele 3D === */
+/* === Panele 3D z elegancką, odchudzoną ramką === */
 .sc-panel, .card, .kl-hub-banner, .kl-goal-card, .kl-wcal-card, .kl-rw-card, .kl-rw-hero, .kl-coop-card, .kl-set-card, .kl-lock-card {
-  background: linear-gradient(180deg, #1a3378 0%, #101f4d 100%) !important;
-  border: 3.5px solid var(--sc-ink) !important;
-  border-radius: 18px !important;
-  box-shadow: 0 6px 0 var(--sc-ink), inset 0 3px 0 rgba(255, 255, 255, 0.22) !important;
+  background: linear-gradient(180deg, #1b3478 0%, #101f4d 100%) !important;
+  border: 2.5px solid var(--sc-ink) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 5px 0 rgba(9, 13, 31, 0.85), inset 0 2px 0 rgba(255, 255, 255, 0.20) !important;
   backdrop-filter: none !important;
 }
 
 .topbar {
-  background: linear-gradient(180deg, #102561 0%, #0b1842 100%) !important;
-  border-bottom: 4px solid var(--sc-ink) !important;
-  box-shadow: 0 5px 0 rgba(9, 13, 31, 0.55) !important;
+  background: linear-gradient(180deg, #122866 0%, #0b1842 100%) !important;
+  border-bottom: 2.5px solid var(--sc-ink) !important;
+  box-shadow: 0 4px 0 rgba(9, 13, 31, 0.45) !important;
   backdrop-filter: none !important;
 }
 
 .topbar h1 {
   font-family: var(--sc-font) !important;
-  font-weight: 400 !important;
-  font-size: 1.08rem !important;
+  font-weight: 900 !important;
+  font-size: 1.04rem !important;
   text-transform: uppercase;
   color: #ffffff !important;
-  text-shadow: -2px -2px 0 var(--sc-ink), 2px -2px 0 var(--sc-ink), -2px 2px 0 var(--sc-ink), 2px 2px 0 var(--sc-ink), 0 3px 0 var(--sc-ink) !important;
+  text-shadow: 0 2px 0 var(--sc-ink) !important;
 }
 
 .ntab {
-  border: 3px solid var(--sc-ink) !important;
+  border: 2px solid var(--sc-ink) !important;
   border-radius: 10px !important;
   background: linear-gradient(180deg, #2b54b8 0%, #1a3378 100%) !important;
-  box-shadow: 0 4px 0 var(--sc-ink), inset 0 2.5px 0 rgba(255, 255, 255, 0.30) !important;
+  box-shadow: 0 3px 0 var(--sc-ink), inset 0 2px 0 rgba(255, 255, 255, 0.25) !important;
   font-family: var(--sc-font) !important;
-  font-weight: 400 !important;
+  font-weight: 800 !important;
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.3px;
 }
 
 .ntab.active, #top-glasses-btn {
   background: linear-gradient(180deg, var(--sc-gold-t) 0%, var(--sc-gold-m) 56%, var(--sc-gold-b) 100%) !important;
   color: #1f1102 !important;
-  border: 3px solid var(--sc-ink) !important;
-  box-shadow: 0 4px 0 var(--sc-gold-sh), inset 0 3px 0 rgba(255, 255, 255, 0.65) !important;
+  border: 2px solid var(--sc-ink) !important;
+  box-shadow: 0 3px 0 var(--sc-gold-sh), inset 0 2px 0 rgba(255, 255, 255, 0.6) !important;
 }
 
 /* === Karty przedmiotów === */
 .kl-gcard {
   position: relative;
   background: linear-gradient(180deg, #1b4299 0%, #112966 100%) !important;
-  border: 4px solid var(--sc-ink) !important;
-  border-radius: 16px !important;
-  box-shadow: 0 7px 0 var(--sc-ink), inset 0 3px 0 rgba(255, 255, 255, 0.28) !important;
+  border: 2.5px solid var(--sc-ink) !important;
+  border-radius: 15px !important;
+  box-shadow: 0 5px 0 rgba(9, 13, 31, 0.85), inset 0 2px 0 rgba(255, 255, 255, 0.24) !important;
 }
 
 .kl-gcard.patch-card {
@@ -158,26 +153,26 @@ html, body {
 
 .kl-gcard-title {
   font-family: var(--sc-font) !important;
-  font-weight: 400 !important;
+  font-weight: 900 !important;
   text-transform: uppercase;
   color: #ffffff !important;
-  text-shadow: -1.8px -1.8px 0 var(--sc-ink), 1.8px -1.8px 0 var(--sc-ink), -1.8px 1.8px 0 var(--sc-ink), 1.8px 1.8px 0 var(--sc-ink), 0 2.5px 0 var(--sc-ink) !important;
+  text-shadow: 0 1.5px 0 var(--sc-ink) !important;
 }
 
 .kl-prev-box {
-  border: 3.5px solid var(--sc-ink) !important;
-  border-radius: 12px !important;
-  box-shadow: 0 4px 0 rgba(9, 13, 31, 0.6);
+  border: 2.5px solid var(--sc-ink) !important;
+  border-radius: 11px !important;
+  box-shadow: 0 3px 0 rgba(9, 13, 31, 0.55);
 }
 
-/* === Komiksowe wstążki NOWE / HOT (boczna zielona/żółta jak FREE w Brawl Stars) === */
+/* === Wstążki NOWE / HOT === */
 .sc-ribbon-new {
-  position: absolute; top: -6px; right: -10px; z-index: 6;
+  position: absolute; top: -6px; right: -7px; z-index: 6;
   background: linear-gradient(180deg, #63f56e, #16a335);
-  color: #ffffff; border: 2.5px solid var(--sc-ink); border-radius: 6px;
-  padding: 1px 6px; font-family: var(--sc-font); font-size: 0.58rem; font-weight: 400;
-  text-transform: uppercase; box-shadow: 0 2.5px 0 var(--sc-ink);
-  text-shadow: -1px -1px 0 var(--sc-ink), 1px -1px 0 var(--sc-ink), -1px 1px 0 var(--sc-ink), 1px 1px 0 var(--sc-ink);
+  color: #ffffff; border: 2px solid var(--sc-ink); border-radius: 7px;
+  padding: 1px 6px; font-family: var(--sc-font); font-size: 0.60rem; font-weight: 900;
+  text-transform: uppercase; box-shadow: 0 2px 0 rgba(9, 13, 31, 0.85);
+  text-shadow: 0 1px 0 var(--sc-ink);
   animation: scRibbonWiggle 2.2s ease-in-out infinite;
 }
 
@@ -194,37 +189,37 @@ html, body {
 
 /* === Segmentowe paski statystyk === */
 .sc-stat-row { display: flex; align-items: center; gap: 7px; width: 100%; }
-.sc-stat-lbl { font-family: var(--sc-font); font-size: 0.68rem; color: #fff; text-transform: uppercase; text-shadow: 0 1.5px 0 var(--sc-ink); width: 72px; text-align: left; }
+.sc-stat-lbl { font-family: var(--sc-font); font-size: 0.68rem; font-weight: 800; color: #fff; text-transform: uppercase; text-shadow: 0 1.5px 0 var(--sc-ink); width: 72px; text-align: left; }
 .sc-stat-segs { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
-.sc-stat-seg { height: 11px; border-radius: 3px; border: 2px solid var(--sc-ink); background: #0f172a; transform: skewX(-14deg); }
+.sc-stat-seg { height: 11px; border-radius: 3px; border: 1.5px solid var(--sc-ink); background: #0f172a; transform: skewX(-14deg); }
 .sc-stat-seg.on.red   { background: linear-gradient(180deg, #ff6b81, #e11d48); }
 .sc-stat-seg.on.green { background: linear-gradient(180deg, #63f56e, #16a335); }
 .sc-stat-seg.on.blue  { background: linear-gradient(180deg, #5ce1ff, #0284c7); }
 .sc-stat-seg.on.gold  { background: linear-gradient(180deg, #ffe84d, #ea580c); }
 
-/* === Przyciski akcji 3D Supercell === */
+/* === Przyciski akcji 3D === */
 .kl-play-btn, .sc-btn-green {
-  border: 3.5px solid var(--sc-ink) !important; border-radius: 12px !important;
+  border: 2.5px solid var(--sc-ink) !important; border-radius: 12px !important;
   background: linear-gradient(180deg, var(--sc-green-t) 0%, var(--sc-green-b) 100%) !important;
-  color: #ffffff !important; font-family: var(--sc-font) !important; font-weight: 400 !important; text-transform: uppercase;
-  text-shadow: -1.5px -1.5px 0 var(--sc-ink), 1.5px -1.5px 0 var(--sc-ink), -1.5px 1.5px 0 var(--sc-ink), 1.5px 1.5px 0 var(--sc-ink), 0 2.5px 0 var(--sc-ink) !important;
-  box-shadow: 0 5px 0 var(--sc-green-sh), inset 0 3px 0 rgba(255, 255, 255, 0.45) !important;
+  color: #ffffff !important; font-family: var(--sc-font) !important; font-weight: 900 !important; text-transform: uppercase;
+  text-shadow: 0 1.5px 0 var(--sc-ink) !important;
+  box-shadow: 0 4px 0 var(--sc-green-sh), inset 0 2px 0 rgba(255, 255, 255, 0.42) !important;
 }
 
 .kl-play-btn.patch-btn, .sc-btn-blue {
   background: linear-gradient(180deg, #52d4ff 0%, #1d64e8 100%) !important;
-  box-shadow: 0 5px 0 #0c3178, inset 0 3px 0 rgba(255, 255, 255, 0.48) !important;
+  box-shadow: 0 4px 0 #0c3178, inset 0 2px 0 rgba(255, 255, 255, 0.45) !important;
 }
 
 .sc-btn-yellow {
-  border: 3.5px solid var(--sc-ink) !important; border-radius: 12px !important;
+  border: 2.5px solid var(--sc-ink) !important; border-radius: 12px !important;
   background: linear-gradient(180deg, var(--sc-gold-t) 0%, var(--sc-gold-m) 56%, var(--sc-gold-b) 100%) !important;
-  color: #ffffff !important; font-family: var(--sc-font) !important; font-weight: 400 !important; text-transform: uppercase;
-  text-shadow: -2px -2px 0 var(--sc-ink), 2px -2px 0 var(--sc-ink), -2px 2px 0 var(--sc-ink), 2px 2px 0 var(--sc-ink), 0 3px 0 var(--sc-ink) !important;
-  box-shadow: 0 5px 0 var(--sc-gold-sh), inset 0 3.5px 0 rgba(255, 255, 255, 0.62) !important;
+  color: #ffffff !important; font-family: var(--sc-font) !important; font-weight: 900 !important; text-transform: uppercase;
+  text-shadow: 0 2px 0 var(--sc-ink) !important;
+  box-shadow: 0 4px 0 var(--sc-gold-sh), inset 0 2.5px 0 rgba(255, 255, 255, 0.6) !important;
 }
 
-.sc-btn-yellow:active, .sc-btn-green:active, .sc-btn-blue:active { transform: translateY(3px) !important; }
+.sc-btn-yellow:active, .sc-btn-green:active, .sc-btn-blue:active { transform: translateY(2px) !important; }
 
 @media (prefers-reduced-motion: reduce) {
   html, body, .sc-bg-magenta, .sc-bg-orange, .sc-bg-victory-split, .sc-ribbon-new { animation: none !important; }
