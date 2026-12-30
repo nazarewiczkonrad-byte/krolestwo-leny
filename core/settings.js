@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v9.0 — Panel Ustawień Rodzica (PIN, Limity, Jakość 3D, Joystick, Przypominajka, Tarcza Serii)
- * Krok 9 | ZERO zmian SQL Supabase | 100% wsteczna kompatybilność
+ * Królestwo Leny v12.5 — Panel Ustawień Rodzica (PIN, Limity, Jakość 3D, Joystick, Przypominajka, Chmura, OTA)
+ * ZERO zmian SQL Supabase | 100% wsteczna kompatybilność
  */
 
 import {
@@ -13,6 +13,9 @@ import {
   testCloudConnection, signInParent, signOutParent, pushRemoteParentConfig, syncAll
 } from './cloud.js';
 import { openDiagnosticsModal } from './diagnostics.js';
+import {
+  isNativeOtaAvailable, getInstalledOtaVersion, openOtaUpdateModal, resetOtaToBuiltin
+} from './ota_updater.js';
 
 let parentUnlocked = false;
 export function isParentUnlocked() { return parentUnlocked; }
@@ -197,6 +200,8 @@ export function renderSettingsView(container, callbacks = {}) {
     const daily = getDailyLimitStatus(pet, cfg, 'dichoptic');
     const alerts = computeParentAlerts(loadSessions());
     const cld = loadCloudConfig(); const configured = isCloudConfigured(); const signedIn = isParentCloudSignedIn();
+    const isNativeOta = isNativeOtaAvailable();
+    const otaVer = getInstalledOtaVersion();
 
     container.innerHTML = `
       <div class="kl-set-wrap">
@@ -211,6 +216,18 @@ export function renderSettingsView(container, callbacks = {}) {
             : '<div class="kl-set-info" style="margin-bottom:0;">✅ Brak alertów — wszystkie sesje wyglądają stabilnie i higienicznie!</div>'}
           <div class="kl-set-info" style="margin-top:8px;margin-bottom:0;">
             ❄️ <strong>Seria & Tarcza Serii:</strong> ${pet.streakDays || 0} dni z rzędu &bull; Zapasowe Tarcze: <strong>×${pet.streakFreezes || 0}/3</strong> (1 darmowa co poniedziałek — automatycznie chroni serię przy 1–2 dniach przerwy!).
+          </div>
+        </section>
+
+        <section class="kl-set-card">
+          <h3 class="kl-set-title" style="margin-bottom:4px;">🔄 Aktualizacje Aplikacji (jak w Brawl Stars)</h3>
+          <p class="kl-set-sub">Tryb: <strong>${isNativeOta ? '📱 Natywna aplikacja Android (.apk)' : '🌐 Przeglądarka WWW'}</strong> &bull; Zainstalowana paczka: <strong>${escapeHtml(otaVer === 'builtin' ? 'Wersja bazowa (.apk)' : otaVer)}</strong></p>
+          <div class="kl-set-row">
+            <div class="kl-set-label"><strong>Pobierz nowości bezpośrednio na telefon</strong><span>Nowe Skiny, gry i poprawki z gra.przystanlogopedy.pl bez instalowania nowego .apk!</span></div>
+            <div class="kl-set-ctrl">
+              <button type="button" id="kl-ota-check" class="kl-set-btn kl-set-btn-gold">🔄 Sprawdź i Zaktualizuj</button>
+              ${isNativeOta && otaVer !== 'builtin' ? '<button type="button" id="kl-ota-reset" class="kl-set-btn">↩️ Wersja bazowa</button>' : ''}
+            </div>
           </div>
         </section>
 
@@ -306,6 +323,11 @@ export function renderSettingsView(container, callbacks = {}) {
     };
     container.querySelector('#kl-set-lock')?.addEventListener('click', () => { lockParentPanel(); render(); });
     container.querySelector('#kl-cfg-diag')?.addEventListener('click', () => openDiagnosticsModal());
+    container.querySelector('#kl-ota-check')?.addEventListener('click', () => openOtaUpdateModal());
+    container.querySelector('#kl-ota-reset')?.addEventListener('click', async () => {
+      const ok = await resetOtaToBuiltin();
+      if (!ok) { feedbackMsg = 'Nie udało się przywrócić wersji bazowej.'; render(); }
+    });
 
     const bindRange = (id, vid, suffix, key, syncCloud) => {
       const el = container.querySelector(`#${id}`); const lbl = container.querySelector(`#${vid}`);
@@ -354,7 +376,7 @@ export function renderSettingsView(container, callbacks = {}) {
       const fb = container.querySelector('#kl-set-feedback'); if (pin.length !== 4) { if (fb) fb.textContent = 'PIN musi mieć 4 cyfry.'; return; }
       saveParentConfig({ parentPin: pin }); if (inp) inp.value = ''; feedbackMsg = 'Zapisano nowy PIN.'; if (fb) fb.textContent = feedbackMsg;
     });
-    container.querySelector('#kl-cfg-export')?.addEventListener('click', () => { downloadBackupJson(); feedbackMsg = 'Pobrano kopię JSON.'; const fb = container.querySelector('#kl-set-feedback'); if (fb) fb.textContent = feedbackMsg; });
+    container.querySelector('#kl-cfg-export')?.addEventListener('click', () => { downloadBackupJson(); feedbackMsg = 'Pobieranie kopii JSON…'; const fb = container.querySelector('#kl-set-feedback'); if (fb) fb.textContent = feedbackMsg; });
   }
 
   render();
