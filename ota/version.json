@@ -1,7 +1,7 @@
 {
-  "version": "12.5.22",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.22.zip",
-  "checksum": "dc3f44383ca764ce5d8c93b9ffd2f8929da07eb9efe68bcdd0890230021f7a1c",
-  "updatedAt": "2026-12-30T23:26:14Z",
-  "notes": "Update roster.js"
+  "version": "12.5.23",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.23.zip",
+  "checksum": "5515c1b24cd41a8f90b8d3f8377282a9d4d944480a93c4986e619968ab5fa2b7",
+  "updatedAt": "2026-12-30T23:46:34Z",
+  "notes": "Update economy.js"
 }
