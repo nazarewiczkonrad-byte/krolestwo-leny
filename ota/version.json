@@ -1,7 +1,7 @@
 {
-  "version": "14.0.34",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-14.0.34.zip",
-  "checksum": "f4272f1071d3887b5b9d1fb15db769082dbc5ddccc201273168e0547aab4e9b6",
-  "updatedAt": "2026-12-30T23:57:43Z",
-  "notes": "Update skin_showcase.js"
+  "version": "14.0.36",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-14.0.36.zip",
+  "checksum": "8b36c5ee080d4890217c0537869be372cb22d290ed069deb5041cedd6fd3cde8",
+  "updatedAt": "2026-12-30T23:59:16Z",
+  "notes": "Create quests_hub.js"
 }
