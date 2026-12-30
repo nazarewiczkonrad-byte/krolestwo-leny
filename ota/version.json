@@ -1,7 +1,7 @@
 {
-  "version": "12.5.20",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.20.zip",
-  "checksum": "438d961aec2b8ca406a04d7662ebbe4f5ea8f0f29ea28ceafacbed3c6c9cc8a3",
-  "updatedAt": "2026-12-30T23:23:13Z",
-  "notes": "Delete assets/img/lena_victory.png"
+  "version": "12.5.22",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.22.zip",
+  "checksum": "dc3f44383ca764ce5d8c93b9ffd2f8929da07eb9efe68bcdd0890230021f7a1c",
+  "updatedAt": "2026-12-30T23:26:14Z",
+  "notes": "Update roster.js"
 }
