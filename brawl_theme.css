@@ -1,13 +1,21 @@
 /* ==========================================================================
-   Królestwo Leny v12.6 — SUPERCELL PREMIUM THEME (100% Polskie Znaki + Czyste Krawędzie)
-   ZERO zepsutych polskich glifów | Precyzyjny obrys | Lekkie ramki 2–2.5px
+   Królestwo Leny v12.7 — SUPERCELL PREMIUM THEME (Baloo 2 ExtraBold — 100% Polskie Znaki!)
+   Lokalny variable font lib/baloo2.ttf (wagi 400..800, pełne ĄĆĘŁŃÓŚŹŻ) | Precyzyjny obrys
    ZERO wpływu na wnętrze 33 gier (#game-stage) i czysty druk PDF A4!
    ========================================================================== */
 
+@font-face {
+  font-family: 'Baloo 2';
+  src: url('./lib/baloo2.ttf') format('truetype');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --sc-ink: #090d1f;
-  --sc-font-ui: 'Segoe UI', 'Roboto', system-ui, -apple-system, sans-serif;
-  --sc-font: 'Segoe UI', 'Roboto', system-ui, -apple-system, sans-serif;
+  --sc-font-ui: 'Baloo 2', 'Segoe UI', 'Roboto', system-ui, -apple-system, sans-serif;
+  --sc-font: 'Baloo 2', 'Segoe UI', 'Roboto', system-ui, -apple-system, sans-serif;
   --sc-blue-1: #0753e0;
   --sc-blue-2: #1c88ff;
   --sc-mag-1: #7d0fa8;
@@ -39,6 +47,8 @@
 /* === Żywe wzorzyste tła Supercell (poza Lobby pełnoekranowym) === */
 html, body {
   font-family: var(--sc-font-ui);
+  font-weight: 600;
+  font-synthesis: none;
   background-color: var(--sc-blue-1) !important;
   background-image: var(--sc-pattern), radial-gradient(circle at 50% 24%, #2ca0ff 0%, #0d63f5 52%, #0738a8 100%) !important;
   background-size: 120px 120px, 100% 100% !important;
@@ -67,25 +77,26 @@ html, body {
   animation: scPatternDrift 16s linear infinite;
 }
 
-/* === Typografia Supercell — 100% ostra, bez zalewania wnętrza cyfr i liter === */
+/* === Typografia Brawl-Like (Baloo 2 ExtraBold 800 — grubiutka, ostra, 100% polska!) === */
 .sc-txt, .bs-txt {
   font-family: var(--sc-font) !important;
-  font-weight: 900 !important;
+  font-weight: 800 !important;
+  font-synthesis: none;
   text-transform: uppercase;
   color: #ffffff;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.45px;
   text-shadow:
-    -1px -1px 0 rgba(9, 13, 31, 0.92),
-     1px -1px 0 rgba(9, 13, 31, 0.92),
-    -1px  1px 0 rgba(9, 13, 31, 0.92),
-     1px  1px 0 rgba(9, 13, 31, 0.92),
-     0   2px 0 rgba(9, 13, 31, 0.92);
+    -1.2px -1.2px 0 rgba(9, 13, 31, 0.94),
+     1.2px -1.2px 0 rgba(9, 13, 31, 0.94),
+    -1.2px  1.2px 0 rgba(9, 13, 31, 0.94),
+     1.2px  1.2px 0 rgba(9, 13, 31, 0.94),
+     0    2.2px 0 rgba(9, 13, 31, 0.94);
 }
 
 .sc-title-xl {
   font-family: var(--sc-font);
-  font-weight: 900;
-  font-style: italic;
+  font-weight: 800;
+  font-synthesis: none;
   text-transform: uppercase;
   color: #ffffff;
   letter-spacing: 0.8px;
@@ -113,8 +124,8 @@ html, body {
 
 .topbar h1 {
   font-family: var(--sc-font) !important;
-  font-weight: 900 !important;
-  font-size: 1.04rem !important;
+  font-weight: 800 !important;
+  font-size: 1.08rem !important;
   text-transform: uppercase;
   color: #ffffff !important;
   text-shadow: 0 2px 0 var(--sc-ink) !important;
@@ -153,7 +164,7 @@ html, body {
 
 .kl-gcard-title {
   font-family: var(--sc-font) !important;
-  font-weight: 900 !important;
+  font-weight: 800 !important;
   text-transform: uppercase;
   color: #ffffff !important;
   text-shadow: 0 1.5px 0 var(--sc-ink) !important;
@@ -170,7 +181,7 @@ html, body {
   position: absolute; top: -6px; right: -7px; z-index: 6;
   background: linear-gradient(180deg, #63f56e, #16a335);
   color: #ffffff; border: 2px solid var(--sc-ink); border-radius: 7px;
-  padding: 1px 6px; font-family: var(--sc-font); font-size: 0.60rem; font-weight: 900;
+  padding: 1px 6px; font-family: var(--sc-font); font-size: 0.62rem; font-weight: 800;
   text-transform: uppercase; box-shadow: 0 2px 0 rgba(9, 13, 31, 0.85);
   text-shadow: 0 1px 0 var(--sc-ink);
   animation: scRibbonWiggle 2.2s ease-in-out infinite;
@@ -189,7 +200,7 @@ html, body {
 
 /* === Segmentowe paski statystyk === */
 .sc-stat-row { display: flex; align-items: center; gap: 7px; width: 100%; }
-.sc-stat-lbl { font-family: var(--sc-font); font-size: 0.68rem; font-weight: 800; color: #fff; text-transform: uppercase; text-shadow: 0 1.5px 0 var(--sc-ink); width: 72px; text-align: left; }
+.sc-stat-lbl { font-family: var(--sc-font); font-size: 0.70rem; font-weight: 800; color: #fff; text-transform: uppercase; text-shadow: 0 1.5px 0 var(--sc-ink); width: 72px; text-align: left; }
 .sc-stat-segs { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
 .sc-stat-seg { height: 11px; border-radius: 3px; border: 1.5px solid var(--sc-ink); background: #0f172a; transform: skewX(-14deg); }
 .sc-stat-seg.on.red   { background: linear-gradient(180deg, #ff6b81, #e11d48); }
@@ -201,7 +212,7 @@ html, body {
 .kl-play-btn, .sc-btn-green {
   border: 2.5px solid var(--sc-ink) !important; border-radius: 12px !important;
   background: linear-gradient(180deg, var(--sc-green-t) 0%, var(--sc-green-b) 100%) !important;
-  color: #ffffff !important; font-family: var(--sc-font) !important; font-weight: 900 !important; text-transform: uppercase;
+  color: #ffffff !important; font-family: var(--sc-font) !important; font-weight: 800 !important; text-transform: uppercase;
   text-shadow: 0 1.5px 0 var(--sc-ink) !important;
   box-shadow: 0 4px 0 var(--sc-green-sh), inset 0 2px 0 rgba(255, 255, 255, 0.42) !important;
 }
@@ -214,7 +225,7 @@ html, body {
 .sc-btn-yellow {
   border: 2.5px solid var(--sc-ink) !important; border-radius: 12px !important;
   background: linear-gradient(180deg, var(--sc-gold-t) 0%, var(--sc-gold-m) 56%, var(--sc-gold-b) 100%) !important;
-  color: #ffffff !important; font-family: var(--sc-font) !important; font-weight: 900 !important; text-transform: uppercase;
+  color: #ffffff !important; font-family: var(--sc-font) !important; font-weight: 800 !important; text-transform: uppercase;
   text-shadow: 0 2px 0 var(--sc-ink) !important;
   box-shadow: 0 4px 0 var(--sc-gold-sh), inset 0 2.5px 0 rgba(255, 255, 255, 0.6) !important;
 }
