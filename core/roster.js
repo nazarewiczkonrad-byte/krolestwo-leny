@@ -1,10 +1,14 @@
 /**
- * Królestwo Leny v12.9 — Czysta Logika Bohaterów, Pomocników, Całościowych Skinów i Wspólnych Sztuczek
- * Usunięty Mruczek i stare zasoby po lena_idle.png | Gotowe pod modele .glb i Godot 4
+ * Królestwo Leny v14.0 — Czysta Logika Bohaterów, Pomocników, Skinów, Pucharków, Rekordów i Sztuczek
+ * Ulepszanie Mocy 1->11 za ⚡ Punkty Mocy + 🪙 Monety | Zapis w pet.roster (JSONB Supabase)
  */
 
 import { clamp, loadPetState, savePetState } from './storage.js';
-import { getUpgradeCostForPower } from './economy.js';
+import { addDropShards, addChaosDrop, addPokemonPack } from './petstate.js';
+import {
+  getUpgradeRequirements, ABILITY_UNLOCK_COSTS, RECORD_MILESTONES,
+  getTrophyRank, getNextTrophyRank
+} from './economy.js';
 
 export const RARITY_INFO = Object.freeze({
   starter:   { label: 'STARTOWY',   col: '#93c5fd', bg: '#1e3a8a', cls: 'sc-rar-rare' },
@@ -24,6 +28,7 @@ export const HEROES_CATALOG = Object.freeze([
     unlockEmeralds: 0,
     superName: 'GWIEZDNA FUZJA',
     gadgetName: 'Różowe Okulary Mocy',
+    hyperName: 'Tęczowa Hiper Aura',
     baseStats: { agility: 3, focus: 4, heart: 4 },
     skins: [
       { id: 'lena_base',  name: 'Lena Codzienna',   ico: '👧', price: 0,   rarity: 'starter',   img: './assets/img/lena_base.png' },
@@ -41,6 +46,7 @@ export const HEROES_CATALOG = Object.freeze([
     unlockEmeralds: 220,
     superName: 'TURBO WSPARCIE',
     gadgetName: 'Tarcza Rodziny',
+    hyperName: 'Złota Odwaga',
     baseStats: { agility: 3, focus: 3, heart: 5 },
     skins: [
       { id: 'tata_base',   name: 'Tata Klasyczny',  ico: '🧔', price: 0,   rarity: 'epic',      img: './assets/img/tata_base.png' },
@@ -57,6 +63,7 @@ export const HEROES_CATALOG = Object.freeze([
     unlockEmeralds: 340,
     superName: 'AURA SERCA',
     gadgetName: 'Promień Spokoju',
+    hyperName: 'Gwiazda Ciepła',
     baseStats: { agility: 4, focus: 4, heart: 5 },
     skins: [
       { id: 'mama_base',  name: 'Mama Codzienna',   ico: '👩', price: 0,   rarity: 'mythic',    img: './assets/img/mama_base.png' },
@@ -72,6 +79,7 @@ export const HEROES_CATALOG = Object.freeze([
     unlockEmeralds: 520,
     superName: 'DESZCZ EMERALDÓW',
     gadgetName: 'Kosmiczny Skok',
+    hyperName: 'Supernowa',
     baseStats: { agility: 5, focus: 5, heart: 4 },
     skins: [
       { id: 'astra_base', name: 'Księżniczka Astra', ico: '🌟', price: 0, rarity: 'legendary', img: './assets/img/astra_base.png' }
@@ -90,6 +98,7 @@ export const HELPERS_CATALOG = Object.freeze([
     unlockEmeralds: 0,
     superName: 'RADOSNY SKOK',
     gadgetName: 'Biały Piorun',
+    hyperName: 'Błyskawica Przyjaźni',
     baseStats: { agility: 4, focus: 3, heart: 5 },
     skins: [
       { id: 'piorun_base',   name: 'Piorun Naturalny',  ico: '🐶', price: 0,   rarity: 'starter',   img: './assets/img/piorun_base.png' },
@@ -108,6 +117,7 @@ export const HELPERS_CATALOG = Object.freeze([
     unlockEmeralds: 140,
     superName: 'SPRĘŻYSTY SUS',
     gadgetName: 'Uszy Radaru',
+    hyperName: 'Turbo Marchewka',
     baseStats: { agility: 5, focus: 3, heart: 3 },
     skins: [
       { id: 'kicaj_base',   name: 'Króliczek Kicaj', ico: '🐰', price: 0,   rarity: 'rare', img: './assets/img/kicaj_base.png' },
@@ -124,6 +134,7 @@ export const HELPERS_CATALOG = Object.freeze([
     unlockEmeralds: 260,
     superName: 'OGNISTY OGON',
     gadgetName: 'Złoty Refleks',
+    hyperName: 'Kometa Lasu',
     baseStats: { agility: 5, focus: 4, heart: 3 },
     skins: [
       { id: 'lisek_base', name: 'Lisek Iskierka', ico: '🦊', price: 0,   rarity: 'epic',      img: './assets/img/lisek_base.png' },
@@ -140,6 +151,7 @@ export const HELPERS_CATALOG = Object.freeze([
     unlockEmeralds: 480,
     superName: 'SZMARAGDOWY LOT',
     gadgetName: 'Smocze Iskry',
+    hyperName: 'Przebudzenie Smoka',
     baseStats: { agility: 5, focus: 5, heart: 5 },
     skins: [
       { id: 'smoczek_base',   name: 'Smoczek Emerald',  ico: '🐲', price: 0,   rarity: 'legendary', img: './assets/img/smoczek_base.png' },
@@ -149,52 +161,11 @@ export const HELPERS_CATALOG = Object.freeze([
 ]);
 
 export const PAIR_TRICKS_CATALOG = Object.freeze([
-  {
-    id: 'duo_wave',
-    name: 'Wspólne Machanie',
-    shortName: 'Machanie',
-    ico: '👋',
-    priceCoins: 0,
-    rarity: 'starter',
-    durationMs: 1550
-  },
-  {
-    id: 'pet_helper',
-    name: 'Pogłaszcz Pupila',
-    shortName: 'Głaskanie',
-    ico: '🤍',
-    priceCoins: 120,
-    rarity: 'rare',
-    durationMs: 2250,
-    useHelperAcc: true
-  },
-  {
-    id: 'high_paw',
-    name: 'Przybij Łapkę',
-    shortName: 'Piątka',
-    ico: '🖐️',
-    priceCoins: 240,
-    rarity: 'epic',
-    durationMs: 1750
-  },
-  {
-    id: 'duo_dance',
-    name: 'Wspólny Taniec',
-    shortName: 'Taniec',
-    ico: '💃',
-    priceCoins: 380,
-    rarity: 'mythic',
-    durationMs: 2400
-  },
-  {
-    id: 'super_pose',
-    name: 'Super Poza',
-    shortName: 'Super Poza',
-    ico: '⭐',
-    priceCoins: 550,
-    rarity: 'legendary',
-    durationMs: 2100
-  }
+  { id: 'duo_wave',   name: 'Wspólne Machanie', shortName: 'Machanie',   ico: '👋', priceCoins: 0,   rarity: 'starter',   durationMs: 1550 },
+  { id: 'pet_helper', name: 'Pogłaszcz Pupila', shortName: 'Głaskanie',  ico: '🤍', priceCoins: 120, rarity: 'rare',      durationMs: 2250, useHelperAcc: true },
+  { id: 'high_paw',   name: 'Przybij Łapkę',    shortName: 'Piątka',     ico: '🖐️', priceCoins: 240, rarity: 'epic',      durationMs: 1750 },
+  { id: 'duo_dance',  name: 'Wspólny Taniec',   shortName: 'Taniec',     ico: '💃', priceCoins: 380, rarity: 'mythic',    durationMs: 2400 },
+  { id: 'super_pose', name: 'Super Poza',       shortName: 'Super Poza', ico: '⭐', priceCoins: 550, rarity: 'legendary', durationMs: 2100 }
 ]);
 
 export function getCatalogByGroup(group) {
@@ -213,19 +184,37 @@ export function getCharState(pet, group, id) {
   if (!raw) {
     return {
       unlocked: Boolean(meta && meta.unlockEmeralds === 0),
-      power: 1,
-      skin: defSkin,
-      ownedSkins: [defSkin]
+      power: 1, skin: defSkin, ownedSkins: [defSkin],
+      trophies: 0, bestTrophies: 0, winStreak: 0, wins: 0, prestige: 0,
+      gadget: false, starPower: false, hyperAura: false
     };
   }
   const ownedSkins = Array.isArray(raw.ownedSkins) && raw.ownedSkins.length ? [...new Set(raw.ownedSkins)] : [defSkin];
   if (!ownedSkins.includes(defSkin)) ownedSkins.unshift(defSkin);
+  const trophies = Math.max(0, Math.floor(Number(raw.trophies) || 0));
   return {
     unlocked: Boolean(raw.unlocked),
     power: Math.round(clamp(raw.power, 1, 11, 1)),
     skin: ownedSkins.includes(raw.skin) ? raw.skin : defSkin,
-    ownedSkins
+    ownedSkins,
+    trophies,
+    bestTrophies: Math.max(trophies, Math.floor(Number(raw.bestTrophies) || 0)),
+    winStreak: Math.max(0, Math.floor(Number(raw.winStreak) || 0)),
+    wins: Math.max(0, Math.floor(Number(raw.wins) || 0)),
+    prestige: Math.max(0, Math.floor(Number(raw.prestige) || 0)),
+    gadget: Boolean(raw.gadget),
+    starPower: Boolean(raw.starPower),
+    hyperAura: Boolean(raw.hyperAura)
   };
+}
+
+export function getCharacterRankInfo(trophies = 0) {
+  const rank = getTrophyRank(trophies);
+  const next = getNextTrophyRank(trophies);
+  const min = rank.min;
+  const max = next ? next.min : Math.max(1000, trophies);
+  const pct = next ? Math.min(100, Math.round(((trophies - min) / Math.max(1, max - min)) * 100)) : 100;
+  return { rank, next, min, max, pct };
 }
 
 export function getActiveHeroAndHelper(pet = loadPetState()) {
@@ -242,8 +231,7 @@ export function getActiveHeroAndHelper(pet = loadPetState()) {
 
 export function countGroupOwned(pet, group) {
   const list = getCatalogByGroup(group);
-  const own = list.filter((c) => getCharState(pet, group, c.id).unlocked).length;
-  return { own, tot: list.length };
+  return { own: list.filter((c) => getCharState(pet, group, c.id).unlocked).length, tot: list.length };
 }
 
 export function selectActiveCharacter(group, id) {
@@ -256,9 +244,7 @@ export function selectActiveCharacter(group, id) {
     pet.roster.activeHelper = id;
     const meta = getCharMeta('helpers', id);
     if (meta) pet.petName = meta.name;
-  } else {
-    pet.roster.activeHero = id;
-  }
+  } else pet.roster.activeHero = id;
   return { ok: true, pet: savePetState(pet, true) };
 }
 
@@ -281,12 +267,53 @@ export function upgradeCharacterPower(group, id) {
   const pet = loadPetState();
   const st = getCharState(pet, group, id);
   if (!st.unlocked || st.power >= 11) return { ok: false, reason: 'max_or_locked', pet };
-  const cost = getUpgradeCostForPower(st.power);
-  if (cost === null || (pet.coins || 0) < cost) return { ok: false, reason: 'no_coins', pet, cost };
-  pet.coins -= cost;
+  const req = getUpgradeRequirements(st.power);
+  if (!req) return { ok: false, reason: 'max_or_locked', pet };
+  if ((pet.powerPoints || 0) < req.pp) return { ok: false, reason: 'no_pp', pet, cost: req.coins, ppCost: req.pp };
+  if ((pet.coins || 0) < req.coins) return { ok: false, reason: 'no_coins', pet, cost: req.coins, ppCost: req.pp };
+  pet.powerPoints -= req.pp;
+  pet.coins -= req.coins;
   const key = group === 'helpers' ? 'helpers' : 'heroes';
   pet.roster[key][id] = { ...st, power: st.power + 1 };
-  return { ok: true, newPower: st.power + 1, cost, pet: savePetState(pet, true) };
+  return { ok: true, newPower: st.power + 1, cost: req.coins, ppCost: req.pp, pet: savePetState(pet, true) };
+}
+
+export function unlockCharacterAbility(group, id, slot) {
+  const rule = ABILITY_UNLOCK_COSTS[slot];
+  if (!rule) return { ok: false, reason: 'bad_slot' };
+  const pet = loadPetState();
+  const st = getCharState(pet, group, id);
+  if (!st.unlocked || st[slot]) return { ok: false, reason: 'already_or_locked', pet };
+  if (st.power < rule.minPower) return { ok: false, reason: 'low_power', minPower: rule.minPower, pet };
+  if ((pet.coins || 0) < rule.coins) return { ok: false, reason: 'no_coins', cost: rule.coins, pet };
+  pet.coins -= rule.coins;
+  const key = group === 'helpers' ? 'helpers' : 'heroes';
+  pet.roster[key][id] = { ...st, [slot]: true };
+  return { ok: true, slot, cost: rule.coins, pet: savePetState(pet, true) };
+}
+
+export function getUnclaimedRecordsForChar(pet, group, id) {
+  const st = getCharState(pet, group, id);
+  const claimed = new Set(pet?.recordsClaimed || []);
+  return RECORD_MILESTONES.filter((m) => st.wins >= m.wins && !claimed.has(`${id}:${m.wins}`));
+}
+
+export function claimRecordMilestone(group, id, winsTarget) {
+  const m = RECORD_MILESTONES.find((x) => x.wins === Number(winsTarget));
+  if (!m) return null;
+  const pet = loadPetState();
+  const st = getCharState(pet, group, id);
+  const key = `${id}:${m.wins}`;
+  if (st.wins < m.wins || (pet.recordsClaimed || []).includes(key)) return null;
+  pet.recordsClaimed.push(key);
+  pet.coins = (pet.coins || 0) + (m.coins || 0);
+  pet.powerPoints = (pet.powerPoints || 0) + (m.pp || 0);
+  if (m.emeralds) pet.emeralds = (pet.emeralds || 0) + m.emeralds;
+  savePetState(pet, true);
+  if (m.drop) addDropShards(7, { level: 7, stars: 3 });
+  if (m.chaos) addChaosDrop(`record_${id}`);
+  if (m.pack) addPokemonPack(m.pack);
+  return { milestone: m, pet: loadPetState() };
 }
 
 export function unlockOrEquipSkin(group, id, skinId) {
@@ -313,9 +340,7 @@ export function getPairTrickMeta(trickId) {
 
 export function getPairTrickDisplayName(trick, helperMeta = null) {
   if (!trick) return 'Wspólna Sztuczka';
-  if (trick.useHelperAcc && helperMeta) {
-    return `Pogłaszcz ${helperMeta.accName || helperMeta.name}`;
-  }
+  if (trick.useHelperAcc && helperMeta) return `Pogłaszcz ${helperMeta.accName || helperMeta.name}`;
   return trick.name;
 }
 
@@ -345,9 +370,7 @@ export function unlockPairTrick(trickId) {
     pet.roster.activePairTrick = trickId;
     return { ok: true, bought: false, trick: meta, pet: savePetState(pet, true) };
   }
-  if ((pet.coins || 0) < meta.priceCoins) {
-    return { ok: false, reason: 'no_coins', cost: meta.priceCoins, pet };
-  }
+  if ((pet.coins || 0) < meta.priceCoins) return { ok: false, reason: 'no_coins', cost: meta.priceCoins, pet };
   pet.coins -= meta.priceCoins;
   pet.roster.unlockedPairTricks = [...st.unlocked, trickId];
   pet.roster.activePairTrick = trickId;
