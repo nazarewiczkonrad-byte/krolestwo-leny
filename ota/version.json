@@ -1,7 +1,7 @@
 {
-  "version": "12.5.27",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.27.zip",
-  "checksum": "26c00931ff6f47e2ed9d935f4e603b93dc4ca877e87be8bf11964e3b9c20e79e",
-  "updatedAt": "2026-12-30T23:51:29Z",
-  "notes": "Update wardrobe_grid.js"
+  "version": "12.5.28",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.28.zip",
+  "checksum": "94edeb9d662034647d516f54b01c5956fbbee87406aed73fde7ac71c610d6cee",
+  "updatedAt": "2026-12-30T23:51:55Z",
+  "notes": "Create pokemon_binder.js"
 }
