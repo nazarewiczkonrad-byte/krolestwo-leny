@@ -1,9 +1,10 @@
 /**
- * Królestwo Leny v11.3 — Silnik 2.5D „LIVE CHROMA VIDEO + TOY-BOX PHYSICS”
- * Pełna klatka bez ucinania (overflow:visible + auto aspect-ratio) | 100% cisza
+ * Królestwo Leny v12.3 — Silnik 2.5D „LIVE BOHATER + POMOCNIK + TOY-BOX PHYSICS”
+ * Dynamiczna para z core/roster.js | Auto wycinanie tła (#FFFFFF i #E5E7EB!) | WebGL Chroma-Key | 100% cisza
  */
 
 import { clamp } from './storage.js';
+import { getActiveHeroAndHelper } from './roster.js';
 import { pauseAllThreeViewports } from './three_engine.js';
 import { createChromaVideoLayer } from './chroma_video.js';
 
@@ -32,7 +33,11 @@ function loadImageEl(src) {
   });
 }
 
-function removeOuterWhiteBackground(img) {
+/**
+ * Wycina jednolite jasne tło (#FFFFFF lub #E5E7EB z Nano Banana!) metodą BFS od 4 krawędzi.
+ * Nie rusza białych trampek, białek oczu ani białego futerka Pioruna (oddzielonych obrysem!).
+ */
+function removeOuterLightBackground(img) {
   const maxDim = 960;
   const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
   const w = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
@@ -49,16 +54,28 @@ function removeOuterWhiteBackground(img) {
 
   const d = imgData.data;
   const corners = [0, w - 1, (h - 1) * w, (h - 1) * w + (w - 1)];
-  let transp = 0;
-  for (let i = 0; i < corners.length; i += 1) { if (d[corners[i] * 4 + 3] < 245) transp += 1; }
+  let transp = 0; let bgR = 0; let bgG = 0; let bgB = 0;
+  for (let i = 0; i < corners.length; i += 1) {
+    const o = corners[i] * 4;
+    if (d[o + 3] < 245) transp += 1;
+    bgR += d[o]; bgG += d[o + 1]; bgB += d[o + 2];
+  }
   if (transp >= 2) return { url: img.src, canvas: cv };
+  bgR = Math.round(bgR / 4); bgG = Math.round(bgG / 4); bgB = Math.round(bgB / 4);
+  const bgLum = (bgR + bgG + bgB) / 3;
+  const bgSat = Math.max(bgR, bgG, bgB) - Math.min(bgR, bgG, bgB);
+  // Jeśli narożniki nie są neutralnym jasnym tłem, zostawiamy oryginał
+  if (bgLum < 188 || bgSat > 32) return { url: img.src, canvas: cv };
 
-  const isBgWhite = (idx) => {
+  const isBgPixel = (idx) => {
     const o = idx * 4;
     if (d[o + 3] < 20) return true;
     const r = d[o]; const g = d[o + 1]; const b = d[o + 2];
-    return r >= 230 && g >= 230 && b >= 230 && (Math.max(r, g, b) - Math.min(r, g, b)) <= 28;
+    const diff = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
+    const sat = Math.max(r, g, b) - Math.min(r, g, b);
+    return diff <= 52 && sat <= 34;
   };
+
   const total = w * h;
   const visited = new Uint8Array(total);
   const queue = new Int32Array(total);
@@ -66,7 +83,7 @@ function removeOuterWhiteBackground(img) {
   const push = (x, y) => {
     if (x < 0 || x >= w || y < 0 || y >= h) return;
     const idx = y * w + x;
-    if (visited[idx] || !isBgWhite(idx)) return;
+    if (visited[idx] || !isBgPixel(idx)) return;
     visited[idx] = 1; queue[tail++] = idx;
   };
   for (let x = 0; x < w; x += 1) { push(x, 0); push(x, h - 1); }
@@ -86,9 +103,11 @@ function removeOuterWhiteBackground(img) {
       if (visited[idx]) continue;
       if (!(visited[idx - 1] || visited[idx + 1] || visited[idx - w] || visited[idx + w])) continue;
       const o = idx * 4;
-      const lum = (d[o] + d[o + 1] + d[o + 2]) / 3;
+      const diff = Math.abs(d[o] - bgR) + Math.abs(d[o + 1] - bgG) + Math.abs(d[o + 2] - bgB);
       const sat = Math.max(d[o], d[o + 1], d[o + 2]) - Math.min(d[o], d[o + 1], d[o + 2]);
-      if (lum > 205 && sat < 38) d[o + 3] = Math.round(d[o + 3] * clamp((245 - lum) / 40, 0.12, 1, 1));
+      if (diff < 92 && sat < 40) {
+        d[o + 3] = Math.round(d[o + 3] * clamp((diff - 35) / 57, 0.14, 1, 1));
+      }
     }
   }
   ctx.putImageData(imgData, 0, 0);
@@ -98,10 +117,11 @@ function removeOuterWhiteBackground(img) {
 }
 
 export function getCleanSpriteUrl(src) {
+  if (!src) return Promise.resolve(null);
   if (spriteCache.has(src)) return spriteCache.get(src);
   const p = loadImageEl(src).then((img) => {
     if (!img) return null;
-    const cleaned = removeOuterWhiteBackground(img);
+    const cleaned = removeOuterLightBackground(img);
     rawImageCache.set(src, cleaned.canvas || img);
     return cleaned.url;
   });
@@ -155,10 +175,11 @@ function ensureStage25DStyles() {
     .s25-rig.mood-night { filter:brightness(0.92) saturate(1.06) drop-shadow(0 -2px 14px rgba(125,211,252,0.44)); }
     .s25-rig.mood-sleep { filter:brightness(0.78) saturate(0.84) drop-shadow(0 -2px 8px rgba(125,211,252,0.2)); }
     .s25-layer { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:center bottom; pointer-events:none; transition:opacity 240ms ease-out; will-change:opacity; }
-    /* Wideo wyśrodkowane z pełną, nieuciętą proporcją (9:16, 1:1 i 16:9!) */
     .s25-layer.vid { inset:auto; bottom:0; left:50%; height:100%; width:auto; max-width:none; transform:translateX(-50%); transform-origin:50% 94%; }
     .s25-layer.hidden { opacity:0; }
     .s25-layer.shown { opacity:1; }
+    .s25-badge-fb { position:absolute; inset:14% 12% 10%; border-radius:50%; background:radial-gradient(circle at 35% 30%, #ffe84d, #e88d12); border:4px solid #090d1f; box-shadow:0 7px 0 #090d1f; display:flex; align-items:center; justify-content:center; font-size:clamp(3.2rem, 11vh, 5.2rem); pointer-events:none; }
+    .s25-badge-fb.pet { inset:10%; font-size:clamp(2rem, 7vh, 3.2rem); background:radial-gradient(circle at 35% 30%, #5ce1ff, #1d64e8); }
     .s25-flash { position:absolute; inset:8%; border-radius:50%; pointer-events:none; opacity:0; background:radial-gradient(circle, rgba(255,255,255,0.68) 0%, rgba(255,236,128,0.25) 45%, rgba(255,255,255,0) 72%); mix-blend-mode:screen; transition:opacity 180ms ease; }
     .s25-flash.on { opacity:0.85; }
     .s25-pop-ico { position:absolute; font-size:clamp(1.35rem,3.2vw,1.95rem); pointer-events:none; z-index:8; animation:s25FloatUp 1.05s cubic-bezier(.15,.85,.35,1) forwards; filter:drop-shadow(0 3px 0 rgba(9,13,31,.45)); }
@@ -175,27 +196,21 @@ export function mountStage25D(host, callbacks = {}) {
 
   let destroyed = false;
   let rafId = 0;
-  let happyTimer = 0;
-  let comboTimer = 0;
-  let pointerX = 0; let pointerY = 0;
-  let smoothX = 0; let smoothY = 0;
-  let activePose = 'idle';
-  let lastMoodKey = '';
-  let clock = 0;
-  let zzzTimer = 0;
-  let rubbing = false;
-  let lastRubFx = 0;
+  let happyTimer = 0; let comboTimer = 0;
+  let pointerX = 0; let pointerY = 0; let smoothX = 0; let smoothY = 0;
+  let activePose = 'idle'; let lastMoodKey = '';
+  let clock = 0; let zzzTimer = 0; let rubbing = false; let lastRubFx = 0;
   let spinMode = null; let spinT = 0;
+  let rosterSignature = '';
 
-  let vidIdle = null;
-  let vidHappy = null;
-  let vidPet = null;
+  let vidIdle = null; let vidHappy = null; let vidPet = null;
+  let heroImgActiveKey = STAGE_ASSETS.lenaIdle;
+  let petImgActiveKey = STAGE_ASSETS.mruczekIdle;
 
   const hY = makeSpring(250, 14);
   const hSx = makeSpring(310, 15); hSx.v = 1; hSx.target = 1;
   const hSy = makeSpring(310, 15); hSy.v = 1; hSy.target = 1;
-  const hRot = makeSpring(210, 13);
-  const hX = makeSpring(190, 14);
+  const hRot = makeSpring(210, 13); const hX = makeSpring(190, 14);
 
   const pY = makeSpring(270, 14);
   const pSx = makeSpring(330, 15); pSx.v = 1; pSx.target = 1;
@@ -210,21 +225,23 @@ export function mountStage25D(host, callbacks = {}) {
       <div class="s25-vignette"></div>
       <div class="s25-stage" id="s25-stage">
         <div class="s25-actors">
-          <div class="s25-hero-wrap" id="s25-hero" role="button" aria-label="Lena">
+          <div class="s25-hero-wrap" id="s25-hero" role="button" aria-label="Bohater">
             <div class="s25-shadow" id="s25-hero-shadow"></div>
             <div class="s25-ring" id="s25-hero-ring"></div>
             <div class="s25-rig mood-sunset" id="s25-hero-rig">
               <div class="s25-flash" id="s25-hero-flash"></div>
-              <img class="s25-layer shown" id="s25-img-idle" alt="Lena" draggable="false" />
-              <img class="s25-layer hidden" id="s25-img-happy" alt="Lena uśmiechnięta" draggable="false" />
+              <div class="s25-badge-fb hidden" id="s25-hero-fb">👧</div>
+              <img class="s25-layer shown" id="s25-img-idle" alt="Bohater" draggable="false" />
+              <img class="s25-layer hidden" id="s25-img-happy" alt="Bohater radość" draggable="false" />
               <canvas class="s25-layer vid hidden" id="s25-vid-idle"></canvas>
               <canvas class="s25-layer vid hidden" id="s25-vid-happy"></canvas>
             </div>
           </div>
-          <div class="s25-pet-wrap" id="s25-pet" role="button" aria-label="Mruczek">
+          <div class="s25-pet-wrap" id="s25-pet" role="button" aria-label="Pomocnik">
             <div class="s25-shadow pet" id="s25-pet-shadow"></div>
             <div class="s25-rig mood-sunset" id="s25-pet-rig">
-              <img class="s25-layer shown" id="s25-pet-img" alt="Mruczek" draggable="false" />
+              <div class="s25-badge-fb pet hidden" id="s25-pet-fb">🐶</div>
+              <img class="s25-layer shown" id="s25-pet-img" alt="Pomocnik" draggable="false" />
               <canvas class="s25-layer vid hidden" id="s25-vid-pet"></canvas>
             </div>
           </div>
@@ -242,6 +259,7 @@ export function mountStage25D(host, callbacks = {}) {
   const heroShadow = host.querySelector('#s25-hero-shadow');
   const heroRing = host.querySelector('#s25-hero-ring');
   const heroFlash = host.querySelector('#s25-hero-flash');
+  const heroFb = host.querySelector('#s25-hero-fb');
   const imgIdle = host.querySelector('#s25-img-idle');
   const imgHappy = host.querySelector('#s25-img-happy');
   const cvVidIdle = host.querySelector('#s25-vid-idle');
@@ -249,6 +267,7 @@ export function mountStage25D(host, callbacks = {}) {
   const petWrap = host.querySelector('#s25-pet');
   const petRig = host.querySelector('#s25-pet-rig');
   const petShadow = host.querySelector('#s25-pet-shadow');
+  const petFb = host.querySelector('#s25-pet-fb');
   const petImg = host.querySelector('#s25-pet-img');
   const cvVidPet = host.querySelector('#s25-vid-pet');
   const fxCanvas = host.querySelector('#s25-fx-cv');
@@ -260,27 +279,116 @@ export function mountStage25D(host, callbacks = {}) {
     el.classList.toggle('hidden', !on);
   };
 
+  const destroyVideos = () => {
+    vidIdle?.destroy(); vidIdle = null;
+    vidHappy?.destroy(); vidHappy = null;
+    vidPet?.destroy(); vidPet = null;
+  };
+
   const applyPoseLayers = () => {
     const useHappy = activePose === 'happy';
+    const hasHeroImg = Boolean(imgIdle.getAttribute('src'));
     const hasIdleVid = vidIdle?.isReady();
     const hasHappyVid = vidHappy?.isReady();
 
+    setShow(heroFb, !hasHeroImg && !hasIdleVid);
     if (useHappy) {
-      setShow(cvVidIdle, false);
-      setShow(imgIdle, false);
+      setShow(cvVidIdle, false); setShow(imgIdle, false);
       setShow(cvVidHappy, Boolean(hasHappyVid));
-      setShow(imgHappy, !hasHappyVid);
+      setShow(imgHappy, !hasHappyVid && hasHeroImg);
       vidIdle?.setVisible(false);
       if (hasHappyVid) { vidHappy.setVisible(true); vidHappy.restart(); }
     } else {
-      setShow(cvVidHappy, false);
-      setShow(imgHappy, false);
+      setShow(cvVidHappy, false); setShow(imgHappy, false);
       setShow(cvVidIdle, Boolean(hasIdleVid));
-      setShow(imgIdle, !hasIdleVid);
+      setShow(imgIdle, !hasIdleVid && hasHeroImg);
       vidHappy?.setVisible(false);
       if (hasIdleVid) vidIdle.setVisible(true);
     }
+
+    const hasPetVid = vidPet?.isReady();
+    const hasPetImg = Boolean(petImg.getAttribute('src'));
+    setShow(petFb, !hasPetImg && !hasPetVid);
+    setShow(cvVidPet, Boolean(hasPetVid));
+    setShow(petImg, !hasPetVid && hasPetImg);
   };
+
+  async function syncActiveRoster(force = false) {
+    if (destroyed) return;
+    const pet = callbacks.getPetState?.();
+    const { heroMeta, heroSkin, helperMeta, helperSkin } = getActiveHeroAndHelper(pet);
+    const sig = `${heroMeta.id}:${heroSkin.id}|${helperMeta.id}:${helperSkin.id}`;
+    if (!force && sig === rosterSignature) return;
+    rosterSignature = sig;
+
+    destroyVideos();
+    heroFb.textContent = heroSkin.ico || heroMeta.ico;
+    petFb.textContent = helperSkin.ico || helperMeta.ico;
+
+    // 1) Bohater: najpierw sprawdzamy docelowy obrazek (np. NOWĄ lena_base.png w różowych okularach!)
+    const primaryHero = await getCleanSpriteUrl(heroSkin.img);
+    if (destroyed) return;
+    let heroUrl = primaryHero;
+    let usedFallbackLena = false;
+    if (!heroUrl && heroSkin.fallbackImg) {
+      heroUrl = await getCleanSpriteUrl(heroSkin.fallbackImg);
+      usedFallbackLena = Boolean(heroUrl && heroSkin.fallbackImg === STAGE_ASSETS.lenaIdle);
+    }
+    if (destroyed) return;
+
+    if (heroUrl) {
+      heroImgActiveKey = primaryHero ? heroSkin.img : heroSkin.fallbackImg;
+      imgIdle.src = heroUrl;
+      const happyCandidate = usedFallbackLena ? STAGE_ASSETS.lenaHappy : null;
+      const happyUrl = happyCandidate ? await getCleanSpriteUrl(happyCandidate) : null;
+      imgHappy.src = happyUrl || heroUrl;
+    } else {
+      imgIdle.removeAttribute('src');
+      imgHappy.removeAttribute('src');
+    }
+
+    // Wideo Chroma-Key dla Bohatera uruchamiamy tylko gdy pasuje do aktualnego skina
+    // (nie przykrywamy nowej lena_base.png starym filmem z czerwoną kurtką!)
+    const shouldUseLegacyLenaVid = (heroSkin.id === 'lena_hero') || (heroSkin.id === 'lena_base' && usedFallbackLena);
+    if (shouldUseLegacyLenaVid) {
+      vidIdle = createChromaVideoLayer(cvVidIdle, {
+        src: STAGE_ASSETS.vidLenaIdle, keyColor: 'green', keyLow: 0.08, keyHigh: 0.25,
+        onReady: () => { if (!destroyed) applyPoseLayers(); }
+      });
+      vidHappy = createChromaVideoLayer(cvVidHappy, {
+        src: STAGE_ASSETS.vidLenaHappy, keyColor: 'green', keyLow: 0.08, keyHigh: 0.25,
+        onReady: () => { if (!destroyed && activePose === 'happy') applyPoseLayers(); }
+      });
+    }
+
+    // 2) Pomocnik: np. NOWY piorun_base.png lub żywy mruczek_idle.mp4!
+    const primaryPet = await getCleanSpriteUrl(helperSkin.img);
+    if (destroyed) return;
+    let petUrl = primaryPet;
+    let usedFallbackMruczek = false;
+    if (!petUrl && helperSkin.fallbackImg) {
+      petUrl = await getCleanSpriteUrl(helperSkin.fallbackImg);
+      usedFallbackMruczek = Boolean(petUrl && helperSkin.fallbackImg === STAGE_ASSETS.mruczekIdle);
+    }
+    if (destroyed) return;
+
+    if (petUrl) {
+      petImgActiveKey = primaryPet ? helperSkin.img : helperSkin.fallbackImg;
+      petImg.src = petUrl;
+    } else {
+      petImg.removeAttribute('src');
+    }
+
+    const shouldUseMruczekVid = (helperSkin.id === 'mruczek_base') || (helperSkin.id === 'piorun_base' && usedFallbackMruczek);
+    if (shouldUseMruczekVid) {
+      vidPet = createChromaVideoLayer(cvVidPet, {
+        src: STAGE_ASSETS.vidMruczekIdle, keyColor: 'magenta', keyLow: 0.1, keyHigh: 0.26,
+        onReady: () => { if (!destroyed) applyPoseLayers(); }
+      });
+    }
+
+    applyPoseLayers();
+  }
 
   const motes = Array.from({ length: 24 }, (_, i) => ({
     x: Math.random(), y: Math.random(), r: 1.8 + Math.random() * 3.2,
@@ -292,8 +400,7 @@ export function mountStage25D(host, callbacks = {}) {
   const drawStar = (ctx, x, y, r, rot) => {
     ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.beginPath();
     for (let i = 0; i < 8; i += 1) {
-      const rr = i % 2 === 0 ? r : r * 0.42;
-      const a = (i * Math.PI) / 4;
+      const rr = i % 2 === 0 ? r : r * 0.42; const a = (i * Math.PI) / 4;
       if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
       else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
     }
@@ -319,8 +426,7 @@ export function mountStage25D(host, callbacks = {}) {
 
   const spawnDomEmoji = (targetEl, emoji, offsetX = 0) => {
     if (!targetEl || !rootEl) return;
-    const tr = targetEl.getBoundingClientRect();
-    const rr = rootEl.getBoundingClientRect();
+    const tr = targetEl.getBoundingClientRect(); const rr = rootEl.getBoundingClientRect();
     if (!rr.width || !rr.height) return;
     const el = document.createElement('span');
     el.className = 's25-pop-ico'; el.textContent = emoji;
@@ -369,41 +475,12 @@ export function mountStage25D(host, callbacks = {}) {
     if (id === 'juggle') spawnBurst(0.48, 0.34, 16, 'star');
   };
 
-  Promise.all([
-    loadImageEl(STAGE_ASSETS.bgPortal),
-    getCleanSpriteUrl(STAGE_ASSETS.lenaIdle),
-    getCleanSpriteUrl(STAGE_ASSETS.lenaHappy),
-    getCleanSpriteUrl(STAGE_ASSETS.mruczekIdle)
-  ]).then(([bgImg, cIdle, cHappy, cPet]) => {
+  loadImageEl(STAGE_ASSETS.bgPortal).then((bgImg) => {
     if (destroyed) return;
-    if (!cIdle || !bgImg) { callbacks.onFallbackTo3D?.(); return; }
+    if (!bgImg) { callbacks.onFallbackTo3D?.(); return; }
     rawImageCache.set(STAGE_ASSETS.bgPortal, bgImg);
     bgEl.style.backgroundImage = `url("${STAGE_ASSETS.bgPortal}")`;
-    imgIdle.src = cIdle;
-    imgHappy.src = cHappy || cIdle;
-    if (cPet) { petImg.src = cPet; petWrap.style.display = 'flex'; }
-    else petWrap.style.display = 'none';
-    applyPoseLayers();
-  });
-
-  vidIdle = createChromaVideoLayer(cvVidIdle, {
-    src: STAGE_ASSETS.vidLenaIdle,
-    keyColor: 'green', keyLow: 0.08, keyHigh: 0.25,
-    onReady: () => { if (!destroyed) applyPoseLayers(); }
-  });
-  vidHappy = createChromaVideoLayer(cvVidHappy, {
-    src: STAGE_ASSETS.vidLenaHappy,
-    keyColor: 'green', keyLow: 0.08, keyHigh: 0.25,
-    onReady: () => { if (!destroyed && activePose === 'happy') applyPoseLayers(); }
-  });
-  vidPet = createChromaVideoLayer(cvVidPet, {
-    src: STAGE_ASSETS.vidMruczekIdle,
-    keyColor: 'magenta', keyLow: 0.1, keyHigh: 0.26,
-    onReady: () => {
-      if (destroyed) return;
-      setShow(petImg, false);
-      setShow(cvVidPet, true);
-    }
+    syncActiveRoster(true);
   });
 
   heroWrap.addEventListener('pointerdown', (e) => {
@@ -552,8 +629,9 @@ export function mountStage25D(host, callbacks = {}) {
   rafId = window.requestAnimationFrame(tick);
 
   return {
+    refreshRoster() { syncActiveRoster(false); },
     triggerTrick,
-    triggerSkinShowcase() { triggerHeroJoy({ durationMs: 1850, emoji: '✨', big: true }); triggerPetBounce(true); },
+    triggerSkinShowcase() { syncActiveRoster(false); triggerHeroJoy({ durationMs: 1850, emoji: '✨', big: true }); triggerPetBounce(true); },
     triggerCelebration(_kind = 'levelup', emoji = '🎉') { triggerHeroJoy({ durationMs: 2000, emoji, big: true }); spawnBurst(0.5, 0.42, 20, 'star'); },
     triggerPlantBloom() { triggerHeroJoy({ durationMs: 1850, emoji: '🌸', big: true }); spawnBurst(0.5, 0.45, 16, 'star'); },
     triggerBoxOpen(emoji = '🧁') { triggerHeroJoy({ durationMs: 1850, emoji, big: true }); spawnBurst(0.5, 0.45, 18, 'star'); },
@@ -577,12 +655,12 @@ export function mountStage25D(host, callbacks = {}) {
         } else { ctx.fillStyle = '#0d47d9'; ctx.fillRect(0, 0, w, h); }
         const drewHeroVid = (activePose === 'happy' ? vidHappy?.drawToCtx : vidIdle?.drawToCtx)?.(ctx, w * 0.22, h * 0.04, 460, 460);
         if (!drewHeroVid) {
-          const hImg = rawImageCache.get(activePose === 'happy' ? STAGE_ASSETS.lenaHappy : STAGE_ASSETS.lenaIdle) || rawImageCache.get(STAGE_ASSETS.lenaIdle);
+          const hImg = rawImageCache.get(heroImgActiveKey) || rawImageCache.get(STAGE_ASSETS.lenaIdle);
           if (hImg) ctx.drawImage(hImg, w * 0.25, h * 0.08, 410, 410);
         }
         const drewPetVid = vidPet?.drawToCtx?.(ctx, w * 0.56, h * 0.44, 195, 195);
         if (!drewPetVid) {
-          const pImg = rawImageCache.get(STAGE_ASSETS.mruczekIdle);
+          const pImg = rawImageCache.get(petImgActiveKey) || rawImageCache.get(STAGE_ASSETS.mruczekIdle);
           if (pImg) ctx.drawImage(pImg, w * 0.56, h * 0.45, 190, 190);
         }
         return cv.toDataURL('image/png');
@@ -591,9 +669,8 @@ export function mountStage25D(host, callbacks = {}) {
     destroy() {
       destroyed = true;
       window.cancelAnimationFrame(rafId);
-      window.clearTimeout(happyTimer);
-      window.clearTimeout(comboTimer);
-      vidIdle?.destroy(); vidHappy?.destroy(); vidPet?.destroy();
+      window.clearTimeout(happyTimer); window.clearTimeout(comboTimer);
+      destroyVideos();
       window.removeEventListener('resize', resizeFx);
       window.removeEventListener('pointerup', stopRub);
       window.removeEventListener('pointercancel', stopRub);
