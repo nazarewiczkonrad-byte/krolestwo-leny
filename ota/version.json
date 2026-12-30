@@ -1,7 +1,7 @@
 {
-  "version": "12.5.28",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.28.zip",
-  "checksum": "94edeb9d662034647d516f54b01c5956fbbee87406aed73fde7ac71c610d6cee",
-  "updatedAt": "2026-12-30T23:51:55Z",
-  "notes": "Create pokemon_binder.js"
+  "version": "14.0.32",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-14.0.32.zip",
+  "checksum": "743704315f7f836812c18c9648e4473f346ff81596308616d543517c6cd45df9",
+  "updatedAt": "2026-12-30T23:56:03Z",
+  "notes": "Create chaos_drop.js"
 }
