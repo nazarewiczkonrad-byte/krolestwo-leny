@@ -17,6 +17,14 @@ jobs:
       - name: Pobierz repozytorium
         uses: actions/checkout@v4
 
+      - name: Pobierz oficjalną polską czcionkę Baloo 2 (jeśli jeszcze jej nie ma)
+        run: |
+          mkdir -p lib
+          if [ ! -s lib/baloo2.ttf ]; then
+            curl -fsSL "https://raw.githubusercontent.com/google/fonts/main/ofl/baloo2/Baloo2%5Bwght%5D.ttf" -o lib/baloo2.ttf
+          fi
+          ls -lh lib/baloo2.ttf
+
       - name: Spakuj czystą paczkę gry i zapisz manifest OTA z SHA-256
         run: |
           mkdir -p ota /tmp/www-clean
@@ -50,6 +58,6 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A ota
+          git add -A ota lib/baloo2.ttf
           git commit -m "OTA $VER [skip ci]" || exit 0
           git push
