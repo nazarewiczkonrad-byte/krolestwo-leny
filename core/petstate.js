@@ -1,5 +1,5 @@
 /**
- * Królestwo Leny v12.1 — Stan Świata „Brawl-Like” (Emeraldy + Monety + 30-Progowy Karnet + Codzienne Wygrane)
+ * Królestwo Leny v12.5 — Stan Świata „Brawl-Like” (Emeraldy + Monety + 30-Progowy Karnet + Wspólne Sztuczki)
  * Zero zmian SQL Supabase (całość serializowana w istniejącej kolumnie jsonb)
  */
 
@@ -19,6 +19,7 @@ const MAGIC_TREAT_IDS = Object.freeze(['rainbow_cupcake', 'star_cocktail', 'gold
 const ELIXIR_IDS = Object.freeze(['star_aura', 'rainbow_hop', 'bubble_party', 'heart_glow', 'golden_spark', 'dream_cloud']);
 const ROOM_THEMES = Object.freeze(['lavender', 'sakura', 'sky', 'mint', 'royal']);
 const EVENT_KINDS = Object.freeze(['glasses', 'tape', 'visit', 'other']);
+const PAIR_TRICK_IDS = Object.freeze(['duo_wave', 'pet_helper', 'high_paw', 'duo_dance', 'super_pose']);
 
 function minPositive(a, b) {
   const na = Number(a); const nb = Number(b);
@@ -64,12 +65,51 @@ function sanitizeRoster(raw) {
   const helpers = src.helpers && typeof src.helpers === 'object' ? cloneDeep(src.helpers) : {};
   if (!helpers.piorun) helpers.piorun = { unlocked: true, power: 1, skin: 'piorun_base', ownedSkins: ['piorun_base'] };
   if (!helpers.mruczek) helpers.mruczek = { unlocked: true, power: 1, skin: 'mruczek_base', ownedSkins: ['mruczek_base'] };
+
+  const unlockedPairTricks = Array.isArray(src.unlockedPairTricks)
+    ? [...new Set(src.unlockedPairTricks.filter((id) => PAIR_TRICK_IDS.includes(id)))]
+    : ['duo_wave'];
+  if (!unlockedPairTricks.includes('duo_wave')) unlockedPairTricks.unshift('duo_wave');
+
+  const activePairTrick = typeof src.activePairTrick === 'string' && unlockedPairTricks.includes(src.activePairTrick)
+    ? src.activePairTrick
+    : unlockedPairTricks[0];
+
   return {
     activeHero: typeof src.activeHero === 'string' && heroes[src.activeHero]?.unlocked ? src.activeHero : 'lena',
     activeHelper: typeof src.activeHelper === 'string' && helpers[src.activeHelper]?.unlocked ? src.activeHelper : 'piorun',
     heroes,
-    helpers
+    helpers,
+    unlockedPairTricks,
+    activePairTrick
   };
+}
+function mergeRosterBuckets(localBucket, remoteBucket, newerBucket) {
+  const out = {};
+  const ids = new Set([
+    ...Object.keys(localBucket || {}),
+    ...Object.keys(remoteBucket || {})
+  ]);
+  for (const id of ids) {
+    const a = localBucket?.[id];
+    const b = remoteBucket?.[id];
+    const pref = newerBucket?.[id] || b || a;
+    if (!a && !b) continue;
+    const ownedSkins = [...new Set([
+      ...(Array.isArray(a?.ownedSkins) ? a.ownedSkins : []),
+      ...(Array.isArray(b?.ownedSkins) ? b.ownedSkins : [])
+    ])];
+    const skin = (pref?.skin && ownedSkins.includes(pref.skin))
+      ? pref.skin
+      : (ownedSkins[0] || `${id}_base`);
+    out[id] = {
+      unlocked: Boolean(a?.unlocked || b?.unlocked),
+      power: Math.round(clamp(Math.max(Number(a?.power) || 1, Number(b?.power) || 1), 1, 11, 1)),
+      skin,
+      ownedSkins: ownedSkins.length ? ownedSkins : [skin]
+    };
+  }
+  return out;
 }
 function sanitizePlayerCard(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
@@ -297,7 +337,6 @@ function sanitizePetState(raw) {
   let lastFreezeWeek = typeof src.lastFreezeWeek === 'string' ? src.lastFreezeWeek : curWeek;
   if (lastFreezeWeek !== curWeek) { lastFreezeWeek = curWeek; if (streakFreezes < 1) streakFreezes = 1; }
 
-  // Bezstratna migracja dla istniejących kont: 250 startowych Monet, jeśli wcześniej nie było pola coins
   const coinsVal = src.coins === undefined || src.coins === null ? 250 : Math.max(0, Math.floor(Number(src.coins) || 0));
 
   return {
@@ -471,6 +510,15 @@ export function mergePetStates(localRaw, remoteRaw) {
       }
     : newer.seasonPass;
 
+  const mergedRoster = sanitizeRoster({
+    activeHero: newer.roster.activeHero,
+    activeHelper: newer.roster.activeHelper,
+    heroes: mergeRosterBuckets(local.roster.heroes, remote.roster.heroes, newer.roster.heroes),
+    helpers: mergeRosterBuckets(local.roster.helpers, remote.roster.helpers, newer.roster.helpers),
+    unlockedPairTricks: [...new Set([...(local.roster.unlockedPairTricks || []), ...(remote.roster.unlockedPairTricks || [])])],
+    activePairTrick: newer.roster.activePairTrick
+  });
+
   const albumMap = new Map();
   [...local.stickerAlbum, ...remote.stickerAlbum].forEach((st) => { const prev = albumMap.get(st.date); albumMap.set(st.date, prev ? { ...prev, holo: Boolean(prev.holo || st.holo) } : st); });
   const maxXp = Math.max(local.xp, remote.xp); const today = getTodayKey();
@@ -501,6 +549,7 @@ export function mergePetStates(localRaw, remoteRaw) {
     totalDropsOpened: Math.max(local.totalDropsOpened, remote.totalDropsOpened),
     cardsOwned: [...new Set([...local.cardsOwned, ...remote.cardsOwned])],
     unlockedTricks: [...new Set([...local.unlockedTricks, ...remote.unlockedTricks])],
+    roster: mergedRoster,
     playerCard: { ...newer.playerCard, unlockedFrames: [...new Set([...local.playerCard.unlockedFrames, ...remote.playerCard.unlockedFrames])], unlockedTitles: [...new Set([...local.playerCard.unlockedTitles, ...remote.playerCard.unlockedTitles])] },
     seasonPass, familyGoal, weeklyCalendar, familyCup, stickerAlbum: sanitizeStickerAlbum([...albumMap.values()], weeklyCalendar),
     daily, stars: mergedStars, bestScores: mergedBest,
