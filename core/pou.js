@@ -1,12 +1,13 @@
 /**
- * Królestwo Leny v12.0 — Lobby Brawl Stars 1:1 (Ciemne kafelki, Złoty Karnet, Brak kolizji!)
- * Automatyczny fallback 2.5D -> 3D | Pełnoekranowa Szatnia + Przymierzalnia
+ * Królestwo Leny v12.1 — Lobby Brawl Stars 1:1 (Monety + Emeraldy + Codzienne Wygrane + Złoty Karnet)
+ * Ciemne kafelki bez kolizji | Automatyczny fallback 2.5D -> 3D
  */
 
 import {
   loadPetState, savePetState, openDailyMysteryBox, loadUiState,
-  waterGardenPlant, saveRoomDecorPos, DROP_SHARDS_NEEDED
+  waterGardenPlant, saveRoomDecorPos, claimDailyWinReward, DROP_SHARDS_NEEDED
 } from './storage.js';
+import { DAILY_WIN_REWARDS } from './economy.js';
 import {
   FOOD_CATALOG, MAGIC_TREATS, getMagicTreatById, getFoodEffectivePrice,
   applyLazyNeedsDecay, feedPet, finishPetBath, cleanOnePoop,
@@ -15,7 +16,7 @@ import {
 import { mountStage25D } from './stage_25d.js';
 import { mountWorld3D } from './three_world.js';
 import { resumeAllThreeViewports } from './three_engine.js';
-import { openStarDropModal } from './drops.js';
+import { openStarDropModal, openRewardRevealModal } from './drops.js';
 import { openAlchemyModal } from './alchemy.js';
 import { openPhotoBoothModal } from './photobooth.js';
 import { getActivePlayerCard, openPlayerCardEditor } from './playercard.js';
@@ -38,16 +39,16 @@ const TRICK_BTNS = Object.freeze([
 ]);
 
 export const LEVEL_MILESTONES = Object.freeze([
-  { level: 2, title: '⭐ +3 Odłamki Dropu + 25 💎', emeralds: 25, shards: 3, grantDrop: false },
-  { level: 5, title: '🌟 Gwiezdny Drop 3D + 40 💎', emeralds: 40, shards: 0, grantDrop: true },
-  { level: 8, title: '⭐ +4 Odłamki Dropu + 50 💎', emeralds: 50, shards: 4, grantDrop: false },
-  { level: 10, title: '🌟 Gwiezdny Drop 3D + 80 💎', emeralds: 80, shards: 0, grantDrop: true },
-  { level: 15, title: '🌟 Gwiezdny Drop 3D + 110 💎', emeralds: 110, shards: 0, grantDrop: true },
-  { level: 20, title: '🌟 Epicki Drop 3D + 150 💎', emeralds: 150, shards: 0, grantDrop: true },
-  { level: 25, title: '🌟 Mityczny Drop 3D + 200 💎', emeralds: 200, shards: 0, grantDrop: true },
-  { level: 30, title: '👑 Złota Korona + Drop 3D!', emeralds: 220, shards: 0, grantDrop: true, unlockItem: 'hat_crown' },
-  { level: 40, title: '🌟 Aura Legendy + Drop 3D!', emeralds: 300, shards: 0, grantDrop: true, unlockItem: 'aura_legend' },
-  { level: 50, title: '🏆 Legenda Królestwa + 500 💎!', emeralds: 500, shards: 0, grantDrop: true }
+  { level: 2, title: '⭐ +3 Odłamki + 25 💎 + 120 🪙', emeralds: 25, coins: 120, shards: 3, grantDrop: false },
+  { level: 5, title: '🌟 Gwiezdny Drop + 40 💎 + 180 🪙', emeralds: 40, coins: 180, shards: 0, grantDrop: true },
+  { level: 8, title: '⭐ +4 Odłamki + 50 💎 + 220 🪙', emeralds: 50, coins: 220, shards: 4, grantDrop: false },
+  { level: 10, title: '🌟 Gwiezdny Drop + 80 💎 + 300 🪙', emeralds: 80, coins: 300, shards: 0, grantDrop: true },
+  { level: 15, title: '🌟 Gwiezdny Drop + 110 💎 + 400 🪙', emeralds: 110, coins: 400, shards: 0, grantDrop: true },
+  { level: 20, title: '🌟 Epicki Drop + 150 💎 + 500 🪙', emeralds: 150, coins: 500, shards: 0, grantDrop: true },
+  { level: 25, title: '🌟 Mityczny Drop + 200 💎 + 650 🪙', emeralds: 200, coins: 650, shards: 0, grantDrop: true },
+  { level: 30, title: '👑 Złota Korona + Drop + 220 💎!', emeralds: 220, coins: 800, shards: 0, grantDrop: true, unlockItem: 'hat_crown' },
+  { level: 40, title: '🌟 Aura Legendy + Drop + 300 💎!', emeralds: 300, coins: 1000, shards: 0, grantDrop: true, unlockItem: 'aura_legend' },
+  { level: 50, title: '🏆 Legenda Królestwa + 500 💎!', emeralds: 500, coins: 1500, shards: 0, grantDrop: true }
 ]);
 
 export function getMasterTitle(level) {
@@ -67,12 +68,28 @@ function getAgilityBadge(pet) {
 }
 function syncCloudQuiet() { if (isCloudConfigured()) syncPetState().catch(() => {}); }
 
+function ensureDailyWinsStyles() {
+  if (document.getElementById('kl-dw-styles')) return;
+  const s = document.createElement('style'); s.id = 'kl-dw-styles';
+  s.textContent = `
+    .sc-dw-strip { display:inline-flex; align-items:center; gap:4px; margin-bottom:-5px; margin-right:4px; z-index:8; padding:3px 6px; border-radius:9px; border:2.5px solid #090d1f; background:linear-gradient(180deg,#1d56d8,#0c2978); box-shadow:0 3px 0 #090d1f; }
+    .sc-dw-slot { appearance:none; width:26px; height:24px; border-radius:6px; border:2px solid #090d1f; background:#0d1738; display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0; position:relative; }
+    .sc-dw-slot.ready { background:linear-gradient(180deg,#63f56e,#16a335); animation:bsBobDrop 1.2s ease-in-out infinite; }
+    .sc-dw-slot.done { background:#1e293b; opacity:0.65; }
+    .sc-dw-drop { appearance:none; display:inline-flex; align-items:center; gap:3px; height:24px; padding:0 7px; border-radius:6px; border:2px solid #090d1f; background:#141e42; color:#ffe866; font-family:var(--sc-font,system-ui); font-size:0.66rem; cursor:pointer; }
+    .sc-dw-drop.ready { background:linear-gradient(180deg,#ff6ad5,#a818c7); color:#fff; animation:bsBobDrop 1.2s ease-in-out infinite; }
+  `;
+  document.head.appendChild(s);
+}
+
 export function renderKingdomView(container, callbacks = {}) {
   if (!container) return () => {};
+  ensureDailyWinsStyles();
   let room = 'play'; let worldCtrl = null; let sleepInterval = null;
   let tricksOpen = false;
   let cachedPet = applyLazyNeedsDecay(loadPetState());
   let displayedEmeralds = cachedPet.emeralds || 0;
+  let displayedCoins = cachedPet.coins || 0;
 
   const refreshPet = () => { cachedPet = loadPetState(); return cachedPet; };
   const launchGym = () => { hapticTap(); if (callbacks.onStartGymWorkout) callbacks.onStartGymWorkout(); else callbacks.onGoToGames?.(); };
@@ -114,13 +131,17 @@ export function renderKingdomView(container, callbacks = {}) {
     container.querySelector('#bs-prof-name').textContent = `LENA • ${pet.petName}`;
     container.querySelector('#bs-prof-sub').innerHTML = `${brawlIcon('star', 13)} POZ. ${pet.level} &bull; ${brawlIcon('trophy', 13)} ${card.totalStars}`;
 
+    const coinNum = container.querySelector('#bs-coin-num');
+    if ((pet.coins || 0) !== displayedCoins) { animateCountUp(coinNum, displayedCoins, pet.coins || 0); displayedCoins = pet.coins || 0; }
+    else coinNum.textContent = String(pet.coins || 0);
+
     const emNum = container.querySelector('#bs-em-num');
     if (pet.emeralds !== displayedEmeralds) { animateCountUp(emNum, displayedEmeralds, pet.emeralds); displayedEmeralds = pet.emeralds; }
     else emNum.textContent = String(pet.emeralds);
 
     const ag = getAgilityBadge(pet); const agBtn = container.querySelector('#bs-agility');
     agBtn.classList.toggle('chub', ag.chubby);
-    agBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${brawlIcon(ag.ico, 17)} ${ag.text}</span>`;
+    agBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${brawlIcon(ag.ico, 16)} ${ag.text}</span>`;
 
     const glName = gMode === 'patch' ? 'patch' : (gMode === 'normal' ? 'glasses_normal' : 'glasses');
     container.querySelector('#bs-glasses span').innerHTML = brawlIcon(glName, 24);
@@ -138,7 +159,6 @@ export function renderKingdomView(container, callbacks = {}) {
       </button>`).join('');
     needsEl.querySelectorAll('[data-room]').forEach((b) => b.addEventListener('click', () => { hapticTap(); room = b.dataset.room; renderHud(); }));
 
-    // Lewa kolumna: 3 czyste ciemne kafelki Brawl Stars (SZATNIA, NAGRODY, ELIKSIR)
     const canBuyAny = SHOP_ITEMS.some((it) => !pet.ownedItems.includes(it.id) && pet.level >= it.reqLvl && pet.emeralds >= it.price);
     const leftSide = container.querySelector('#bs-side-left');
     leftSide.innerHTML = `
@@ -152,7 +172,6 @@ export function renderKingdomView(container, callbacks = {}) {
       openAlchemyModal({ onDrink: (res) => { worldCtrl?.triggerTrick(res.recipe.trick || 'spin'); worldCtrl?.triggerCelebration('levelup', res.recipe.ico); renderHud(); }, onStateChanged: () => { callbacks.onStateChanged?.(); renderHud(); } });
     });
 
-    // Prawa kolumna: 3 czyste ciemne kafelki (FOTKA, RUCH, PODLEJ/ARENA) — ZERO uciętego 🌀!
     const waterDrops = pet.gardenPlant?.waterDrops || 0;
     const skyIcon = (pet.dayTimeTheme || 'sunset') === 'day' ? 'sun' : ((pet.dayTimeTheme || 'sunset') === 'night' ? 'star' : 'moon');
     const rightSide = container.querySelector('#bs-side-right');
@@ -170,7 +189,6 @@ export function renderKingdomView(container, callbacks = {}) {
       savePetState(p, true); syncCloudQuiet(); renderHud();
     });
 
-    // Dyskretny wachlarz sztuczek przy postaci (1:1 jak przycisk poz/wieszaka!)
     const unlockedTricks = pet.unlockedTricks || ['spin'];
     const tricksFab = container.querySelector('#bs-tricks-fab');
     if (tricksFab) {
@@ -183,7 +201,6 @@ export function renderKingdomView(container, callbacks = {}) {
       tricksFab.querySelectorAll('[data-trick]').forEach((b) => b.addEventListener('click', () => { hapticTap(); worldCtrl?.triggerTrick(b.dataset.trick); }));
     }
 
-    // Dolna lewa: Złoty Karnet Sezonowy lub Akcje pokoju
     const botLeft = container.querySelector('#bs-bot-left');
     const prevFoodScroll = botLeft.querySelector('.bs-scroll-food')?.scrollLeft || 0;
     if (room === 'kitchen') {
@@ -204,11 +221,12 @@ export function renderKingdomView(container, callbacks = {}) {
       botLeft.querySelector('#bs-sleep-lamp')?.addEventListener('click', () => { hapticTap(); togglePetSleep(); syncCloudQuiet(); renderHud(); });
     } else {
       const seaProg = getSeasonProgress(pet);
+      const maxT = seaProg.maxTier || 20;
       botLeft.innerHTML = `
         <button type="button" class="bs-pass-card" id="bs-season-pass">
           <span class="bs-pass-ico">${brawlIcon('ticket', 44)}</span>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span class="bs-txt" style="font-size:0.78rem;">KARNET ${seaProg.tier}/20</span>
+            <span class="bs-txt" style="font-size:0.78rem;">KARNET ${seaProg.tier}/${maxT}</span>
             <span class="bs-txt" style="font-size:0.74rem;color:${seaProg.unclaimedCount > 0 ? '#63f56e' : '#ffe84d'};">${seaProg.unclaimedCount > 0 ? `×${seaProg.unclaimedCount}!` : `${seaProg.pct}%`}</span>
           </div>
           <div class="bs-pass-bar"><div class="bs-pass-fill" style="width:${seaProg.pct}%;"></div></div>
@@ -216,9 +234,40 @@ export function renderKingdomView(container, callbacks = {}) {
       botLeft.querySelector('#bs-season-pass')?.addEventListener('click', () => goRewards('season'));
     }
 
+    // Pasek 3 Codziennych Wygranych + Drop nad przyciskiem GRAJ (1:1 jak Brawl Stars!)
     const nDrops = pet.pendingDrops?.length || 0; const shards = pet.dropShards || 0;
-    const perchBtn = container.querySelector('#bs-drop-perch');
-    if (perchBtn) { perchBtn.classList.toggle('ready', nDrops > 0); perchBtn.innerHTML = `${brawlIcon('drop', 18)}<span>${nDrops > 0 ? `DROP ×${nDrops}!` : `${shards}/${DROP_SHARDS_NEEDED}`}</span>`; }
+    const winsToday = pet.daily?.winsToday || 0;
+    const claimedWins = pet.daily?.winRewardsClaimed || [];
+    const dwStrip = container.querySelector('#bs-dw-strip');
+    if (dwStrip) {
+      const slotsHtml = DAILY_WIN_REWARDS.map((rw) => {
+        const done = claimedWins.includes(rw.win);
+        const ready = !done && winsToday >= rw.win;
+        const ico = done ? '✓' : brawlIcon(rw.drop ? 'drop' : 'coin', 16);
+        return `<button type="button" class="sc-dw-slot ${done ? 'done' : (ready ? 'ready' : '')}" data-claim-dw="${rw.win}" title="Wygrana ${rw.win}/3: ${rw.label}">${done ? '<span style="color:#63f56e;font-weight:900;font-size:0.78rem;">✓</span>' : ico}</button>`;
+      }).join('');
+      dwStrip.innerHTML = `${slotsHtml}<button type="button" class="sc-dw-drop ${nDrops > 0 ? 'ready' : ''}" id="bs-drop-perch" aria-label="Gwiezdny Drop">${brawlIcon('drop', 15)}<span>${nDrops > 0 ? `×${nDrops}` : `${shards}/${DROP_SHARDS_NEEDED}`}</span></button>`;
+      dwStrip.querySelectorAll('[data-claim-dw]').forEach((btn) => btn.addEventListener('click', () => {
+        const wNum = Number(btn.dataset.claimDw);
+        const res = claimDailyWinReward(wNum);
+        if (!res) { hapticTap(); goRewards('tasks'); return; }
+        hapticChest(); syncCloudQuiet(); callbacks.onStateChanged?.();
+        const lines = [`🪙 +${res.reward.coins} Monet`, `🎟️ +${res.reward.seasonXp} XP Karnetu`];
+        if (res.dropReady) lines.unshift('🌟 WYKUTO 3D GWIEZDNY DROP!');
+        else if (res.reward.shards) lines.push(`⭐ +${res.reward.shards} Odłamki Dropu`);
+        openRewardRevealModal({
+          title: `CODZIENNA WYGRANA ${wNum}/3!`,
+          icon: res.reward.drop ? '🌟' : '🪙',
+          lines, shardsAfter: res.shardsAfter, dropReady: res.dropReady,
+          onClose: () => renderHud()
+        });
+      }));
+      dwStrip.querySelector('#bs-drop-perch')?.addEventListener('click', () => {
+        hapticTap(); const p = loadPetState();
+        if ((p.pendingDrops?.length || 0) > 0) openStarDropModal({ onComplete: () => { callbacks.onStateChanged?.(); renderHud(); } });
+        else goRewards('tasks');
+      });
+    }
 
     const playBtn = container.querySelector('#bs-play-btn');
     playBtn.classList.toggle('locked', gMode === 'normal');
@@ -235,7 +284,8 @@ export function renderKingdomView(container, callbacks = {}) {
         </div>
         <div class="bs-top-r">
           <button type="button" class="bs-res" id="bs-agility"><span>ZWINNY</span></button>
-          <div class="bs-res" id="bs-emeralds" title="Emeraldy"><span style="display:inline-flex;align-items:center;gap:5px;">${brawlIcon('gem', 19)} <span id="bs-em-num">0</span></span></div>
+          <div class="bs-res" id="bs-coins" title="Monety"><span style="display:inline-flex;align-items:center;gap:4px;">${brawlIcon('coin', 18)} <span id="bs-coin-num">0</span></span></div>
+          <div class="bs-res" id="bs-emeralds" title="Emeraldy"><span style="display:inline-flex;align-items:center;gap:4px;">${brawlIcon('gem', 18)} <span id="bs-em-num">0</span></span></div>
           <button type="button" class="bs-ico-sq gold" id="bs-glasses" aria-label="Okulary"><span>${brawlIcon('glasses', 24)}</span></button>
           <button type="button" class="bs-ico-sq" id="bs-parent-btn" aria-label="Rodzic"><span>${brawlIcon('lock', 22)}</span></button>
         </div>
@@ -247,7 +297,7 @@ export function renderKingdomView(container, callbacks = {}) {
         <div class="bs-bot-left" id="bs-bot-left"></div>
         <div class="bs-bot-right">
           <div class="sc-play-wrap">
-            <button type="button" class="sc-drop-perch" id="bs-drop-perch" aria-label="Gwiezdny Drop"></button>
+            <div class="sc-dw-strip" id="bs-dw-strip" aria-label="Codzienne Wygrane"></div>
             <button type="button" class="bs-play-btn" id="bs-play-btn"><span class="bs-txt">GRAJ</span></button>
           </div>
         </div>
@@ -294,11 +344,6 @@ export function renderKingdomView(container, callbacks = {}) {
   container.querySelector('#bs-glasses')?.addEventListener('click', openGlasses);
   container.querySelector('#bs-parent-btn')?.addEventListener('click', () => { hapticTap(); callbacks.onGoToParent?.(); });
   container.querySelector('#bs-play-btn')?.addEventListener('click', () => { hapticTap(); callbacks.onGoToGames?.(); });
-  container.querySelector('#bs-drop-perch')?.addEventListener('click', () => {
-    hapticTap(); const p = loadPetState();
-    if ((p.pendingDrops?.length || 0) > 0) openStarDropModal({ onComplete: () => { callbacks.onStateChanged?.(); renderHud(); } });
-    else goRewards('tasks');
-  });
 
   sleepInterval = window.setInterval(() => { if (!document.hidden && cachedPet.isSleeping) { cachedPet = tickActiveSleepBoost(1); renderHud(); } }, 1000);
   renderHud();
