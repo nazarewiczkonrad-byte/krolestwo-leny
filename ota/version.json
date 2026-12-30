@@ -1,7 +1,7 @@
 {
-  "version": "12.5.7",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.7.zip",
-  "checksum": "ff39a78c018adcd655573168bc6ab08d3f75a30538fd33301467c93018d38908",
-  "updatedAt": "2026-12-30T19:52:00Z",
-  "notes": "Update brawl_theme.css"
+  "version": "12.5.8",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.8.zip",
+  "checksum": "12091aa15b12c1c45d5423a2ee0853d0ba6e8e245e4e0b294e583edb17b6a402",
+  "updatedAt": "2026-12-30T19:52:39Z",
+  "notes": "Update brawl_ui.css"
 }
