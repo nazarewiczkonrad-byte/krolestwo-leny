@@ -1,5 +1,5 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v11.6: Pełnoekranowy Katalog Gier Brawl Stars + Live Arena)
+ * Królestwo Leny — Główny router aplikacji (v12.5: Brawl Stars Lobby + Wspólne Sztuczki + OTA Updater)
  * 33 czyste gry Canvas 2D (60 fps) + Lobby + Szatnia + Klub Rodzinny
  */
 
@@ -22,14 +22,20 @@ import { brawlIcon } from './core/brawl_icons.js';
 import { shouldShowDailyWelcome, openDailyWelcomeModal } from './core/welcome.js';
 import { hapticTap } from './core/haptics.js';
 import {
+  initOtaUpdater, checkForOtaUpdate, showOtaBannerIfAvailable, hideOtaBanner
+} from './core/ota_updater.js';
+import {
   isCloudConfigured, isParentCloudSignedIn, syncAll, pushUnsyncedSessions,
   syncPetState, pullRemoteParentConfig, pushRemoteParentConfig
 } from './core/cloud.js';
 import { GAMES_CATALOG, loadGameModule } from './games/registry.js';
 
-export const APP_VERSION = 'v11.6';
+export const APP_VERSION = 'v12.5';
 const GYM_GAME_IDS = new Set(['catcher', 'starflight', 'hockey', 'breaker', 'fishing', 'racer', 'juggling', 'mole']);
 const $ = (id) => document.getElementById(id);
+
+// Natychmiastowe potwierdzenie gotowości aplikacji dla bezpiecznika OTA (CapacitorUpdater)
+initOtaUpdater().catch(() => {});
 
 function tryLockLandscape() { try { window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ } }
 function syncViewportHeight() {
@@ -158,6 +164,7 @@ function startGymWorkout() {
 async function startSingleGame({ gameId, level, therapyMode, versusParent = false, rivalName = 'Rodzic', isSurprise = false, isGym = false }) {
   hubErrorMsg = ''; hubNoticeMsg = '';
   if (loadUiState().glassesMode === 'normal') { openModeChoiceModal({ showCancel: true, requireTherapyMode: true, onSelect: () => renderTab() }); return; }
+  hideOtaBanner();
   pauseAllThreeViewports();
   try {
     const game = await loadGameModule(gameId);
@@ -209,6 +216,7 @@ function renderTab() {
       activeCleanup = renderKingdomView(main, { onGoToGames: goToGamesWithPrompt, onGoToRewards: (tab = 'tasks') => { rewardsInitialTab = tab || 'tasks'; activeTab = 'rewards'; renderTab(); }, onGoToParent: () => { activeTab = 'parent'; renderTab(); }, onStartGymWorkout: startGymWorkout, onStateChanged: updateHeaderStatus });
       if (gymNoticeMsg) { const msg = gymNoticeMsg; gymNoticeMsg = ''; const toast = document.createElement('div'); toast.className = 'kl-gym-toast'; toast.textContent = msg; main.querySelector('.bs-lobby')?.appendChild(toast); window.setTimeout(() => toast.remove(), 4200); }
     } else if (activeTab === 'games') {
+      hideOtaBanner();
       activeCleanup = renderGamesHubView(main, {
         hubErrorMsg, hubNoticeMsg,
         onRefresh: () => renderTab(),
@@ -245,3 +253,11 @@ tryLockLandscape(); syncViewportHeight(); updateHeaderStatus(); renderTab(); run
 const maybeWelcome = () => { if (shouldShowDailyWelcome()) openDailyWelcomeModal({ onClaimed: () => renderTab() }); else checkDailyReminderBanner(); };
 if (isGlassesPromptNeeded()) openModeChoiceModal({ showCancel: true, onSelect: () => { renderTab(); maybeWelcome(); } });
 else maybeWelcome();
+
+// Ciche sprawdzanie w tle (3s po starcie) — tylko w natywnym .apk i tylko w Lobby!
+window.setTimeout(() => {
+  if (activeTab !== 'kingdom') return;
+  checkForOtaUpdate().then((info) => {
+    if (activeTab === 'kingdom') showOtaBannerIfAvailable(info);
+  }).catch(() => {});
+}, 3200);
