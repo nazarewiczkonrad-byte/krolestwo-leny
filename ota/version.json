@@ -1,7 +1,7 @@
 {
-  "version": "12.5.16",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.16.zip",
-  "checksum": "f21dc1f68f448b883a90feab11212df3c70bf203d2ef0ae89efd2c630615f7fd",
-  "updatedAt": "2026-12-30T23:21:07Z",
-  "notes": "Delete assets/video directory"
+  "version": "12.5.17",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.17.zip",
+  "checksum": "a1de2997fb05fd01447a7e2f60b97ed9eef6be28edc95e8459b8348977dfbdf7",
+  "updatedAt": "2026-12-30T23:22:11Z",
+  "notes": "Delete assets/img/lena_idle.png"
 }
