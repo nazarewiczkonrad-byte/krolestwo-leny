@@ -1,7 +1,7 @@
 {
-  "version": "12.5.14",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.14.zip",
-  "checksum": "adea7e5f50e7bd6f3ef6faa45d447be8681e2db38ae5ab4c199dbcf3c82ccb00",
-  "updatedAt": "2026-12-30T20:12:56Z",
-  "notes": "Update app.js"
+  "version": "12.5.16",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.16.zip",
+  "checksum": "f21dc1f68f448b883a90feab11212df3c70bf203d2ef0ae89efd2c630615f7fd",
+  "updatedAt": "2026-12-30T23:21:07Z",
+  "notes": "Delete assets/video directory"
 }
