@@ -1,7 +1,7 @@
 {
-  "version": "12.5.19",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.19.zip",
-  "checksum": "0e4260ae48903ee7e62337010e8e93683af37eaf4d6788584953b0cd2b0814f2",
-  "updatedAt": "2026-12-30T23:22:43Z",
-  "notes": "Delete assets/img/mruczek_idle.png"
+  "version": "12.5.20",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-12.5.20.zip",
+  "checksum": "438d961aec2b8ca406a04d7662ebbe4f5ea8f0f29ea28ceafacbed3c6c9cc8a3",
+  "updatedAt": "2026-12-30T23:23:13Z",
+  "notes": "Delete assets/img/lena_victory.png"
 }
