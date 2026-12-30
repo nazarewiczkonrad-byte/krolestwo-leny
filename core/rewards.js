@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v10.0 — Zakładka „Nagrody” w stylu „BRAWLERS 4/41” (Screen 2)
- * Krok 6 v10 | 24 Karty Kolekcjonerskie 4px tusz + Odłamki 7/7 + Karnet Sezonu + Karta Bohaterki + Ikony SVG
+ * Królestwo Leny v12.1 — Zakładka „Nagrody” Brawl-Like (Monety + Emeraldy + Karnet 30 progów + Kolekcja)
+ * Ikony super jakości SVG + Lilita One + 24 Karty Kolekcjonerskie + Ścieżka Nagród
  */
 
 import {
@@ -33,15 +33,15 @@ function ensureWeeklyCalendarStyles() {
   style.textContent = `
     .kl-wcal-card { width:100%; box-sizing:border-box; padding:12px 14px; display:flex; flex-direction:column; gap:8px; }
     .kl-wcal-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
-    .kl-wcal-title { font-family:var(--sc-font,system-ui); font-size:0.96rem; font-weight:900; text-transform:uppercase; color:#ffe84d; text-shadow:0 2px 0 #090d1f; }
-    .kl-wcal-pill { font-family:var(--sc-font,system-ui); font-size:0.74rem; font-weight:900; color:#fff2b8; background:#0b1433; border:2.5px solid #090d1f; border-radius:9px; padding:2px 9px; white-space:nowrap; }
+    .kl-wcal-title { font-family:var(--sc-font,system-ui); font-size:0.96rem; text-transform:uppercase; color:#ffe84d; text-shadow:0 2px 0 #090d1f; }
+    .kl-wcal-pill { font-family:var(--sc-font,system-ui); font-size:0.74rem; color:#fff2b8; background:#0b1433; border:2.5px solid #090d1f; border-radius:9px; padding:2px 9px; white-space:nowrap; }
     .kl-wcal-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; width:100%; }
     .kl-wcal-day { background:#0c173d; border:3px solid #090d1f; border-radius:11px; padding:5px 2px; display:flex; flex-direction:column; align-items:center; gap:2px; box-shadow:0 3px 0 #090d1f; }
     .kl-wcal-day.today { border-color:#ffe84d; }
     .kl-wcal-day.done { background:linear-gradient(180deg,#4ade80,#15803d); }
     .kl-wcal-circle { width:28px; height:28px; border-radius:999px; display:flex; align-items:center; justify-content:center; font-size:1rem; background:rgba(9,13,31,.28); }
-    .kl-wcal-lbl { font-family:var(--sc-font,system-ui); font-size:0.66rem; font-weight:900; color:#e6f2ff; }
-    .kl-wcal-claim { appearance:none; width:100%; border:3px solid #090d1f; background:linear-gradient(180deg,#fff05c,#e89012); color:#090d1f; font-family:var(--sc-font,system-ui); font-weight:900; font-size:0.9rem; padding:9px 14px; border-radius:12px; cursor:pointer; box-shadow:0 4px 0 #873e03; }
+    .kl-wcal-lbl { font-family:var(--sc-font,system-ui); font-size:0.66rem; color:#e6f2ff; }
+    .kl-wcal-claim { appearance:none; width:100%; border:3px solid #090d1f; background:linear-gradient(180deg,#fff05c,#e89012); color:#090d1f; font-family:var(--sc-font,system-ui); font-size:0.92rem; padding:9px 14px; border-radius:12px; cursor:pointer; box-shadow:0 4px 0 #873e03; }
     .kl-wcal-claimed { font-size:0.8rem; font-weight:900; color:#6ff2a6; }
     .kl-wcal-foot { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; font-size:0.78rem; color:#e0ecff; font-weight:800; }
   `;
@@ -54,7 +54,7 @@ export function buildWeeklyCalendarCardHtml(pet = loadPetState(), opts = {}) {
   const canClaim = count >= 5 && !cal.chestClaimed;
   const daysHtml = WEEK_DAY_LABELS.map((lbl, idx) => { const done = daysSet.has(idx); const isToday = idx === todayIdx; return `<div class="kl-wcal-day ${done ? 'done' : ''} ${isToday ? 'today' : ''}"><div class="kl-wcal-circle">${done ? WEEK_STICKERS[idx] : (idx === 6 ? '👑' : (isToday ? '🎯' : '○'))}</div><div class="kl-wcal-lbl">${lbl}</div></div>`; }).join('');
   const foot = cal.chestClaimed ? `<div class="kl-wcal-claimed">✓ Królewska Nagroda Tygodnia odebrana!</div>`
-    : (canClaim ? '<button type="button" class="kl-wcal-claim" data-claim-weekly-chest="1">ODBIERZ 3D DROP TYGODNIA (+45💎)</button>' : `<div class="kl-wcal-foot"><span>1 runda dziennie = 1 naklejka!</span><span>Do 3D Dropu: <strong>jeszcze ${5 - count}</strong></span></div>`);
+    : (canClaim ? '<button type="button" class="kl-wcal-claim" data-claim-weekly-chest="1">ODBIERZ 3D DROP TYGODNIA (+45 💎 +180 🪙)</button>' : `<div class="kl-wcal-foot"><span>1 runda dziennie = 1 naklejka!</span><span>Do 3D Dropu: <strong>jeszcze ${5 - count}</strong></span></div>`);
   return `<section class="kl-wcal-card ${opts.compact ? 'compact' : ''}"><div class="kl-wcal-head"><span class="kl-wcal-title">Kalendarz Tygodnia</span><span class="kl-wcal-pill">${count}/5 do Dropu</span></div><div class="kl-wcal-days">${daysHtml}</div>${foot}</section>`;
 }
 
@@ -62,7 +62,7 @@ export function bindWeeklyCalendarCard(container, opts = {}) {
   if (!container) return;
   container.querySelectorAll('[data-claim-weekly-chest]').forEach((btn) => btn.addEventListener('click', () => {
     const updated = claimWeeklyStickerChest(); if (!updated) return; hapticChest(); if (isCloudConfigured()) syncPetState().catch(() => {});
-    openRewardRevealModal({ title: 'KRÓLEWSKA NAGRODA TYGODNIA!', icon: '👑', lines: ['🌟 +1 Pełny 3D Gwiezdny Drop!', '💎 +45 Szmaragdów', '🧁 +1 Tęczowa Babeczka'], shardsAfter: updated.dropShards, dropReady: true, onClose: () => opts.onClaimed?.(updated) });
+    openRewardRevealModal({ title: 'KRÓLEWSKA NAGRODA TYGODNIA!', icon: '👑', lines: ['🌟 +1 Pełny 3D Gwiezdny Drop!', '💎 +45 Emeraldów', '🪙 +180 Monet', '🧁 +1 Tęczowa Babeczka'], shardsAfter: updated.dropShards, dropReady: true, onClose: () => opts.onClaimed?.(updated) });
   }));
 }
 
@@ -78,20 +78,19 @@ function ensureRewardsStyles() {
     .kl-rw-sh.on { background:linear-gradient(180deg,#fff05c,#e89012); color:#090d1f; }
     .kl-rw-card { padding:14px; }
     .kl-rw-tabs { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:10px; }
-    .kl-rw-pill { appearance:none; display:inline-flex; align-items:center; gap:5px; padding:7px 12px; border-radius:10px; border:3px solid #090d1f; background:linear-gradient(180deg,#2b54b8,#1a3378); color:#e4ecff; font-family:var(--sc-font,system-ui); font-size:0.78rem; font-weight:900; text-transform:uppercase; cursor:pointer; box-shadow:0 4px 0 #090d1f; transform:skewX(-6deg); }
+    .kl-rw-pill { appearance:none; display:inline-flex; align-items:center; gap:5px; padding:7px 12px; border-radius:10px; border:3px solid #090d1f; background:linear-gradient(180deg,#2b54b8,#1a3378); color:#e4ecff; font-family:var(--sc-font,system-ui); font-size:0.78rem; text-transform:uppercase; cursor:pointer; box-shadow:0 4px 0 #090d1f; }
     .kl-rw-pill.active { background:linear-gradient(180deg,#fff05c,#e89012); color:#090d1f; box-shadow:0 4px 0 #873e03; }
     .kl-rw-subtabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; padding-bottom:8px; border-bottom:2px solid rgba(9,13,31,.45); }
-    .kl-rw-btn { appearance:none; display:inline-flex; align-items:center; gap:5px; border:3px solid #090d1f; background:linear-gradient(180deg,#3b66d4,#1d3b91); color:#fff; font-family:var(--sc-font,system-ui); font-weight:900; font-size:0.8rem; text-transform:uppercase; padding:7px 12px; border-radius:11px; cursor:pointer; box-shadow:0 4px 0 #090d1f; }
+    .kl-rw-btn { appearance:none; display:inline-flex; align-items:center; gap:5px; border:3px solid #090d1f; background:linear-gradient(180deg,#3b66d4,#1d3b91); color:#fff; font-family:var(--sc-font,system-ui); font-size:0.8rem; text-transform:uppercase; padding:7px 12px; border-radius:11px; cursor:pointer; box-shadow:0 4px 0 #090d1f; }
     .kl-rw-btn-gold { background:linear-gradient(180deg,#fff05c,#e89012); color:#090d1f; box-shadow:0 4px 0 #873e03; }
-    /* 24 Karty Kolekcjonerskie 1:1 styl BRAWLERS 4/41 (Screen 2!) */
     .kl-rw-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(122px,1fr)); gap:10px; }
     .kl-ccard { position:relative; overflow:hidden; background:#0f172a; border:4px solid #090d1f; border-radius:10px; padding:0; text-align:center; display:flex; flex-direction:column; box-shadow:0 5px 0 #090d1f; }
     .kl-ccard.locked { opacity:.62; }
-    .kl-ccard-top { height:20px; background:#1b0b2e; border-bottom:2.5px solid #090d1f; font-family:var(--sc-font,system-ui); font-size:0.58rem; font-weight:900; display:flex; align-items:center; justify-content:center; color:#ffe866; }
+    .kl-ccard-top { height:20px; background:#1b0b2e; border-bottom:2.5px solid #090d1f; font-family:var(--sc-font,system-ui); font-size:0.58rem; display:flex; align-items:center; justify-content:center; color:#ffe866; }
     .kl-ccard-art { position:relative; height:76px; display:flex; align-items:center; justify-content:center; font-size:2.45rem; }
     .kl-ccard-art::after { content:''; position:absolute; top:0; left:0; right:0; height:32%; background:rgba(255,255,255,.22); pointer-events:none; }
     .kl-ccard.locked .kl-ccard-art { background:#1e293b !important; filter:grayscale(1); }
-    .kl-ccard-foot { background:#0b1433; border-top:2.5px solid #090d1f; padding:5px 4px; font-family:var(--sc-font,system-ui); font-size:0.66rem; font-weight:900; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .kl-ccard-foot { background:#0b1433; border-top:2.5px solid #090d1f; padding:5px 4px; font-family:var(--sc-font,system-ui); font-size:0.66rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .kl-ccard.rar-legendary.own::after { content:''; position:absolute; inset:0; background:linear-gradient(115deg,transparent 25%,rgba(255,255,255,.38) 50%,transparent 75%); background-size:220% 100%; animation:klHolo 2.4s linear infinite; pointer-events:none; }
     @keyframes klHolo { 0% { background-position:200% 0; } 100% { background-position:-200% 0; } }
     .kl-rw-road { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,195px),1fr)); gap:9px; }
@@ -116,7 +115,7 @@ function ensureRewardsStyles() {
     .kl-dip-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:8px; margin:12px 0; }
     .kl-dip-box { background:#0c1433; border:2px solid #ffe047; border-radius:11px; padding:9px; display:flex; flex-direction:column; gap:2px; }
     .kl-dip-actions { display:flex; justify-content:center; gap:10px; margin-top:14px; flex-wrap:wrap; }
-    .kl-pou-btn { appearance:none; border:2.5px solid #090d1f; background:linear-gradient(180deg,#3b66d4,#1d3b91); color:#fff; font-family:var(--sc-font,system-ui); font-weight:900; font-size:0.8rem; padding:7px 11px; border-radius:10px; cursor:pointer; box-shadow:0 3px 0 #090d1f; }
+    .kl-pou-btn { appearance:none; border:2.5px solid #090d1f; background:linear-gradient(180deg,#3b66d4,#1d3b91); color:#fff; font-family:var(--sc-font,system-ui); font-size:0.8rem; padding:7px 11px; border-radius:10px; cursor:pointer; box-shadow:0 3px 0 #090d1f; }
     .kl-pou-btn-gold { background:linear-gradient(180deg,#fff05c,#e89012); color:#090d1f; box-shadow:0 3px 0 #873e03; }
     .kl-pou-pill { appearance:none; padding:5px 10px; border-radius:9px; border:2px solid #090d1f; background:#0c1433; color:#dbe5ff; font-size:0.78rem; font-weight:900; }
     .kl-pou-row, .kl-rw-row { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
@@ -160,7 +159,7 @@ export function renderRewardsView(container, callbacks = {}) {
       else if (colSub === 'stickers') bodyHtml = `${subNav}${album.length ? `<div class="kl-rw-album">${album.map((st) => `<div class="kl-rw-stk ${st.holo ? 'holo' : ''}"><div style="font-size:1.5rem;">${escapeHtml(st.ico)}</div><div style="font-size:0.72rem;font-weight:900;">${escapeHtml(formatShortDate(st.date))}</div><div style="font-size:0.64rem;">${st.holo ? '★ HOLO' : (st.mode === 'patch' ? 'TAŚMA' : 'R/G')}</div></div>`).join('')}</div>` : '<p style="color:#dbe7ff;font-weight:800;">Zdobądź pierwszą naklejkę kończąc rundę gry!</p>'}`;
       else bodyHtml = `${subNav}<div class="kl-bdg-grid">${BADGES_CATALOG.map((b) => `<div class="kl-bdg ${earnedBadges.has(b.id) ? 'earned' : ''}"><div style="font-size:1.45rem;">${b.ico}</div><div style="font-size:0.74rem;font-weight:900;color:#fff4d8;margin-top:2px;">${escapeHtml(b.name)}</div><div style="font-size:0.66rem;color:#cfe0ff;margin-top:2px;">${escapeHtml(b.desc)}</div></div>`).join('')}</div>`;
     } else if (mainTab === 'road') {
-      bodyHtml = `<p style="margin:0 0 9px;font-size:0.86rem;font-weight:900;color:#ffe84d;">POZIOM ${xp.level} / 50 (${pet.xp} XP) • ${escapeHtml(getMasterTitle(xp.level))}</p><div class="kl-rw-road">${LEVEL_MILESTONES.map((m) => { const reached = pet.level >= m.level; const claimed = pet.claimedLevelRewards.includes(m.level); return `<div class="kl-rw-mile ${claimed ? 'done' : (reached ? 'ready' : '')}"><strong style="color:#ffe84d;">Poziom ${m.level}</strong><span style="font-size:0.82rem;color:#eef6ff;font-weight:800;">${escapeHtml(m.title)}</span><div style="margin-top:auto;">${claimed ? '<span style="font-size:0.78rem;color:#6ff2a6;font-weight:900;">✓ Odebrano</span>' : (reached ? `<button type="button" class="kl-rw-btn kl-rw-btn-gold" data-claim-lvl="${m.level}">ODBIERZ!</button>` : `<span style="font-size:0.76rem;color:#9eb0d8;font-weight:800;">Jeszcze ${m.level - pet.level} poz.</span>`)}</div></div>`; }).join('')}</div>`;
+      bodyHtml = `<p style="margin:0 0 9px;font-family:var(--sc-font,system-ui);font-size:0.9rem;color:#ffe84d;">POZIOM ${xp.level} / 50 (${pet.xp} XP) • ${escapeHtml(getMasterTitle(xp.level))}</p><div class="kl-rw-road">${LEVEL_MILESTONES.map((m) => { const reached = pet.level >= m.level; const claimed = pet.claimedLevelRewards.includes(m.level); return `<div class="kl-rw-mile ${claimed ? 'done' : (reached ? 'ready' : '')}"><strong style="font-family:var(--sc-font,system-ui);color:#ffe84d;">POZIOM ${m.level}</strong><span style="font-size:0.82rem;color:#eef6ff;font-weight:800;">${escapeHtml(m.title)}</span><div style="margin-top:auto;">${claimed ? '<span style="font-size:0.78rem;color:#6ff2a6;font-weight:900;">✓ Odebrano</span>' : (reached ? `<button type="button" class="kl-rw-btn kl-rw-btn-gold" data-claim-lvl="${m.level}">ODBIERZ!</button>` : `<span style="font-size:0.76rem;color:#9eb0d8;font-weight:800;">Jeszcze ${m.level - pet.level} poz.</span>`)}</div></div>`; }).join('')}</div>`;
     } else {
       const renderHist = (arr) => arr.length ? arr.map((h) => `<div style="display:flex;justify-content:space-between;background:#0c1433;border:2px solid #090d1f;border-radius:10px;padding:7px 10px;font-size:0.8rem;font-weight:800;"><span>📅 ${escapeHtml(h.date)}</span><strong style="color:#ffe84d;">${h.minMm} mm</strong><span style="color:#6ff2a6;">${h.correct}/${h.total}</span></div>`).join('') : '<div style="font-size:0.8rem;color:#cbd8f5;">Brak zapisanych testów.</div>';
       const rivalRows = Object.entries(pet.familyRivals || {}).map(([nm, r]) => `<span class="kl-pou-pill">${escapeHtml(nm)}: ${r.lena}:${r.rival}</span>`).join('');
@@ -172,7 +171,9 @@ export function renderRewardsView(container, callbacks = {}) {
         <section class="kl-rw-hero">
           <div><div style="display:inline-flex;align-items:center;gap:6px;font-family:var(--sc-font,system-ui);font-size:0.94rem;color:#ffe84d;text-shadow:0 2px 0 #090d1f;">${brawlIcon('drop', 20)} ODŁAMKI 3D DROPU: ${shards}/${DROP_SHARDS_NEEDED}</div><div class="kl-rw-shbar">${Array.from({ length: DROP_SHARDS_NEEDED }, (_, i) => `<span class="kl-rw-sh ${i < shards ? 'on' : ''}">★</span>`).join('')}</div></div>
           <div class="kl-rw-row">
-            <span style="display:inline-flex;align-items:center;gap:6px;font-family:var(--sc-font,system-ui);color:#ffe84d;font-size:0.86rem;">${brawlIcon('gem', 18)} ${pet.emeralds} &bull; 🔥 ${pet.streakDays}d &bull; ❄️×${pet.streakFreezes || 0}</span>
+            <span style="display:inline-flex;align-items:center;gap:5px;font-family:var(--sc-font,system-ui);color:#ffe84d;font-size:0.88rem;">${brawlIcon('coin', 18)} ${pet.coins || 0}</span>
+            <span style="display:inline-flex;align-items:center;gap:5px;font-family:var(--sc-font,system-ui);color:#6ee7b7;font-size:0.88rem;">${brawlIcon('gem', 18)} ${pet.emeralds}</span>
+            <span style="font-family:var(--sc-font,system-ui);color:#e2e8f0;font-size:0.84rem;">🔥 ${pet.streakDays}d &bull; ❄️×${pet.streakFreezes || 0}</span>
             ${pendingDrops > 0 ? `<button type="button" class="kl-rw-btn kl-rw-btn-gold" id="kl-rw-open-drop">${brawlIcon('drop', 18)} DROP ×${pendingDrops}!</button>` : ''}
             <button type="button" class="kl-rw-btn" id="kl-rw-pcard">${brawlIcon('card', 17)} Karta</button>
             <button type="button" class="kl-rw-btn" id="kl-rw-diploma">${brawlIcon('crown', 17)} Dyplom</button>
@@ -180,8 +181,8 @@ export function renderRewardsView(container, callbacks = {}) {
         </section>
         <section class="kl-rw-card">
           <div class="kl-rw-tabs">
-            <button type="button" class="kl-rw-pill ${mainTab === 'tasks' ? 'active' : ''}" data-mtab="tasks">${brawlIcon('chest', 16)} Zadania ${readyTasks > 0 ? `(${readyTasks})` : ''}</button>
-            <button type="button" class="kl-rw-pill ${mainTab === 'season' ? 'active' : ''}" data-mtab="season">${brawlIcon('ticket', 16)} Sezon ${seaProg.unclaimedCount > 0 ? `(${seaProg.unclaimedCount})` : ''}</button>
+            <button type="button" class="kl-rw-pill ${mainTab === 'tasks' ? 'active' : ''}" data-mtab="tasks">${brawlIcon('quests', 16)} Misje ${readyTasks > 0 ? `(${readyTasks})` : ''}</button>
+            <button type="button" class="kl-rw-pill ${mainTab === 'season' ? 'active' : ''}" data-mtab="season">${brawlIcon('ticket', 16)} Karnet ${seaProg.unclaimedCount > 0 ? `(${seaProg.unclaimedCount})` : ''}</button>
             <button type="button" class="kl-rw-pill ${mainTab === 'collection' ? 'active' : ''}" data-mtab="collection">${brawlIcon('card', 16)} Kolekcja (${ownedCards.size}/${COLLECTIBLE_CARDS.length})</button>
             <button type="button" class="kl-rw-pill ${mainTab === 'road' ? 'active' : ''}" data-mtab="road">${brawlIcon('trophy', 16)} Ścieżka ${unclaimedLvls > 0 ? `(${unclaimedLvls})` : ''}</button>
             <button type="button" class="kl-rw-pill ${mainTab === 'cup' ? 'active' : ''}" data-mtab="cup">${brawlIcon('friends', 16)} Test & Puchar</button>
@@ -199,15 +200,22 @@ export function renderRewardsView(container, callbacks = {}) {
     container.querySelectorAll('[data-csub]').forEach((b) => b.addEventListener('click', () => { hapticTap(); colSub = b.dataset.csub; render(); }));
     if (mainTab === 'tasks') { bindWeeklyCalendarCard(container, { onClaimed: () => { callbacks.onStateChanged?.(); render(); } }); renderMissionsSection(container.querySelector('#kl-rw-missions-host'), { onRewardClaimed: () => { callbacks.onStateChanged?.(); render(); } }); }
     else if (mainTab === 'season') renderSeasonPassSection(container.querySelector('#kl-rw-season-host'), { onClaimed: () => { callbacks.onStateChanged?.(); render(); } });
-    container.querySelector('#kl-rw-claim-pc')?.addEventListener('click', () => { const res = claimPuzzlePostcard(); if (!res) return; hapticChest(); if (isCloudConfigured()) syncPetState().catch(() => {}); openRewardRevealModal({ title: 'UKOŃCZONO POCZTÓWKĘ!', icon: '🖼️', lines: ['⭐ +3 Odłamki do 3D Dropu!', '💎 +35 Szmaragdów', '✨ +25 XP'], shardsAfter: res.shardsRes?.shardsAfter ?? res.pet.dropShards, dropReady: (res.shardsRes?.dropsForged || 0) > 0, onClose: () => { callbacks.onStateChanged?.(); render(); } }); });
+    container.querySelector('#kl-rw-claim-pc')?.addEventListener('click', () => { const res = claimPuzzlePostcard(); if (!res) return; hapticChest(); if (isCloudConfigured()) syncPetState().catch(() => {}); openRewardRevealModal({ title: 'UKOŃCZONO POCZTÓWKĘ!', icon: '🖼️', lines: ['⭐ +3 Odłamki do 3D Dropu!', '💎 +30 Emeraldów', '🪙 +90 Monet', '✨ +25 XP'], shardsAfter: res.shardsRes?.shardsAfter ?? res.pet.dropShards, dropReady: (res.shardsRes?.dropsForged || 0) > 0, onClose: () => { callbacks.onStateChanged?.(); render(); } }); });
     container.querySelectorAll('[data-claim-lvl]').forEach((b) => b.addEventListener('click', () => {
       const m = LEVEL_MILESTONES.find((x) => x.level === Number(b.dataset.claimLvl)); if (!m) return;
       const p = loadPetState(); if (p.level < m.level || p.claimedLevelRewards.includes(m.level)) return;
-      p.claimedLevelRewards.push(m.level); p.emeralds += m.emeralds; if (m.unlockItem) applyRewardUnlock(p, m.unlockItem); savePetState(p, true);
+      p.claimedLevelRewards.push(m.level); p.emeralds += m.emeralds;
+      if (m.coins) p.coins = (p.coins || 0) + m.coins;
+      if (m.unlockItem) applyRewardUnlock(p, m.unlockItem);
+      savePetState(p, true);
       const addCnt = m.grantDrop ? DROP_SHARDS_NEEDED : (m.shards || 0);
       const sh = addCnt > 0 ? addDropShards(addCnt, { level: Math.min(10, Math.max(5, Math.floor(m.level / 2))), stars: 3 }) : { shardsAfter: p.dropShards, dropsForged: 0 };
       if (isCloudConfigured()) syncPetState().catch(() => {});
-      const lines = [`💎 +${m.emeralds} Szmaragdów`]; if (m.grantDrop) lines.unshift('🌟 WYKUTO 3D GWIEZDNY DROP!'); else if (m.shards) lines.unshift(`⭐ +${m.shards} Odłamki do 3D Dropu!`); if (m.unlockItem) lines.unshift('👑 Odblokowano skarb z Szafy!');
+      const lines = [`💎 +${m.emeralds} Emeraldów`];
+      if (m.coins) lines.push(`🪙 +${m.coins} Monet`);
+      if (m.grantDrop) lines.unshift('🌟 WYKUTO 3D GWIEZDNY DROP!');
+      else if (m.shards) lines.unshift(`⭐ +${m.shards} Odłamki do 3D Dropu!`);
+      if (m.unlockItem) lines.unshift('👑 Odblokowano skarb z Szafy!');
       openRewardRevealModal({ title: `NAGRODA POZIOMU ${m.level}!`, icon: '🏆', lines, shardsAfter: sh.shardsAfter, dropReady: sh.dropsForged > 0, onClose: () => { callbacks.onStateChanged?.(); render(); } });
     }));
     container.querySelectorAll('[data-run-et]').forEach((b) => b.addEventListener('click', () => { hapticTap(); openWeeklyEyeTestModal({ initialMode: b.dataset.runEt, onComplete: () => { callbacks.onStateChanged?.(); render(); } }); }));
