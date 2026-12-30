@@ -1,5 +1,5 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v11.5: Katalog Gier Brawl Stars + Live Arena)
+ * Królestwo Leny — Główny router aplikacji (v11.6: Pełnoekranowy Katalog Gier Brawl Stars + Live Arena)
  * 33 czyste gry Canvas 2D (60 fps) + Lobby + Szatnia + Klub Rodzinny
  */
 
@@ -27,7 +27,7 @@ import {
 } from './core/cloud.js';
 import { GAMES_CATALOG, loadGameModule } from './games/registry.js';
 
-export const APP_VERSION = 'v11.5';
+export const APP_VERSION = 'v11.6';
 const GYM_GAME_IDS = new Set(['catcher', 'starflight', 'hockey', 'breaker', 'fishing', 'racer', 'juggling', 'mole']);
 const $ = (id) => document.getElementById(id);
 
@@ -198,10 +198,10 @@ function renderParentHub(main) {
 function renderTab() {
   syncViewportHeight(); ensureHubStyles(); const main = $('main'); if (!main) return;
   if (typeof activeCleanup === 'function') { try { activeCleanup(); } catch { /* ok */ } activeCleanup = null; }
-  const isRoom = activeTab === 'kingdom';
-  document.documentElement.classList.toggle('kl-lock-scroll', isRoom);
-  document.querySelector('.app-shell')?.classList.toggle('kl-room-active', isRoom);
-  if (isRoom) window.scrollTo(0, 0);
+  const isFullScreen = activeTab === 'kingdom' || activeTab === 'games';
+  document.documentElement.classList.toggle('kl-lock-scroll', isFullScreen);
+  document.querySelector('.app-shell')?.classList.toggle('kl-room-active', isFullScreen);
+  if (isFullScreen) window.scrollTo(0, 0);
   document.querySelectorAll('.ntab[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
   updateHeaderStatus();
   try {
