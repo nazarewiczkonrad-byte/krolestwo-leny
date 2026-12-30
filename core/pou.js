@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v12.3 — Lobby Brawl Stars 1:1 (Aktywny Bohater + Pomocnik + Monety + Emeraldy)
- * Codzienne Wygrane 1/2/3 nad GRAJ | Złoty Karnet 30 progów | Ciemne kafelki bez kolizji
+ * Królestwo Leny v12.5 — Lobby Brawl Stars 1:1 (Aktywny Bohater + Pomocnik + Wspólne Sztuczki za Monety)
+ * Codzienne Wygrane 1/2/3 nad GRAJ | Złoty Karnet 30 progów | Ciemne kafelki bez kolizji | 100% cisza
  */
 
 import {
@@ -8,7 +8,10 @@ import {
   waterGardenPlant, saveRoomDecorPos, claimDailyWinReward, DROP_SHARDS_NEEDED
 } from './storage.js';
 import { DAILY_WIN_REWARDS } from './economy.js';
-import { getActiveHeroAndHelper } from './roster.js';
+import {
+  getActiveHeroAndHelper, PAIR_TRICKS_CATALOG, RARITY_INFO,
+  getPairTricksState, getPairTrickDisplayName, unlockPairTrick, recordPairTrickPlayed
+} from './roster.js';
 import {
   FOOD_CATALOG, MAGIC_TREATS, getMagicTreatById, getFoodEffectivePrice,
   applyLazyNeedsDecay, feedPet, finishPetBath, cleanOnePoop,
@@ -33,11 +36,6 @@ import { animateCountUp, flyTokensToTarget } from './ui_juice.js';
 export { SHOP_CATEGORIES, SHOP_ITEMS };
 
 const DAY_CYCLE = Object.freeze(['sunset', 'day', 'night']);
-const TRICK_BTNS = Object.freeze([
-  { id: 'spin', ico: '🌀', label: 'Obrót' }, { id: 'flip', ico: '🤸', label: 'Fikołek' },
-  { id: 'dance', ico: '💃', label: 'Taniec' }, { id: 'wink_heart', ico: '😉', label: 'Serduszko' },
-  { id: 'juggle', ico: '🤹', label: 'Żonglerka' }
-]);
 
 export const LEVEL_MILESTONES = Object.freeze([
   { level: 2, title: '⭐ +3 Odłamki + 25 💎 + 120 🪙', emeralds: 25, coins: 120, shards: 3, grantDrop: false },
@@ -88,6 +86,7 @@ export function renderKingdomView(container, callbacks = {}) {
   ensureDailyWinsStyles();
   let room = 'play'; let worldCtrl = null; let sleepInterval = null;
   let tricksOpen = false;
+  let toastTimer = null;
   let cachedPet = applyLazyNeedsDecay(loadPetState());
   let displayedEmeralds = cachedPet.emeralds || 0;
   let displayedCoins = cachedPet.coins || 0;
@@ -95,6 +94,55 @@ export function renderKingdomView(container, callbacks = {}) {
   const refreshPet = () => { cachedPet = loadPetState(); return cachedPet; };
   const launchGym = () => { hapticTap(); if (callbacks.onStartGymWorkout) callbacks.onStartGymWorkout(); else callbacks.onGoToGames?.(); };
   const goRewards = (tab = 'tasks') => { hapticTap(); callbacks.onGoToRewards?.(tab); };
+
+  function showPairToast(text, tone = 'gold') {
+    const el = container.querySelector('#bs-pair-toast');
+    if (!el) return;
+    window.clearTimeout(toastTimer);
+    el.className = `bs-pair-toast show ${tone}`;
+    el.textContent = text;
+    toastTimer = window.setTimeout(() => {
+      el.classList.remove('show');
+    }, 2200);
+  }
+
+  function handlePairTrickClick(trickId) {
+    const pet = refreshPet();
+    const { helperMeta } = getActiveHeroAndHelper(pet);
+    const st = getPairTricksState(pet);
+    const trick = PAIR_TRICKS_CATALOG.find((t) => t.id === trickId);
+    if (!trick) return;
+    const dispName = getPairTrickDisplayName(trick, helperMeta);
+
+    if (st.unlocked.includes(trickId)) {
+      hapticPou();
+      recordPairTrickPlayed(trickId);
+      tricksOpen = false;
+      syncCloudQuiet();
+      callbacks.onStateChanged?.();
+      renderHud();
+      if (worldCtrl?.playPairTrick) worldCtrl.playPairTrick(trickId);
+      else worldCtrl?.triggerTrick?.(trickId);
+      return;
+    }
+
+    const res = unlockPairTrick(trickId);
+    if (!res.ok) {
+      hapticTap();
+      showPairToast(`🪙 Potrzeba ${trick.priceCoins} Monet!`, 'warn');
+      return;
+    }
+
+    hapticChest();
+    recordPairTrickPlayed(trickId);
+    tricksOpen = false;
+    syncCloudQuiet();
+    callbacks.onStateChanged?.();
+    renderHud();
+    showPairToast(`${trick.ico} ODBLOKOWANO: ${dispName.toUpperCase()}!`, 'gold');
+    if (worldCtrl?.playPairTrick) worldCtrl.playPairTrick(trickId);
+    else worldCtrl?.triggerTrick?.(trickId);
+  }
 
   function handleWaterPlant() {
     const res = waterGardenPlant(); if (!res) return;
@@ -184,7 +232,17 @@ export function renderKingdomView(container, callbacks = {}) {
       ${room === 'play' && waterDrops > 0
         ? `<button type="button" class="bs-tile accent-green" id="bs-btn-water"><span class="sc-ribbon-new sc-ribbon-hot">${waterDrops}</span><span class="bs-tile-ico">${brawlIcon('water', 31)}</span><span class="bs-tile-lbl bs-txt">PODLEJ</span></button>`
         : `<button type="button" class="bs-tile" id="bs-btn-day"><span class="bs-tile-ico">${brawlIcon(skyIcon, 31)}</span><span class="bs-tile-lbl bs-txt">ARENA</span></button>`}`;
-    rightSide.querySelector('#bs-btn-photo')?.addEventListener('click', () => { hapticTap(); openPhotoBoothModal({ captureFn: () => worldCtrl?.captureSnapshotDataUrl?.(), triggerPoseFn: () => worldCtrl?.triggerTrick('wink_heart') }); });
+    rightSide.querySelector('#bs-btn-photo')?.addEventListener('click', () => {
+      hapticTap();
+      const pt = getPairTricksState(loadPetState());
+      openPhotoBoothModal({
+        captureFn: () => worldCtrl?.captureSnapshotDataUrl?.(),
+        triggerPoseFn: () => {
+          if (worldCtrl?.playPairTrick) worldCtrl.playPairTrick(pt.active || 'duo_wave');
+          else worldCtrl?.triggerTrick?.('wink_heart');
+        }
+      });
+    });
     rightSide.querySelector('#bs-btn-gym')?.addEventListener('click', launchGym);
     rightSide.querySelector('#bs-btn-water')?.addEventListener('click', handleWaterPlant);
     rightSide.querySelector('#bs-btn-day')?.addEventListener('click', () => {
@@ -192,16 +250,49 @@ export function renderKingdomView(container, callbacks = {}) {
       savePetState(p, true); syncCloudQuiet(); renderHud();
     });
 
-    const unlockedTricks = pet.unlockedTricks || ['spin'];
+    // Wspólne Sztuczki Bohatera + Pomocnika pod guzikiem ✨ (kupowane za 🪙 Monety)
+    const pairState = getPairTricksState(pet);
+    const canBuyNewTrick = PAIR_TRICKS_CATALOG.some(
+      (t) => !pairState.unlocked.includes(t.id) && (pet.coins || 0) >= t.priceCoins
+    );
     const tricksFab = container.querySelector('#bs-tricks-fab');
     if (tricksFab) {
+      const prevTrickScroll = tricksFab.querySelector('.bs-tricks-fan')?.scrollLeft || 0;
+      const cardsHtml = PAIR_TRICKS_CATALOG.map((t) => {
+        const owned = pairState.unlocked.includes(t.id);
+        const isActive = owned && pairState.active === t.id;
+        const canAfford = !owned && (pet.coins || 0) >= t.priceCoins;
+        const rar = RARITY_INFO[t.rarity] || RARITY_INFO.starter;
+        const title = getPairTrickDisplayName(t, helperMeta);
+        return `
+          <button type="button" class="bs-ptrick-btn ${owned ? 'owned' : 'locked'} ${isActive ? 'active' : ''} ${canAfford ? 'afford' : ''}" data-pair-trick="${t.id}" style="--pt-col:${rar.col};" title="${title}">
+            ${!owned ? '<span class="bs-ptrick-lock">🔒</span>' : (isActive ? '<span class="bs-ptrick-dot">★</span>' : '')}
+            <span class="bs-ptrick-ico">${t.ico}</span>
+            ${owned
+              ? `<span class="bs-ptrick-lbl bs-txt">${t.useHelperAcc ? helperMeta.accName : t.shortName}</span>`
+              : `<span class="bs-ptrick-price">${brawlIcon('coin', 12)}<span>${t.priceCoins}</span></span>`}
+          </button>`;
+      }).join('');
+
       tricksFab.innerHTML = `
-        <div class="bs-tricks-fan ${tricksOpen ? 'open' : ''}">
-          ${TRICK_BTNS.filter((t) => unlockedTricks.includes(t.id)).map((t) => `<button type="button" class="bs-trick-mini" data-trick="${t.id}" title="${t.label}">${t.ico}</button>`).join('')}
-        </div>
-        <button type="button" class="bs-trick-toggle" id="bs-trick-toggle" aria-label="Sztuczki">${brawlIcon('trick', 22)}</button>`;
-      tricksFab.querySelector('#bs-trick-toggle')?.addEventListener('click', () => { hapticTap(); tricksOpen = !tricksOpen; renderHud(); });
-      tricksFab.querySelectorAll('[data-trick]').forEach((b) => b.addEventListener('click', () => { hapticTap(); worldCtrl?.triggerTrick(b.dataset.trick); }));
+        <button type="button" class="bs-trick-toggle ${tricksOpen ? 'open' : ''}" id="bs-trick-toggle" aria-label="Wspólne Sztuczki">
+          ${canBuyNewTrick && !tricksOpen ? '<span class="bs-trick-badge">+🪙</span>' : ''}
+          ${brawlIcon('trick', 22)}
+        </button>
+        <div class="bs-tricks-fan ${tricksOpen ? 'open' : ''}" id="bs-tricks-fan">
+          ${cardsHtml}
+        </div>`;
+
+      const fanEl = tricksFab.querySelector('#bs-tricks-fan');
+      if (fanEl) fanEl.scrollLeft = prevTrickScroll;
+      tricksFab.querySelector('#bs-trick-toggle')?.addEventListener('click', () => {
+        hapticTap();
+        tricksOpen = !tricksOpen;
+        renderHud();
+      });
+      tricksFab.querySelectorAll('[data-pair-trick]').forEach((b) => b.addEventListener('click', () => {
+        handlePairTrickClick(b.dataset.pairTrick);
+      }));
     }
 
     const botLeft = container.querySelector('#bs-bot-left');
@@ -279,6 +370,7 @@ export function renderKingdomView(container, callbacks = {}) {
   container.innerHTML = `
     <div class="bs-lobby">
       <div id="kl-world-host" class="bs-canvas-host"></div>
+      <div class="bs-pair-toast bs-txt" id="bs-pair-toast" aria-live="polite"></div>
       <div class="bs-top">
         <div class="bs-top-l">
           <button type="button" class="bs-profile" id="bs-profile"><div class="bs-prof-av" id="bs-prof-av">👧</div><div class="bs-prof-meta"><span class="bs-prof-name bs-txt" id="bs-prof-name">LENA • PIORUN</span><span class="bs-prof-sub" id="bs-prof-sub" style="display:inline-flex;align-items:center;gap:4px;"></span></div></button>
@@ -349,5 +441,10 @@ export function renderKingdomView(container, callbacks = {}) {
 
   sleepInterval = window.setInterval(() => { if (!document.hidden && cachedPet.isSleeping) { cachedPet = tickActiveSleepBoost(1); renderHud(); } }, 1000);
   renderHud();
-  return function destroy() { if (sleepInterval !== null) { window.clearInterval(sleepInterval); sleepInterval = null; } worldCtrl?.destroy(); worldCtrl = null; };
+  return function destroy() {
+    window.clearTimeout(toastTimer);
+    if (sleepInterval !== null) { window.clearInterval(sleepInterval); sleepInterval = null; }
+    worldCtrl?.destroy();
+    worldCtrl = null;
+  };
 }
