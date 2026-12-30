@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v12.5 — System Aktualizacji OTA „jak w Brawl Stars” (@capgo/capacitor-updater)
- * Działa 100% offline w natywnym .apk | 1 kliknięcie pobiera paczkę z GitHuba | Bezpiecznik rollback 10s
+ * Królestwo Leny v12.5 — System Aktualizacji OTA „jak w Brawl Stars” (@capgo/capacitor-updater v8)
+ * Działa 100% offline w natywnym .apk | Weryfikacja SHA-256 | Bezpiecznik rollback 10s
  */
 
 import { hapticTap, hapticChest } from './haptics.js';
@@ -34,11 +34,6 @@ function setInstalledOtaVersion(ver) {
   } catch { /* ignore */ }
 }
 
-/**
- * Wywoływane natychmiast przy starcie aplikacji w app.js!
- * Potwierdza wtyczce CapacitorUpdater, że nowa wersja uruchomiła się poprawnie
- * (gdyby kiedykolwiek była uszkodzona, wtyczka sama cofnie się do poprzedniej po 10s).
- */
 export async function initOtaUpdater() {
   const updater = getUpdaterPlugin();
   if (!updater) return { native: false };
@@ -69,13 +64,14 @@ export async function checkForOtaUpdate() {
     const data = await res.json();
     const remoteVersion = String(data?.version || '').trim();
     const url = String(data?.url || '').trim();
+    const checksum = String(data?.checksum || '').trim();
     const notes = String(data?.notes || '').trim();
     const updatedAt = String(data?.updatedAt || '').trim();
     if (!remoteVersion || !url) {
       return { ok: false, isNative, currentVersion, error: 'Brak paczki aktualizacji na serwerze.' };
     }
     const hasUpdate = remoteVersion !== currentVersion;
-    return { ok: true, isNative, hasUpdate, currentVersion, remoteVersion, url, notes, updatedAt };
+    return { ok: true, isNative, hasUpdate, currentVersion, remoteVersion, url, checksum, notes, updatedAt };
   } catch {
     return { ok: false, isNative, currentVersion, error: 'Brak połączenia z internetem.' };
   }
@@ -289,6 +285,10 @@ export function openOtaUpdateModal({ prefetched = null, autoStart = false } = {}
       msgEl.textContent = 'Jesteś w przeglądarce WWW — odśwież stronę, aby pobrać najnowszą wersję.';
       return;
     }
+    if (!info.checksum) {
+      msgEl.textContent = '⚠️ Paczka na serwerze jeszcze się buduje (brak sumy SHA-256). Spróbuj za minutę.';
+      return;
+    }
     busy = true;
     barEl.style.display = 'block';
     pctEl.style.display = 'block';
@@ -307,7 +307,8 @@ export function openOtaUpdateModal({ prefetched = null, autoStart = false } = {}
       }
       const bundle = await updater.download({
         url: info.url,
-        version: info.remoteVersion
+        version: info.remoteVersion,
+        checksum: info.checksum
       });
       fillEl.style.width = '100%';
       pctEl.textContent = 'Instalowanie… 100%';
