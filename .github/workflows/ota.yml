@@ -17,7 +17,7 @@ jobs:
       - name: Pobierz repozytorium
         uses: actions/checkout@v4
 
-      - name: Spakuj czystą paczkę gry i zapisz manifest OTA
+      - name: Spakuj czystą paczkę gry i zapisz manifest OTA z SHA-256
         run: |
           mkdir -p ota /tmp/www-clean
           rm -f ota/bundle*.zip
@@ -35,12 +35,14 @@ jobs:
           MSG=$(git log -1 --pretty=%s | tr '"' "'" | head -c 80)
 
           (cd /tmp/www-clean && zip -r "$GITHUB_WORKSPACE/ota/bundle-$VER.zip" *)
-          ls -lh "ota/bundle-$VER.zip"
+          CHECKSUM=$(sha256sum "ota/bundle-$VER.zip" | awk '{print $1}')
+          echo "Bundle: ota/bundle-$VER.zip | SHA-256: $CHECKSUM"
 
           cat <<EOF > ota/version.json
           {
             "version": "$VER",
             "url": "https://gra.przystanlogopedy.pl/ota/bundle-$VER.zip",
+            "checksum": "$CHECKSUM",
             "updatedAt": "$NOW",
             "notes": "$MSG"
           }
