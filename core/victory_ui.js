@@ -1,27 +1,38 @@
 /**
- * Królestwo Leny v11.0 — Ekran „ZWYCIĘSTWO!” 50/50 & Podsumowanie Rundy z Leną 2.5D!
- * Ukośny podział Błękit vs Czerwień, złota korona GWIAZDA MECZU, lena_victory.png
+ * Królestwo Leny v12.9 — Ekran „ZWYCIĘSTWO!” 50/50 & Podsumowanie Rundy z aktywną Leną i Piorunem
+ * Ukośny podział Błękit vs Czerwień, złota korona GWIAZDA MECZU, dynamiczny aktywny Skin z roster.js
  */
 
-import { clamp, DROP_SHARDS_NEEDED } from './storage.js';
+import { clamp, DROP_SHARDS_NEEDED, loadPetState } from './storage.js';
 import { brawlIcon } from './brawl_icons.js';
 import { FAMILY_RIVALS } from './family_club.js';
 import { getActivePlayerCard } from './playercard.js';
+import { getActiveHeroAndHelper } from './roster.js';
 import { hapticTap } from './haptics.js';
-import { getCleanSpriteUrl, STAGE_ASSETS } from './stage_25d.js';
+import { getCleanSpriteUrl } from './stage_25d.js';
 
 function escapeHtml(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function hydrateVictoryHero(container, selector) {
-  const img = container?.querySelector(selector);
-  if (!img) return;
-  getCleanSpriteUrl(STAGE_ASSETS.lenaVictory).then((url) => {
-    if (!url || !img.isConnected) return;
-    img.src = url;
-    img.classList.add('ready');
-  });
+function hydrateVictoryDuo(container, heroSelector, helperSelector = null, pet = null) {
+  const { heroSkin, helperSkin } = getActiveHeroAndHelper(pet || loadPetState());
+  const heroEl = heroSelector ? container?.querySelector(heroSelector) : null;
+  if (heroEl) {
+    getCleanSpriteUrl(heroSkin?.img || './assets/img/lena_base.png').then((url) => {
+      if (!url || !heroEl.isConnected) return;
+      heroEl.src = url;
+      heroEl.classList.add('ready');
+    });
+  }
+  const helperEl = helperSelector ? container?.querySelector(helperSelector) : null;
+  if (helperEl) {
+    getCleanSpriteUrl(helperSkin?.img || './assets/img/piorun_base.png').then((url) => {
+      if (!url || !helperEl.isConnected) return;
+      helperEl.src = url;
+      helperEl.classList.add('ready');
+    });
+  }
 }
 
 function ensureVictoryStyles() {
@@ -44,7 +55,7 @@ function ensureVictoryStyles() {
     .sc-vic-hero-img { display:none; object-fit:contain; object-position:center bottom; pointer-events:none; filter:drop-shadow(0 6px 0 rgba(9,13,31,.45)); animation:scVicPop .48s .08s cubic-bezier(.18,1.38,.35,1) both; }
     .sc-vic-hero-img.ready { display:block; }
 
-    /* Ukośny ekran 50/50 dla pojedynku (Screen 5 — VICTORY!) */
+    /* Ukośny ekran 50/50 dla pojedynku */
     .sc-duel-grid { flex:1 1 auto; display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:end; justify-items:center; padding:2px 0; }
     .sc-duel-side { position:relative; width:100%; max-width:295px; display:flex; flex-direction:column; align-items:center; gap:4px; }
     .sc-duel-hero { height:clamp(98px, 26vh, 165px); width:auto; margin-bottom:-14px; position:relative; z-index:3; }
@@ -55,11 +66,12 @@ function ensureVictoryStyles() {
     .sc-duel-av.red { background:linear-gradient(180deg,#ff6b81,#be123c); }
     .sc-duel-score { font-family:var(--sc-font,system-ui); font-size:1.9rem; color:#ffe84d; text-shadow:0 3px 0 #090d1f; line-height:1.05; }
 
-    /* Układ 3-kolumnowy dla zwykłej rundy: Lena Victory + KPI + Nagroda/Drop */
+    /* Układ 3-kolumnowy dla zwykłej rundy: Lena + Piorun + KPI + Nagroda/Drop */
     .sc-vic-grid { flex:1 1 auto; display:grid; grid-template-columns:auto 1.12fr 0.95fr; gap:12px; align-items:stretch; }
     .sc-vic-grid.nohero { grid-template-columns:1.12fr 1fr; }
-    .sc-vic-hero-col { display:flex; align-items:flex-end; justify-content:center; min-width:130px; max-width:210px; }
-    .sc-vic-round-hero { height:clamp(140px, 44vh, 250px); width:auto; }
+    .sc-vic-hero-col { position:relative; display:flex; align-items:flex-end; justify-content:center; min-width:140px; max-width:235px; }
+    .sc-vic-round-hero { height:clamp(140px, 44vh, 245px); width:auto; position:relative; z-index:2; }
+    .sc-vic-round-pet { height:clamp(62px, 19vh, 108px); width:auto; margin-left:-26px; margin-bottom:2px; position:relative; z-index:3; animation-delay:.16s; }
     .sc-vic-panel { background:linear-gradient(180deg,#152a68,#0d1b47); border:3.5px solid #090d1f; border-radius:16px; padding:11px 13px; box-shadow:0 6px 0 #090d1f,inset 0 2.5px 0 rgba(255,255,255,.22); display:flex; flex-direction:column; gap:8px; justify-content:center; }
     .sc-vic-kpis { display:grid; grid-template-columns:repeat(2,1fr); gap:7px; }
     .sc-vic-kpi { background:#0a122e; border:2.5px solid #090d1f; border-radius:10px; padding:6px 8px; text-align:center; }
@@ -83,7 +95,7 @@ function ensureVictoryStyles() {
     .sc-vic-pill-info { padding:5px 12px; border-radius:10px; border:2.5px solid #090d1f; background:rgba(9,13,31,.82); font-family:var(--sc-font,system-ui); font-size:0.76rem; color:#ffe866; }
     @media (max-width: 680px) { .sc-vic-hero-col { display:none; } .sc-vic-grid { grid-template-columns:1.12fr 1fr; } }
     @media (max-width: 560px) { .sc-vic-grid, .sc-duel-grid { grid-template-columns:1fr; } .sc-duel-av { width:54px; height:54px; font-size:2rem; } }
-    @media (max-height: 430px) { .sc-vic-big { font-size:1.7rem; } .sc-duel-hero { height:88px; } .sc-vic-round-hero { height:155px; } .sc-duel-av { width:48px; height:48px; font-size:1.85rem; } .sc-duel-score { font-size:1.55rem; } .sc-vic-btn { height:42px; font-size:0.86rem; } }
+    @media (max-height: 430px) { .sc-vic-big { font-size:1.7rem; } .sc-duel-hero { height:88px; } .sc-vic-round-hero { height:152px; } .sc-vic-round-pet { height:68px; margin-left:-18px; } .sc-duel-av { width:48px; height:48px; font-size:1.85rem; } .sc-duel-score { font-size:1.55rem; } .sc-vic-btn { height:42px; font-size:0.86rem; } }
   `;
   document.head.appendChild(s);
 }
@@ -121,7 +133,7 @@ function startConfettiLoop(canvas) {
 }
 
 /**
- * Ukośny ekran 50/50 „ZWYCIĘSTWO!” dla Pojedynków Rodzinnych (z Leną 2.5D!)
+ * Ukośny ekran 50/50 „ZWYCIĘSTWO!” dla Pojedynków Rodzinnych
  */
 export function renderDuelVictoryScreen(overlay, {
   pet, rivalName, lenaScore, lenaAcc, rivalScore, rivalAcc,
@@ -132,6 +144,7 @@ export function renderDuelVictoryScreen(overlay, {
   const tie = lenaScore === rivalScore;
   const rivalObj = FAMILY_RIVALS.find((r) => r.id === rivalName) || { ico: '🧑' };
   const card = getActivePlayerCard(pet);
+  const { heroMeta } = getActiveHeroAndHelper(pet);
   const headline = lenaWon ? 'ZWYCIĘSTWO!' : (tie ? 'REMIS!' : `${rivalName.toUpperCase()} WYGRYWA!`);
 
   overlay.className = 'kl-eng-overlay sc-vic-ov sc-bg-victory-split';
@@ -144,10 +157,10 @@ export function renderDuelVictoryScreen(overlay, {
       </div>
       <div class="sc-duel-grid">
         <div class="sc-duel-side">
-          <img class="sc-vic-hero-img sc-duel-hero" id="sc-duel-lena-img" alt="Lena" draggable="false" />
+          <img class="sc-vic-hero-img sc-duel-hero" id="sc-duel-lena-img" alt="${escapeHtml(heroMeta.name)}" draggable="false" />
           ${lenaWon || tie ? `<div class="sc-mvp-rib">${brawlIcon('crown', 16)} GWIAZDA MECZU</div>` : '<div style="height:26px;"></div>'}
           <div class="sc-duel-card ${lenaWon || tie ? 'win' : ''}">
-            <div style="font-family:var(--sc-font,system-ui);font-size:0.95rem;color:#93c5fd;">LENA • POZ. ${card.level}</div>
+            <div style="font-family:var(--sc-font,system-ui);font-size:0.95rem;color:#93c5fd;">${escapeHtml(heroMeta.name.toUpperCase())} • POZ. ${card.level}</div>
             <div class="sc-duel-score">${lenaScore}</div>
             <div style="font-size:0.74rem;font-weight:800;color:#dbeafe;">Celność: ${lenaAcc}%</div>
           </div>
@@ -171,14 +184,14 @@ export function renderDuelVictoryScreen(overlay, {
       </div>
     </div>`;
 
-  hydrateVictoryHero(overlay, '#sc-duel-lena-img');
+  hydrateVictoryDuo(overlay, '#sc-duel-lena-img', null, pet);
   overlay.querySelector('#sc-duel-rematch')?.addEventListener('click', () => { hapticTap(); onRematch?.(); });
   overlay.querySelector('#sc-duel-exit')?.addEventListener('click', () => { hapticTap(); onExit?.(); });
   return startConfettiLoop(overlay.querySelector('#sc-vic-conf'));
 }
 
 /**
- * Elektryczny niebieski ekran wyniku zwykłej rundy (z Leną 2.5D po lewej!)
+ * Elektryczny niebieski ekran wyniku zwykłej rundy (z aktywną Leną i Piorunem!)
  */
 export function renderRoundVictoryScreen(overlay, {
   isTest, valid, invalidReason, therapyMode, versusParent, rivalName, level,
@@ -213,7 +226,11 @@ export function renderRoundVictoryScreen(overlay, {
       </div>
       ${!valid ? `<div class="sc-vic-panel"><p style="margin:0;font-weight:900;color:#ffe866;">${escapeHtml(invalidReason)}</p></div>` : ''}
       <div class="sc-vic-grid ${valid ? '' : 'nohero'}">
-        ${valid ? `<div class="sc-vic-hero-col"><img class="sc-vic-hero-img sc-vic-round-hero" id="sc-round-lena-img" alt="Lena" draggable="false" /></div>` : ''}
+        ${valid ? `
+          <div class="sc-vic-hero-col">
+            <img class="sc-vic-hero-img sc-vic-round-hero" id="sc-round-lena-img" alt="Lena" draggable="false" />
+            <img class="sc-vic-hero-img sc-vic-round-pet" id="sc-round-pet-img" alt="Piorun" draggable="false" />
+          </div>` : ''}
         <div class="sc-vic-panel">
           <div class="sc-vic-kpis">
             <div class="sc-vic-kpi"><div class="sc-vic-k">Skuteczność</div><div class="sc-vic-v">${session.accuracyPct}%</div></div>
@@ -246,7 +263,7 @@ export function renderRoundVictoryScreen(overlay, {
       </div>
     </div>`;
 
-  if (valid) hydrateVictoryHero(overlay, '#sc-round-lena-img');
+  if (valid) hydrateVictoryDuo(overlay, '#sc-round-lena-img', '#sc-round-pet-img', reward?.petState);
   const dropBtn = overlay.querySelector('#sc-vic-drop');
   dropBtn?.addEventListener('click', () => { hapticTap(); dropBtn.disabled = true; onOpenDrop?.(() => { dropBtn.textContent = '✓ DROP OTWARTY!'; }); });
   overlay.querySelectorAll('[data-fat]').forEach((btn) => btn.addEventListener('click', () => {
