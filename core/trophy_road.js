@@ -1,6 +1,8 @@
 /**
- * Królestwo Leny v17.1 — Pozioma Aleja Pucharów (1:1 jak „Miasto Melodii” Brawl Stars!)
- * Bezpośrednie otwieranie Chaos Dropu, Gwiezdnego Dropu i Paczek Kart Pokémon po odbiorze!
+ * Królestwo Leny v18.0 — Pozioma Aleja Pucharów (1:1 jak Brawl Stars!)
+ * - 1 próg = 1 CZYSTA nagroda (zero 5 rzeczy naraz!)
+ * - Prawdziwe grafiki HD (pack_booster / starr_drop / chaos_drop) zamiast Jokera/komety!
+ * - Każda Paczka, Drop i Chaos Drop otwiera się NATYCHMIAST jednym kliknięciem!
  */
 
 import {
@@ -11,6 +13,7 @@ import { TROPHY_ROAD_MILESTONES } from './economy.js';
 import { pauseAllThreeViewports, resumeAllThreeViewports } from './three_engine.js';
 import { openChaosDropModal } from './chaos_drop.js';
 import { openPokemonPackModal } from './pokemon_binder.js';
+import { loadCleanUiSprite } from './ui_sprites.js';
 import { brawlIcon } from './brawl_icons.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { hapticTap, hapticChest } from './haptics.js';
@@ -67,33 +70,30 @@ export function claimTrophyRoadMilestone(trophiesTarget) {
   if (m.coins) lines.push(`🪙 +${m.coins} Monet`);
   if (m.pp) lines.push(`⚡ +${m.pp} Punktów Mocy`);
   if (m.emeralds) lines.push(`💎 +${m.emeralds} ${fmtEmeralds(m.emeralds)}`);
-  if (m.drop) lines.push('🌟 +1 Gwiezdny Drop!');
-  if (m.chaos) lines.push('☄️ +1 CHAOS DROP!');
-  if (m.pack) lines.push(`📦 +${m.pack} ${m.pack === 1 ? 'Paczka Kart Pokémon!' : 'Paczki Kart Pokémon!'}`);
+  if (m.drop) lines.push('GWIEZDNY DROP!');
+  if (m.chaos) lines.push('CHAOS DROP!');
+  if (m.pack) lines.push(`${m.pack === 1 ? 'PACZKA KART POKÉMON!' : `${m.pack} PACZKI KART POKÉMON!`}`);
   return { milestone: m, lines, pet: loadPetState() };
 }
 
 function getMilestoneVisual(m) {
-  if (m.chaos) return { ico: '☄️', label: 'CHAOS DROP', cls: 'chaos' };
-  if (m.pack) return { ico: '🃏', label: `PACZKA ×${m.pack}`, cls: 'pack' };
-  if (m.drop) return { ico: '🌟', label: 'DROP', cls: 'drop' };
-  if (m.emeralds) return { ico: '💎', label: `${m.emeralds}`, cls: 'gem' };
-  if (m.coins) return { ico: '🪙', label: `${m.coins}`, cls: 'coin' };
-  return { ico: '⚡', label: `${m.pp}`, cls: 'pp' };
-}
-
-function hasExtraCurrencies(m) {
-  return Boolean(m.coins || m.pp || m.emeralds);
+  if (m.chaos) return { sp: 'chaosDrop', label: 'CHAOS DROP', cls: 'chaos' };
+  if (m.pack) return { sp: 'packBooster', label: m.pack > 1 ? `PACZKA ×${m.pack}` : 'PACZKA', cls: 'pack' };
+  if (m.drop) return { sp: 'starrDrop', label: 'DROP', cls: 'drop' };
+  if (m.emeralds) return { svg: 'gem', label: `${m.emeralds}`, cls: 'gem' };
+  if (m.coins) return { svg: 'coin', label: `${m.coins}`, cls: 'coin' };
+  return { svg: 'power', label: `${m.pp}`, cls: 'pp' };
 }
 
 function ensureTrophyRoadStyles() {
-  if (document.getElementById('kl-tr-styles')) return;
+  const old = document.getElementById('kl-tr-styles');
+  if (old) old.remove();
   const s = document.createElement('style'); s.id = 'kl-tr-styles';
   s.textContent = `
     .tr-ov { position:fixed; inset:0; z-index:10040; display:flex; flex-direction:column; color:#fff; background:linear-gradient(180deg, #1b3f94 0%, #3b7be0 38%, #cbe6ff 72%, #eef6ff 100%); overflow:hidden; }
     .tr-top { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left)); background:rgba(10,17,48,.92); border-bottom:3px solid #090d1f; }
     .tr-navbtn { appearance:none; width:40px; height:36px; border-radius:10px; border:2px solid #090d1f; background:linear-gradient(180deg,#3b66d4,#1d3b91); box-shadow:0 3px 0 #090d1f; display:flex; align-items:center; justify-content:center; cursor:pointer; }
-    .tr-title { font-family:var(--sc-font,system-ui); font-weight:800; font-size:1.05rem; text-transform:uppercase; color:#fff; text-shadow:0 2px 0 #090d1f; white-space:nowrap; }
+    .tr-title { font-family:var(--sc-font,system-ui); font-weight:800; font-size:1.05rem; text-transform:uppercase; color:#fff; text-shadow:0 2px 0 #090d1f; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
     .tr-title span { color:#ffe84d; }
     .tr-track-wrap { flex:1 1 0%; position:relative; display:flex; align-items:center; overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; padding:18px 42px; touch-action:pan-x; }
     .tr-track { position:relative; display:flex; align-items:center; gap:26px; min-height:200px; padding-right:60px; }
@@ -101,22 +101,23 @@ function ensureTrophyRoadStyles() {
     .tr-rail-fill { height:100%; background:linear-gradient(90deg, #ffe84d, #fb923c, #4ade80); }
     .tr-node { position:relative; z-index:2; flex:0 0 112px; display:flex; flex-direction:column; align-items:center; gap:8px; }
     .tr-world-tag { position:absolute; top:-42px; white-space:nowrap; padding:2px 9px; border-radius:999px; border:2px solid #090d1f; background:#142254; color:#ffe866; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.62rem; }
-    .tr-card { appearance:none; width:100%; min-height:92px; padding:8px 6px; border-radius:14px; border:3px solid #090d1f; background:linear-gradient(180deg,#263c7a,#142047); box-shadow:0 5px 0 #090d1f; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; cursor:pointer; }
+    .tr-card { appearance:none; width:100%; min-height:98px; padding:8px 6px; border-radius:14px; border:3px solid #090d1f; background:linear-gradient(180deg,#263c7a,#142047); box-shadow:0 5px 0 #090d1f; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; cursor:pointer; }
     .tr-card.chaos { background:linear-gradient(180deg,#065f46,#022c22); border-color:#34d399; }
     .tr-card.pack { background:linear-gradient(180deg,#7c3aed,#3b0764); border-color:#facc15; }
-    .tr-card.drop { background:linear-gradient(180deg,#db2777,#701a75); }
+    .tr-card.drop { background:linear-gradient(180deg,#db2777,#701a75); border-color:#f9a8d4; }
     .tr-card.ready { transform:translateY(-4px); box-shadow:0 0 0 3px #ffe84d, 0 8px 0 #090d1f; animation:bsBobDrop 1.2s ease-in-out infinite; }
-    .tr-card.claimed { opacity:.58; filter:saturate(.65); }
-    .tr-card-ico { font-size:1.75rem; line-height:1.05; }
-    .tr-card-lbl { font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.66rem; text-align:center; line-height:1.1; }
-    .tr-card-sub { font-size:0.6rem; color:#fde68a; font-weight:800; }
+    .tr-card.claimed { opacity:.55; filter:saturate(.6); }
+    .tr-card-ico { height:46px; display:flex; align-items:center; justify-content:center; }
+    .tr-card-ico img { height:46px; width:auto; max-width:62px; object-fit:contain; filter:drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
+    .tr-card-lbl { font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.68rem; text-align:center; line-height:1.12; }
     .tr-dot { width:26px; height:26px; border-radius:50%; border:3px solid #090d1f; background:#475569; display:flex; align-items:center; justify-content:center; font-size:0.78rem; font-weight:900; color:#fff; }
     .tr-dot.reached { background:#4ade80; color:#052e16; }
-    .tr-trp-lbl { padding:2px 8px; border-radius:8px; background:rgba(9,13,31,.88); color:#ffe84d; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.72rem; }
-    .tr-bottom { flex:0 0 auto; display:flex; align-items:center; justify-content:center; gap:7px; padding:7px max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left)); background:rgba(10,17,48,.92); border-top:3px solid #090d1f; overflow-x:auto; }
+    .tr-trp-lbl { padding:2px 8px; border-radius:8px; background:rgba(9,13,31,.88); color:#ffe84d; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.72rem; display:inline-flex; align-items:center; gap:4px; }
+    .tr-bottom { flex:0 0 auto; display:flex; align-items:center; justify-content:flex-start; gap:7px; padding:7px max(22px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); background:rgba(10,17,48,.92); border-top:3px solid #090d1f; overflow-x:auto; -webkit-overflow-scrolling:touch; }
     .tr-wbtn { appearance:none; flex-shrink:0; display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; border:2px solid #090d1f; background:#1e2958; color:#e2e8f0; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.7rem; cursor:pointer; }
     .tr-wbtn.active { background:linear-gradient(180deg,#ffe84d,#f59e0b); color:#090d1f; }
-    @media (max-height: 430px) { .tr-track { min-height:170px; } .tr-card { min-height:76px; } .tr-world-tag { top:-30px; } }
+    @media (min-width: 980px) { .tr-bottom { justify-content:center; } }
+    @media (max-height: 430px) { .tr-track { min-height:172px; } .tr-card { min-height:86px; } .tr-card-ico, .tr-card-ico img { height:40px; } .tr-world-tag { top:-30px; } }
   `;
   document.head.appendChild(s);
 }
@@ -129,8 +130,24 @@ export function openTrophyRoad({ onChanged = null, onClose = null } = {}) {
   overlay.className = 'tr-ov';
   document.body.appendChild(overlay);
   const worlds = getWorldsList();
+  const spriteUrls = {};
+  let closed = false;
 
-  const finishClose = () => { overlay.remove(); resumeAllThreeViewports(); onClose?.(); };
+  const hydrateSprites = () => {
+    ['chaosDrop', 'packBooster', 'starrDrop'].forEach((key) => {
+      if (spriteUrls[key]) {
+        overlay.querySelectorAll(`img[data-tr-sp="${key}"]`).forEach((el) => { el.src = spriteUrls[key]; });
+        return;
+      }
+      loadCleanUiSprite(key, 260).then((sp) => {
+        if (closed || !sp?.url) return;
+        spriteUrls[key] = sp.url;
+        overlay.querySelectorAll(`img[data-tr-sp="${key}"]`).forEach((el) => { el.src = sp.url; });
+      });
+    });
+  };
+
+  const finishClose = () => { closed = true; overlay.remove(); resumeAllThreeViewports(); onClose?.(); };
 
   function render(scrollToIdx = null) {
     const pet = loadPetState();
@@ -153,7 +170,7 @@ export function openTrophyRoad({ onChanged = null, onClose = null } = {}) {
     overlay.innerHTML = `
       <div class="tr-top">
         <button type="button" class="tr-navbtn" id="tr-back" aria-label="Wstecz">${brawlIcon('back', 20)}</button>
-        <div class="tr-title">🏆 ALEJA PUCHARÓW <span>${total}</span></div>
+        <div class="tr-title">${brawlIcon('trophy', 20)} ALEJA PUCHARÓW <span>${total}</span></div>
         <button type="button" class="tr-navbtn" id="tr-home" aria-label="Lobby">${brawlIcon('home', 20)}</button>
       </div>
       <div class="tr-track-wrap" id="tr-wrap">
@@ -163,18 +180,19 @@ export function openTrophyRoad({ onChanged = null, onClose = null } = {}) {
             const isClaimed = claimed.has(m.trophies);
             const isReady = total >= m.trophies && !isClaimed;
             const vis = getMilestoneVisual(m);
-            const extras = [m.coins && !vis.cls.includes('coin') ? `+${m.coins}🪙` : '', m.pp && vis.cls !== 'pp' ? `+${m.pp}⚡` : '', m.emeralds && vis.cls !== 'gem' ? `+${m.emeralds}💎` : ''].filter(Boolean).join(' ');
+            const icoHtml = vis.sp
+              ? `<img data-tr-sp="${vis.sp}" src="${spriteUrls[vis.sp] || `./assets/ui/${vis.sp === 'chaosDrop' ? 'chaos_drop' : (vis.sp === 'packBooster' ? 'pack_booster' : 'starr_drop')}.png`}" alt="" />`
+              : brawlIcon(vis.svg, 38);
             const wTag = lastWorldByIdx.get(idx);
             return `
               <div class="tr-node" data-idx="${idx}">
-                ${wTag ? `<div class="tr-world-tag">🗺️ ${escapeHtml(wTag)}</div>` : ''}
+                ${wTag ? `<div class="tr-world-tag">${escapeHtml(wTag)}</div>` : ''}
                 <button type="button" class="tr-card ${vis.cls} ${isReady ? 'ready' : ''} ${isClaimed ? 'claimed' : ''}" data-claim-tr="${m.trophies}">
-                  <span class="tr-card-ico">${vis.ico}</span>
-                  <span class="tr-card-lbl">${isClaimed ? '✓ ODEBRANO' : (isReady ? `ODBIERZ! ${vis.label}` : vis.label)}</span>
-                  ${extras && !isClaimed ? `<span class="tr-card-sub">${extras}</span>` : ''}
+                  <span class="tr-card-ico">${icoHtml}</span>
+                  <span class="tr-card-lbl">${isClaimed ? '✓ ODEBRANO' : (isReady ? `ODBIERZ!` : vis.label)}</span>
                 </button>
                 <div class="tr-dot ${total >= m.trophies ? 'reached' : ''}">${isClaimed ? '✓' : (total >= m.trophies ? '!' : '')}</div>
-                <div class="tr-trp-lbl">🏆 ${m.trophies}</div>
+                <div class="tr-trp-lbl">${brawlIcon('trophy', 13)} ${m.trophies}</div>
               </div>`;
           }).join('')}
         </div>
@@ -182,6 +200,8 @@ export function openTrophyRoad({ onChanged = null, onClose = null } = {}) {
       <div class="tr-bottom">
         ${worlds.map((w) => `<button type="button" class="tr-wbtn ${total >= w.trophies ? 'active' : ''}" data-jump="${w.firstIdx}">${w.num}. ${escapeHtml(w.name)}</button>`).join('')}
       </div>`;
+
+    hydrateSprites();
 
     overlay.querySelector('#tr-back')?.addEventListener('click', () => { hapticTap(); finishClose(); });
     overlay.querySelector('#tr-home')?.addEventListener('click', () => { hapticTap(); finishClose(); });
@@ -211,36 +231,24 @@ export function openTrophyRoad({ onChanged = null, onClose = null } = {}) {
       onChanged?.();
 
       const m = res.milestone;
-      const extras = hasExtraCurrencies(m);
-      // Czysta Paczka / Drop / Chaos -> OD RAZU ekran otwierania jak w Brawl Stars!
-      if (m.chaos && !extras && !m.pack && !m.drop) {
+      if (m.chaos) {
         const opened = openChaosDropModal({ onComplete: () => { onChanged?.(); render(targetIdx); } });
         if (opened) return;
       }
-      if (m.pack && !extras && !m.chaos && !m.drop) {
+      if (m.pack) {
         openPacksSequentially(m.pack, () => { onChanged?.(); render(targetIdx); });
         return;
       }
-      if (m.drop && !extras && !m.chaos && !m.pack) {
+      if (m.drop) {
         openStarDropModal({ onComplete: () => { onChanged?.(); render(targetIdx); } });
         return;
       }
 
       openRewardRevealModal({
-        title: `ALEJA PUCHARÓW: 🏆 ${val}!`,
-        icon: m.chaos ? '☄️' : (m.pack ? '📦' : '🏆'),
+        title: `ALEJA PUCHARÓW: ${val}!`,
+        icon: m.emeralds ? '💎' : (m.coins ? '🪙' : '⚡'),
         lines: res.lines,
-        dropReady: Boolean(m.drop),
-        packReady: Boolean(m.pack),
-        onOpenDrop: () => openStarDropModal({ onComplete: () => { onChanged?.(); render(targetIdx); } }),
-        onOpenPack: () => openPacksSequentially(m.pack, () => { onChanged?.(); render(targetIdx); }),
-        onClose: () => {
-          if (m.chaos) {
-            const opened = openChaosDropModal({ onComplete: () => { onChanged?.(); render(targetIdx); } });
-            if (opened) return;
-          }
-          render(targetIdx);
-        }
+        onClose: () => render(targetIdx)
       });
     }));
   }

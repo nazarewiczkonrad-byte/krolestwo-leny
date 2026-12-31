@@ -1,5 +1,5 @@
 /**
- * Królestwo Leny v14.0 — Czysta Logika Ekonomii „Brawl Stars 2026” (oddzielona od DOM!)
+ * Królestwo Leny v18.0 — Czysta Logika Ekonomii „Brawl Stars 2026” (1 próg = 1 czysta nagroda!)
  * Długofalowy balans (miesiące gry): ⚡ Punkty Mocy + 🪙 Monety + 💎 Emeraldy
  * 🏆 Pucharki per postać (bez spadków, bez resetu, Prestiż 1000) | ☄️ Chaos Dropy | Karty Pokémon
  */
@@ -10,7 +10,6 @@ export const SEASON_MAX_TIER = 50;
 export const SEASON_TAIL_STEP_XP = 1000;
 export const PRESTIGE_TROPHIES = 1000;
 
-// 50-progowa krzywa XP Karnetu Sezonowego (szybki start -> długi maraton)
 export const SEASON_XP_CURVE = Object.freeze([
   100, 120, 140, 160, 180, 200, 230, 260, 290, 320,
   350, 380, 410, 440, 470, 500, 530, 560, 590, 620,
@@ -19,14 +18,14 @@ export const SEASON_XP_CURVE = Object.freeze([
   1100, 1120, 1140, 1160, 1180, 1200, 1250, 1300, 1350, 1400
 ]);
 
-// 6 Codziennych Wygranych nad przyciskiem GRAJ (bez łatwych Chaos Dropów — te są na Alee/Karnecie!)
+// 6 Codziennych Wygranych nad przyciskiem GRAJ — 1 czysta nagroda na slot!
 export const DAILY_WIN_REWARDS = Object.freeze([
-  { win: 1, coins: 25, powerPoints: 10, seasonXp: 25,  shards: 0, drop: false, pack: 0, label: '+25 🪙 • +10 ⚡' },
-  { win: 2, coins: 35, powerPoints: 0,  seasonXp: 40,  shards: 1, drop: false, pack: 0, label: '+35 🪙 • +40 XP' },
-  { win: 3, coins: 40, powerPoints: 15, seasonXp: 35,  shards: 0, drop: true,  pack: 0, label: 'GWIEZDNY DROP!' },
-  { win: 4, coins: 45, powerPoints: 15, seasonXp: 45,  shards: 1, drop: false, pack: 0, label: '+45 🪙 • +15 ⚡' },
-  { win: 5, coins: 55, powerPoints: 20, seasonXp: 60,  shards: 1, drop: false, pack: 0, label: '+55 🪙 • +60 XP' },
-  { win: 6, coins: 70, powerPoints: 25, seasonXp: 80,  shards: 0, drop: true,  pack: 0, label: 'DROP + 70 🪙!' }
+  { win: 1, coins: 30, powerPoints: 0,  seasonXp: 0, shards: 0, drop: false, pack: 0, label: '+30 Monet' },
+  { win: 2, coins: 0,  powerPoints: 15, seasonXp: 0, shards: 0, drop: false, pack: 0, label: '+15 Mocy' },
+  { win: 3, coins: 0,  powerPoints: 0,  seasonXp: 0, shards: 0, drop: true,  pack: 0, label: 'GWIEZDNY DROP!' },
+  { win: 4, coins: 50, powerPoints: 0,  seasonXp: 0, shards: 0, drop: false, pack: 0, label: '+50 Monet' },
+  { win: 5, coins: 0,  powerPoints: 25, seasonXp: 0, shards: 0, drop: false, pack: 0, label: '+25 Mocy' },
+  { win: 6, coins: 0,  powerPoints: 0,  seasonXp: 0, shards: 0, drop: true,  pack: 0, label: 'GWIEZDNY DROP!' }
 ]);
 
 // Pełna krzywa ulepszeń Poziomu Mocy 1 -> 11 (1:1 jak Brawl Stars!)
@@ -43,69 +42,65 @@ export const POWER_UPGRADE_TABLE = Object.freeze({
   10: { coins: 2800, pp: 1440 }
 });
 
-// Wsteczna kompatybilność dla obecnego UI (zwraca koszt w Monetach)
 export const POWER_UPGRADE_COSTS = Object.freeze({
   1: 20, 2: 35, 3: 75, 4: 140, 5: 290,
   6: 480, 7: 800, 8: 1250, 9: 1875, 10: 2800
 });
 
-// Ceny ulepszeń slotów na karcie postaci (Moc 5 / 9 / 11)
 export const ABILITY_UNLOCK_COSTS = Object.freeze({
   gadget:    { minPower: 5,  coins: 500 },
   starPower: { minPower: 9,  coins: 1000 },
   hyperAura: { minPower: 11, coins: 2000 }
 });
 
-// Rangi Pucharkowe per postać (do 1000 = Prestiż)
 export const TROPHY_RANKS = Object.freeze([
-  { min: 0,    max: 49,   tier: 1,  label: 'BRĄZ I',     col: '#d97706' },
-  { min: 50,   max: 119,  tier: 2,  label: 'BRĄZ II',    col: '#f59e0b' },
-  { min: 120,  max: 219,  tier: 3,  label: 'SREBRO I',   col: '#94a3b8' },
-  { min: 220,  max: 349,  tier: 4,  label: 'SREBRO II',  col: '#cbd5e1' },
-  { min: 350,  max: 499,  tier: 5,  label: 'ZŁOTO I',    col: '#facc15' },
-  { min: 500,  max: 679,  tier: 6,  label: 'ZŁOTO II',   col: '#fde047' },
-  { min: 680,  max: 849,  tier: 7,  label: 'DIAMENT',    col: '#38bdf8' },
-  { min: 850,  max: 999,  tier: 8,  label: 'MISTRZ',     col: '#c084fc' },
-  { min: 1000, max: 9999, tier: 9,  label: 'PRESTIŻ',    col: '#ff6ad5' }
+  { min: 0,    max: 49,   tier: 1,  label: 'BRĄZ I',    col: '#d97706' },
+  { min: 50,   max: 119,  tier: 2,  label: 'BRĄZ II',   col: '#f59e0b' },
+  { min: 120,  max: 219,  tier: 3,  label: 'SREBRO I',  col: '#94a3b8' },
+  { min: 220,  max: 349,  tier: 4,  label: 'SREBRO II', col: '#cbd5e1' },
+  { min: 350,  max: 499,  tier: 5,  label: 'ZŁOTO I',   col: '#facc15' },
+  { min: 500,  max: 679,  tier: 6,  label: 'ZŁOTO II',  col: '#fde047' },
+  { min: 680,  max: 849,  tier: 7,  label: 'DIAMENT',   col: '#38bdf8' },
+  { min: 850,  max: 999,  tier: 8,  label: 'MISTRZ',    col: '#c084fc' },
+  { min: 1000, max: 9999, tier: 9,  label: 'PRESTIŻ',   col: '#ff6ad5' }
 ]);
 
-// Rekordy postaci (zastąpiły Mastery — wygrane daną postacią!)
+// Rekordy postaci — 1 czysta nagroda na próg!
 export const RECORD_MILESTONES = Object.freeze([
-  { wins: 5,   coins: 60,  pp: 25,  drop: false, pack: 0, label: 'Brązowy Rekord' },
-  { wins: 15,  coins: 120, pp: 60,  drop: true,  pack: 0, label: 'Srebrny Rekord' },
-  { wins: 35,  coins: 220, pp: 110, drop: false, pack: 1, label: 'Złoty Rekord' },
-  { wins: 70,  coins: 380, pp: 180, drop: false, pack: 0, chaos: true, label: 'Diamentowy Rekord' },
-  { wins: 120, coins: 650, pp: 300, drop: false, pack: 2, emeralds: 40, label: 'Legenda Postaci' }
+  { wins: 5,   coins: 80, pp: 0,  emeralds: 0, drop: false, chaos: false, pack: 0, label: 'Brązowy Rekord' },
+  { wins: 15,  coins: 0,  pp: 0,  emeralds: 0, drop: true,  chaos: false, pack: 0, label: 'Srebrny Rekord' },
+  { wins: 35,  coins: 0,  pp: 0,  emeralds: 0, drop: false, chaos: false, pack: 1, label: 'Złoty Rekord' },
+  { wins: 70,  coins: 0,  pp: 0,  emeralds: 0, drop: false, chaos: true,  pack: 0, label: 'Diamentowy Rekord' },
+  { wins: 120, coins: 0,  pp: 0,  emeralds: 0, drop: false, chaos: false, pack: 2, label: 'Legenda Postaci' }
 ]);
 
-// Kamienie milowe Alei Pucharów (0 -> 10 000 🏆, rozłożone na wiele miesięcy gry!)
+// Aleja Pucharów (0 -> 10 000 🏆) — ŚCIŚLE 1 CZYSTA NAGRODA NA PRÓG!
 export const TROPHY_ROAD_MILESTONES = Object.freeze([
-  { trophies: 25,    world: 'Startowy Portal', coins: 60,   pp: 25,  emeralds: 0,  drop: false, chaos: false, pack: 0 },
-  { trophies: 60,    world: 'Startowy Portal', coins: 0,    pp: 0,   emeralds: 0,  drop: true,  chaos: false, pack: 0 },
-  { trophies: 120,   world: 'Startowy Portal', coins: 120,  pp: 50,  emeralds: 0,  drop: false, chaos: false, pack: 0 },
-  { trophies: 200,   world: 'Startowy Portal', coins: 0,    pp: 0,   emeralds: 0,  drop: false, chaos: false, pack: 1 },
-  { trophies: 300,   world: 'Tęczowy Las',     coins: 180,  pp: 80,  emeralds: 10, drop: false, chaos: false, pack: 0 },
-  { trophies: 450,   world: 'Tęczowy Las',     coins: 0,    pp: 0,   emeralds: 0,  drop: true,  chaos: false, pack: 0 },
-  { trophies: 600,   world: 'Tęczowy Las',     coins: 240,  pp: 110, emeralds: 0,  drop: false, chaos: false, pack: 0 },
-  { trophies: 800,   world: 'Tęczowy Las',     coins: 0,    pp: 0,   emeralds: 0,  drop: false, chaos: true,  pack: 0 },
-  { trophies: 1000,  world: 'Gwiezdna Zatoka', coins: 320,  pp: 140, emeralds: 20, drop: false, chaos: false, pack: 1 },
-  { trophies: 1300,  world: 'Gwiezdna Zatoka', coins: 0,    pp: 0,   emeralds: 0,  drop: true,  chaos: false, pack: 0 },
-  { trophies: 1600,  world: 'Gwiezdna Zatoka', coins: 400,  pp: 180, emeralds: 0,  drop: false, chaos: false, pack: 0 },
-  { trophies: 2000,  world: 'Gwiezdna Zatoka', coins: 0,    pp: 0,   emeralds: 25, drop: false, chaos: true,  pack: 1 },
-  { trophies: 2500,  world: 'Kraina Chmur',    coins: 500,  pp: 220, emeralds: 0,  drop: false, chaos: false, pack: 0 },
-  { trophies: 3000,  world: 'Kraina Chmur',    coins: 0,    pp: 0,   emeralds: 0,  drop: false, chaos: true,  pack: 0 },
-  { trophies: 3600,  world: 'Kraina Chmur',    coins: 650,  pp: 280, emeralds: 30, drop: false, chaos: false, pack: 1 },
-  { trophies: 4200,  world: 'Kryształowy Szczyt', coins: 0, pp: 0,   emeralds: 0,  drop: true,  chaos: false, pack: 0 },
-  { trophies: 5000,  world: 'Kryształowy Szczyt', coins: 850, pp: 360, emeralds: 40, drop: false, chaos: true, pack: 2 },
-  { trophies: 6000,  world: 'Miasto Horyzontów', coins: 1000, pp: 420, emeralds: 0, drop: false, chaos: false, pack: 1 },
-  { trophies: 7200,  world: 'Miasto Horyzontów', coins: 0,  pp: 0,   emeralds: 50, drop: false, chaos: true,  pack: 0 },
-  { trophies: 8500,  world: 'Miasto Horyzontów', coins: 1250, pp: 520, emeralds: 0, drop: false, chaos: false, pack: 2 },
-  { trophies: 10000, world: 'Pałac Legend',    coins: 2000, pp: 800, emeralds: 100, drop: false, chaos: true, pack: 3 }
+  { trophies: 25,    world: 'Startowy Portal',    coins: 60,   pp: 0,   emeralds: 0,  drop: false, chaos: false, pack: 0 },
+  { trophies: 60,    world: 'Startowy Portal',    coins: 0,    pp: 0,   emeralds: 0,  drop: true,  chaos: false, pack: 0 },
+  { trophies: 120,   world: 'Startowy Portal',    coins: 0,    pp: 60,  emeralds: 0,  drop: false, chaos: false, pack: 0 },
+  { trophies: 200,   world: 'Startowy Portal',    coins: 0,    pp: 0,   emeralds: 0,  drop: false, chaos: false, pack: 1 },
+  { trophies: 300,   world: 'Tęczowy Las',        coins: 0,    pp: 0,   emeralds: 15, drop: false, chaos: false, pack: 0 },
+  { trophies: 450,   world: 'Tęczowy Las',        coins: 0,    pp: 0,   emeralds: 0,  drop: true,  chaos: false, pack: 0 },
+  { trophies: 600,   world: 'Tęczowy Las',        coins: 240,  pp: 0,   emeralds: 0,  drop: false, chaos: false, pack: 0 },
+  { trophies: 800,   world: 'Tęczowy Las',        coins: 0,    pp: 0,   emeralds: 0,  drop: false, chaos: true,  pack: 0 },
+  { trophies: 1000,  world: 'Gwiezdna Zatoka',    coins: 0,    pp: 0,   emeralds: 0,  drop: false, chaos: false, pack: 1 },
+  { trophies: 1300,  world: 'Gwiezdna Zatoka',    coins: 0,    pp: 0,   emeralds: 0,  drop: true,  chaos: false, pack: 0 },
+  { trophies: 1600,  world: 'Gwiezdna Zatoka',    coins: 0,    pp: 180, emeralds: 0,  drop: false, chaos: false, pack: 0 },
+  { trophies: 2000,  world: 'Gwiezdna Zatoka',    coins: 0,    pp: 0,   emeralds: 0,  drop: false, chaos: true,  pack: 0 },
+  { trophies: 2500,  world: 'Kraina Chmur',       coins: 500,  pp: 0,   emeralds: 0,  drop: false, chaos: false, pack: 0 },
+  { trophies: 3000,  world: 'Kraina Chmur',       coins: 0,    pp: 0,   emeralds: 0,  drop: false, chaos: true,  pack: 0 },
+  { trophies: 3600,  world: 'Kraina Chmur',       coins: 0,    pp: 0,   emeralds: 0,  drop: false, chaos: false, pack: 1 },
+  { trophies: 4200,  world: 'Kryształowy Szczyt', coins: 0,    pp: 0,   emeralds: 0,  drop: true,  chaos: false, pack: 0 },
+  { trophies: 5000,  world: 'Kryształowy Szczyt', coins: 0,    pp: 0,   emeralds: 0,  drop: false, chaos: true,  pack: 0 },
+  { trophies: 6000,  world: 'Miasto Horyzontów',  coins: 0,    pp: 0,   emeralds: 0,  drop: false, chaos: false, pack: 1 },
+  { trophies: 7200,  world: 'Miasto Horyzontów',  coins: 0,    pp: 0,   emeralds: 50, drop: false, chaos: false, pack: 0 },
+  { trophies: 8500,  world: 'Miasto Horyzontów',  coins: 0,    pp: 0,   emeralds: 0,  drop: false, chaos: false, pack: 2 },
+  { trophies: 10000, world: 'Pałac Legend',       coins: 0,    pp: 0,   emeralds: 0,  drop: false, chaos: true,  pack: 0 }
 ]);
 
-// Szanse rzadkości (1:1 jak Brawl Stars 2026 — trudne, emocjonujące!)
 export const STAR_DROP_ODDS = Object.freeze([
-  { id: 'rare',       label: 'RZADKI',        weight: 50, col: '#4ade80' },
+  { id: 'rare',       label: 'RZADKI',        weight: 50, col: '#34d399' },
   { id: 'super_rare', label: 'BARDZO RZADKI', weight: 28, col: '#38bdf8' },
   { id: 'epic',       label: 'EPICKI',        weight: 15, col: '#c084fc' },
   { id: 'mythic',     label: 'MITYCZNY',      weight: 5,  col: '#fb7185' },
@@ -127,12 +122,11 @@ export const CHAOS_SPLIT_ODDS = Object.freeze([
   { count: 8, weight: 2 }
 ]);
 
-// Szanse rzadkości Kart Pokémon w Boosterze (duplikaty -> +Monety i +Punkty Mocy!)
 export const POKEMON_RARITY_ODDS = Object.freeze([
-  { id: 'common',   label: 'ZWYKŁA',       weight: 62, dupCoins: 20,  dupPp: 10, col: '#94a3b8' },
-  { id: 'holo',     label: 'HOLO',         weight: 25, dupCoins: 45,  dupPp: 20, col: '#38bdf8' },
-  { id: 'ex_v',     label: 'V / ex',       weight: 10, dupCoins: 95,  dupPp: 45, col: '#c084fc' },
-  { id: 'full_art', label: 'FULL ART',     weight: 2.4, dupCoins: 180, dupPp: 80, col: '#fb7185' },
+  { id: 'common',   label: 'ZWYKŁA',       weight: 62,  dupCoins: 20,  dupPp: 10,  col: '#94a3b8' },
+  { id: 'holo',     label: 'HOLO',         weight: 25,  dupCoins: 45,  dupPp: 20,  col: '#38bdf8' },
+  { id: 'ex_v',     label: 'V / ex',       weight: 10,  dupCoins: 95,  dupPp: 45,  col: '#c084fc' },
+  { id: 'full_art', label: 'FULL ART',     weight: 2.4, dupCoins: 180, dupPp: 80,  col: '#fb7185' },
   { id: 'ultra',    label: 'ZŁOTA LEGEND', weight: 0.6, dupCoins: 350, dupPp: 150, col: '#ffe84d' }
 ]);
 
@@ -191,10 +185,6 @@ export function calcSeasonPassProgress(totalXp, claimed = [], tailClaimed = 0) {
   };
 }
 
-/**
- * Uczciwe, powolne nagrody po zakończonej rundzie (żeby gry starczyło na długie miesiące!)
- * Pucharki nigdy nie spadają, ale na Prestiż (1000 🏆) trzeba naprawdę pograć.
- */
 export function calcRoundEconomyRewards({
   hits = 0, fusionHits = 0, starsEarned = 0, winStreakBefore = 0, lowAttention = false
 } = {}) {
@@ -205,18 +195,12 @@ export function calcRoundEconomyRewards({
 
   if (lowAttention) {
     return {
-      xpGain: 10,
-      coinGain: 10,
-      powerPointsGain: 4,
-      emeraldGain: 1,
-      seasonXpGain: 15,
-      trophiesGain: 0,
-      streakBonus: 0
+      xpGain: 10, coinGain: 10, powerPointsGain: 4, emeraldGain: 1,
+      seasonXpGain: 15, trophiesGain: 0, streakBonus: 0
     };
   }
 
   const baseTrophies = st >= 3 ? 8 : (st === 2 ? 6 : (st === 1 ? 4 : 2));
-  // Bonus za serię wygranych jak w Brawl Stars (max +3 🏆 od 5 wygranych z rzędu)
   const streakBonus = streak >= 5 ? 3 : (streak >= 3 ? 2 : (streak >= 2 ? 1 : 0));
 
   return {
