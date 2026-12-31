@@ -1,7 +1,7 @@
 {
-  "version": "17.0.69",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-17.0.69.zip",
-  "checksum": "92b571f427ddc30b115ecc7c2c3d1fdc8bd5dfe0c3ae6c9f05f00c21acdc0bf2",
-  "updatedAt": "2026-12-31T10:28:35Z",
-  "notes": "Create pack_booster.png"
+  "version": "17.0.70",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-17.0.70.zip",
+  "checksum": "f85c72d2ac6a2c747ec9d9ebb054b86d7d8a0feb631720c20dda3f4653c2600f",
+  "updatedAt": "2026-12-31T10:53:40Z",
+  "notes": "Create starr_drop.png"
 }
