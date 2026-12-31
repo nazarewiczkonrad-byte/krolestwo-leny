@@ -1,7 +1,7 @@
 {
-  "version": "14.0.42",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-14.0.42.zip",
-  "checksum": "8fe96fd6871ad9879129f52a5649e6878ea40f63accdb24d640b5e05a0b3b5de",
-  "updatedAt": "2026-12-31T00:09:14Z",
-  "notes": "Update pou.js"
+  "version": "14.0.44",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-14.0.44.zip",
+  "checksum": "18598436b01204112c5a93fbfb649112bd1d6f36a1ae5d78db19e134fe9c39af",
+  "updatedAt": "2026-12-31T08:25:15Z",
+  "notes": "Create streak_hub.js"
 }
