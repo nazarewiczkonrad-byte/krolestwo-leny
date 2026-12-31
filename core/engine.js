@@ -1,5 +1,5 @@
 /**
- * Królestwo Leny — Główny Silnik Gier 60fps (v15.0: Czyste Canvas 2D + Piorun + Respect Daily Cap)
+ * Królestwo Leny — Główny Silnik Gier 60fps (v19.0: Czyste Canvas 2D + Ochrona Zmęczenia + Czysty Cleanup)
  * ZERO dźwięku | ZERO banera Fullscreen | 9 gier PL sterylnych psychofizycznie
  */
 
@@ -106,7 +106,12 @@ function ensureEngineStyles() {
 export function stopActiveGameSession() { if (typeof activeEngineDestroy === 'function') { const fn = activeEngineDestroy; activeEngineDestroy = null; fn(); } }
 
 export function launchGameSession(options = {}) {
-  const { game, level = 1, durationSec = null, therapyMode = 'dichoptic', versusParent = false, rivalName = 'Rodzic', duelRole = 'lena', lenaDuelResult = null, onExit = null, onSessionSaved = null, onCloudSyncNeeded = null, onConfigChanged = null, onSwitchMode = null } = options;
+  const {
+    game, level = 1, durationSec = null, therapyMode = 'dichoptic',
+    versusParent = false, rivalName = 'Rodzic', duelRole = 'lena', lenaDuelResult = null,
+    onExit = null, onSessionSaved = null, onFatigueUpdated = null,
+    onCloudSyncNeeded = null, onConfigChanged = null, onSwitchMode = null
+  } = options;
   if (!game || typeof game !== 'object' || !game.id) { onExit?.({ error: 'Brak obiektu gry.' }); return; }
   const isParentDuelTurn = versusParent && duelRole === 'parent';
   const mode = (game.mode === 'patch' || therapyMode === 'patch') ? 'patch' : 'dichoptic';
@@ -117,7 +122,12 @@ export function launchGameSession(options = {}) {
     if (gate.status === 'patch_check') { openPatchSelfCheckModal({ onPass: () => launchGameSession(options), onSwitchToDichoptic: () => { onSwitchMode?.('dichoptic'); onExit?.({ switchedMode: 'dichoptic' }); }, onCancel: () => onExit?.({ cancelledTest: true }) }); return; }
     if (gate.status === 'four_shape_test') { openFourShapeTestModal({ onPass: () => launchGameSession(options), onContrastLowered: () => onConfigChanged?.(), onSwitchToPatch: () => { onSwitchMode?.('patch'); onExit?.({ switchedMode: 'patch' }); }, onCancel: () => onExit?.({ cancelledTest: true }) }); return; }
   }
-  startStage({ game, level: Math.round(clamp(level, 1, 10, 1)), durationSec: versusParent ? 30 : durationSec, therapyMode: mode, versusParent, rivalName: String(rivalName || 'Rodzic').slice(0, 18), duelRole, lenaDuelResult, onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode });
+  startStage({
+    game, level: Math.round(clamp(level, 1, 10, 1)), durationSec: versusParent ? 30 : durationSec,
+    therapyMode: mode, versusParent, rivalName: String(rivalName || 'Rodzic').slice(0, 18),
+    duelRole, lenaDuelResult, onExit, onSessionSaved, onFatigueUpdated,
+    onCloudSyncNeeded, onConfigChanged, onSwitchMode
+  });
 }
 
 function shouldOfferAutoEase(gameId, therapyMode, level, currentAcc) {
@@ -126,7 +136,10 @@ function shouldOfferAutoEase(gameId, therapyMode, level, currentAcc) {
   return false;
 }
 
-function startStage({ game, level, durationSec, therapyMode, versusParent, rivalName, duelRole, lenaDuelResult, onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode }) {
+function startStage({
+  game, level, durationSec, therapyMode, versusParent, rivalName, duelRole, lenaDuelResult,
+  onExit, onSessionSaved, onFatigueUpdated, onCloudSyncNeeded, onConfigChanged, onSwitchMode
+}) {
   stopActiveGameSession(); ensureEngineStyles();
   const parentCfg = loadParentConfig(); const deviceCal = loadDeviceCalibration(); const profile = getActiveProfile();
   const isParentDuelTurn = versusParent && duelRole === 'parent';
@@ -238,7 +251,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, rival
         pet: cupPet, rivalName, lenaScore, lenaAcc: lenaDuelResult.accuracyPct, rivalScore, rivalAcc: session.accuracyPct,
         coopGain, goalScore: goalPet.familyGoal.score, goalTarget: goalPet.familyGoal.target,
         h2h: cupPet.familyRivals?.[rivalName] || { lena: 0, rival: 0 },
-        onRematch: () => { cleanup(); launchGameSession({ game, level, durationSec, therapyMode, versusParent: true, rivalName, duelRole: 'lena', onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode }); },
+        onRematch: () => { cleanup(); launchGameSession({ game, level, durationSec, therapyMode, versusParent: true, rivalName, duelRole: 'lena', onExit, onSessionSaved, onFatigueUpdated, onCloudSyncNeeded, onConfigChanged, onSwitchMode }); },
         onExit: () => { cleanup(); onExit?.({ duelFinished: true }); }
       });
       return;
@@ -254,7 +267,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, rival
       onSessionSaved?.({ session, reward }); triggerCloudSync(session.id, false);
     }
 
-    const relaunch = (nextLvl) => { if (savedLocally) triggerCloudSync(session.id, true); cleanup(); launchGameSession({ game, level: nextLvl, durationSec, therapyMode, onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode }); };
+    const relaunch = (nextLvl) => { if (savedLocally) triggerCloudSync(session.id, true); cleanup(); launchGameSession({ game, level: nextLvl, durationSec, therapyMode, onExit, onSessionSaved, onFatigueUpdated, onCloudSyncNeeded, onConfigChanged, onSwitchMode }); };
     stopVictoryConfetti = renderRoundVictoryScreen(overlay, {
       isTest: parentCfg.testMode, valid: result.valid, invalidReason: result.reason, therapyMode, versusParent, rivalName, level,
       session, reward, queuedDrop: reward?.queuedDrop || null,
@@ -262,9 +275,16 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, rival
       lowAccEncourage: result.valid && session.accuracyPct < 55 && result.dataQuality !== 'low_attention',
       isPlGame, plLabel: plMetricTitle(session.plMetricName), plValFormatted: formatPlMetric(session.plMetricName, session.plThresholdValue),
       unlockedAll5Locks, unlockedNext: savedLocally && session.starsEarned >= 1 && level < 10, savedLocally,
-      onFatigue: (f) => { if (savedLocally) { updateSession(session.id, { fatigue: f, synced: false }); triggerCloudSync(session.id, true); } },
+      onFatigue: (f) => {
+        if (!savedLocally) return;
+        const cleanF = Math.round(clamp(f, 1, 5, 1));
+        session.fatigue = cleanF;
+        updateSession(session.id, { fatigue: cleanF, synced: false });
+        onFatigueUpdated?.({ sessionId: session.id, fatigue: cleanF, therapyMode });
+        triggerCloudSync(session.id, true);
+      },
       onOpenDrop: (markOpened) => openStarDropModal({ drop: reward?.queuedDrop, glassesMode: loadUiState().glassesMode || therapyMode, onComplete: () => { markOpened?.(); onConfigChanged?.(); } }),
-      onDuelNext: () => { if (savedLocally) triggerCloudSync(session.id, true); cleanup(); launchGameSession({ game, level, durationSec, therapyMode, versusParent: true, rivalName, duelRole: 'parent', lenaDuelResult: { score: session.score, accuracyPct: session.accuracyPct }, onExit, onSessionSaved, onCloudSyncNeeded, onConfigChanged, onSwitchMode }); },
+      onDuelNext: () => { if (savedLocally) triggerCloudSync(session.id, true); cleanup(); launchGameSession({ game, level, durationSec, therapyMode, versusParent: true, rivalName, duelRole: 'parent', lenaDuelResult: { score: session.score, accuracyPct: session.accuracyPct }, onExit, onSessionSaved, onFatigueUpdated, onCloudSyncNeeded, onConfigChanged, onSwitchMode }); },
       onEase: () => relaunch(level - 1), onNextLevel: () => relaunch(level + 1), onAgain: () => relaunch(level),
       onExit: () => { if (savedLocally) triggerCloudSync(session.id, true); cleanup(); onExit?.({ saved: savedLocally, session, reward }); }
     });
@@ -339,7 +359,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, rival
     if (rafId !== null) window.cancelAnimationFrame(rafId); destroyVisGuard();
     stage.removeEventListener('contextmenu', onContextMenu); stage.removeEventListener('touchstart', onTouchBlock); stage.removeEventListener('touchmove', onTouchBlock);
     stage.removeEventListener('pointerdown', onPointerDown); stage.removeEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp); window.addEventListener('pointercancel', onPointerUp);
+    window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('pointercancel', onPointerUp);
     window.removeEventListener('mousemove', onMouseMove); window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('resize', onStageResize); window.removeEventListener('orientationchange', onStageResize);
     try { if (document.fullscreenElement === stage && document.exitFullscreen) document.exitFullscreen().catch(() => {}); window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ }

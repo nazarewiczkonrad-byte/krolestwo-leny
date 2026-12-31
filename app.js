@@ -1,11 +1,11 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v15.0: Czysty Brawl Stars + Pełnoekranowy Karnet + Seria „?”)
- * 33 czyste gry Canvas 2D (60 fps) + Lobby + Katalog + Panel Rodzica + OTA
+ * Królestwo Leny — Główny router aplikacji (v19.0: Kliniczna Ochrona Zmęczenia + Mądry Dobór Gier)
+ * 33 czyste gry Canvas 2D (60 fps) + Lobby 2.5D HD + Katalog + Panel Rodzica + OTA
  */
 
 import {
   clamp, loadParentConfig, saveParentConfig, loadSessions, loadPetState,
-  grantSurpriseBonus, applyGymWeightLoss, loadUiState, saveUiState,
+  getMaxUnlockedLevel, grantSurpriseBonus, applyGymWeightLoss, loadUiState, saveUiState,
   setSelectedTherapyMode, isGlassesPromptNeeded
 } from './core/storage.js';
 import { renderKingdomView } from './core/pou.js';
@@ -30,8 +30,9 @@ import {
 } from './core/cloud.js';
 import { GAMES_CATALOG, loadGameModule } from './games/registry.js';
 
-export const APP_VERSION = 'v15.0';
+export const APP_VERSION = 'v19.0';
 const GYM_GAME_IDS = new Set(['catcher', 'starflight', 'hockey', 'breaker', 'fishing', 'racer', 'juggling', 'mole']);
+const FORCED_FUSION_IDS = new Set(['jumper', 'hockey', 'memory', 'pairs', 'sorter', 'maze', 'tetris', 'bridge', 'keylock', 'constellations', 'tictactoe']);
 const $ = (id) => document.getElementById(id);
 
 initOtaUpdater().catch(() => {});
@@ -44,19 +45,47 @@ function syncViewportHeight() {
 }
 function escapeHtml(str) { return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
+/**
+ * Klinicznie mądry dobór gry (przycisk LOSUJ):
+ * - W trybie Taśma PL: priorytetowo wybiera najdawniej niebadane z 9 badań PL (równe wykresy ostrości!).
+ * - W trybie R/G: dba o równowagę Wymuszonej Fuzji oraz gry wymagające 2. pomiaru do porównania Start -> Teraz!
+ * - Poprawnie odczytuje odblokowany poziom przez getMaxUnlockedLevel().
+ */
 function pickSystemGame(activeMode, pet, ui, cfg, gymOnly = false) {
   let pool = GAMES_CATALOG.filter((g) => g.available && (activeMode === 'patch' ? (g.mode === 'patch' || g.patchReady) : g.mode === 'dichoptic'));
   if (gymOnly) { const gp = pool.filter((g) => GYM_GAME_IDS.has(g.id)); if (gp.length > 0) pool = gp; }
   if (!pool.length) return null;
-  const sessions = loadSessions(); const playedToday = new Set(pet.daily?.gamesPlayedToday || []);
-  const notToday = pool.filter((g) => !playedToday.has(g.id)); const candidates = notToday.length > 0 ? notToday : pool;
+
+  const sessions = [...loadSessions()].sort((a, b) => String(b?.timestamp || '').localeCompare(String(a?.timestamp || '')));
+  const playedToday = new Set(pet.daily?.gamesPlayedToday || []);
+  const notToday = pool.filter((g) => !playedToday.has(g.id));
+  const candidates = notToday.length > 0 ? notToday : pool;
+  const playedFusionToday = [...playedToday].some((id) => FORCED_FUSION_IDS.has(id));
+  const nowMs = Date.now();
+
   const scored = candidates.map((g) => {
-    const idx = sessions.findIndex((s) => s && s.gameId === g.id && (s.therapyMode || 'dichoptic') === activeMode);
-    return { g, staleness: idx < 0 ? 9999 : idx };
-  }).sort((a, b) => b.staleness - a.staleness);
-  const chosen = scored.slice(0, Math.min(4, scored.length))[Math.floor(Math.random() * Math.min(4, scored.length))].g;
+    const modeSessions = sessions.filter((s) => s && s.gameId === g.id && (s.therapyMode || 'dichoptic') === activeMode && s.dataQuality !== 'low_attention');
+    const count = modeSessions.length;
+    const lastTs = count > 0 ? (Date.parse(modeSessions[0].timestamp || '') || 0) : 0;
+    const daysSince = lastTs > 0 ? Math.max(0, (nowMs - lastTs) / 86400000) : 999;
+
+    let priority = Math.min(40, daysSince * 2);
+    if (activeMode === 'patch' && !gymOnly) {
+      // Priorytet dla 9 badań PL (szczególnie nigdy niebadanych lub >5 dni bez pomiaru)
+      if (g.isPlGame) priority += (count === 0 ? 90 : (daysSince >= 5 ? 65 : 25));
+    } else if (activeMode === 'dichoptic' && !gymOnly) {
+      // Priorytet dla Wymuszonej Fuzji (jeśli jeszcze nie było dziś) + gry z 1 sesją (zamykają parę Start->Teraz!)
+      if (!playedFusionToday && FORCED_FUSION_IDS.has(g.id)) priority += 48;
+      if (count === 1 && daysSince >= 1) priority += 26;
+      if (count === 0) priority += 12;
+    }
+    return { g, priority };
+  }).sort((a, b) => b.priority - a.priority);
+
+  const topN = Math.min(3, scored.length);
+  const chosen = scored.slice(0, topN)[Math.floor(Math.random() * topN)].g;
   const starKey = (activeMode === 'patch' && !chosen.isPlGame) ? `${chosen.id}__patch` : chosen.id;
-  const maxUnlocked = Math.max(1, Number((pet.starsByGame?.[starKey]?.maxUnlocked) || (cfg.unlockAllLevels ? 10 : 1)));
+  const maxUnlocked = getMaxUnlockedLevel(pet, starKey, cfg.unlockAllLevels);
   return { gameId: chosen.id, level: Math.round(clamp(Number(ui.lastLevelByGame?.[starKey]) || 1, 1, maxUnlocked, 1)), therapyMode: activeMode };
 }
 
@@ -87,7 +116,7 @@ function ensureHubStyles() {
     .kl-lock-card { padding:20px 16px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:10px; }
     .kl-par-bar { background:linear-gradient(180deg,#1a3378,#101f4d); border:2.5px solid #090d1f; border-radius:14px; padding:8px 10px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; box-shadow:0 4px 0 #090d1f; }
     .kl-par-tabs { display:flex; flex-wrap:wrap; gap:6px; }
-    .kl-par-tab { appearance:none; border:2px solid #090d1f; background:#1c2d66; color:#d8e3fb; border-radius:9px; padding:6px 11px; font-family:var(--sc-font,system-ui); font-size:0.74rem; font-weight:800; text-transform:uppercase; cursor:pointer; box-shadow:0 2px 0 #090d1f; }
+    .kl-par-tab { appearance:none; display:inline-flex; align-items:center; gap:5px; border:2px solid #090d1f; background:#1c2d66; color:#d8e3fb; border-radius:9px; padding:6px 11px; font-family:var(--sc-font,system-ui); font-size:0.74rem; font-weight:800; text-transform:uppercase; cursor:pointer; box-shadow:0 2px 0 #090d1f; }
     .kl-par-tab.active { background:linear-gradient(180deg,#ffe047,#e89617); color:#090d1f; }
     .kl-par-opt { display:flex; align-items:center; gap:10px; font-size:0.76rem; color:#dbe7ff; }
   `;
@@ -96,6 +125,7 @@ function ensureHubStyles() {
 let activeTab = 'kingdom'; let parentSubTab = 'settings';
 let activeCleanup = null; let parentSubCleanup = null;
 let hubErrorMsg = ''; let hubNoticeMsg = ''; let lastBgSyncTs = 0;
+let lastAutoContrastUndo = null;
 
 function updateHeaderStatus() {
   const cfg = loadParentConfig();
@@ -117,13 +147,36 @@ function updateHeaderStatus() {
   }
 }
 
-function handleAfterSessionSaved() {
+function handleAfterSessionSaved({ session } = {}) {
   const cfg = loadParentConfig();
+  lastAutoContrastUndo = null;
   if (cfg.autoBalance) {
+    const prevContrast = cfg.rightEyeContrast;
     const rgSessions = loadSessions().filter((s) => (s?.therapyMode || 'dichoptic') === 'dichoptic');
-    const rec = evaluateAutoBalance(rgSessions, cfg.rightEyeContrast);
+    const rec = evaluateAutoBalance(rgSessions, prevContrast);
     if (rec.action === 'up' || rec.action === 'down') {
       saveParentConfig({ rightEyeContrast: rec.recommendedContrast });
+      if (session?.id && rec.action === 'up') {
+        lastAutoContrastUndo = { sessionId: session.id, prevContrast };
+      }
+      if (isCloudConfigured() && isParentCloudSignedIn()) pushRemoteParentConfig().catch(() => {});
+    }
+  }
+  updateHeaderStatus();
+}
+
+function handleFatigueUpdated({ sessionId, fatigue, therapyMode } = {}) {
+  const cfg = loadParentConfig();
+  if (cfg.autoBalance && therapyMode === 'dichoptic' && Number(fatigue) >= 4) {
+    const baseContrast = (lastAutoContrastUndo && lastAutoContrastUndo.sessionId === sessionId)
+      ? lastAutoContrastUndo.prevContrast
+      : cfg.rightEyeContrast;
+    lastAutoContrastUndo = null;
+    const rgSessions = loadSessions().filter((s) => (s?.therapyMode || 'dichoptic') === 'dichoptic');
+    const rec = evaluateAutoBalance(rgSessions, baseContrast);
+    const targetContrast = rec.action === 'down' ? rec.recommendedContrast : baseContrast;
+    if (targetContrast !== cfg.rightEyeContrast) {
+      saveParentConfig({ rightEyeContrast: targetContrast });
       if (isCloudConfigured() && isParentCloudSignedIn()) pushRemoteParentConfig().catch(() => {});
     }
   }
@@ -164,10 +217,13 @@ async function startSingleGame({ gameId, level, therapyMode, versusParent = fals
     launchGameSession({
       game, level: Number(level) || 1, therapyMode: therapyMode === 'patch' ? 'patch' : 'dichoptic',
       versusParent: Boolean(versusParent), rivalName: String(rivalName || 'Rodzic'), duelRole: 'lena',
-      onConfigChanged: updateHeaderStatus, onSessionSaved: handleAfterSessionSaved, onCloudSyncNeeded: triggerPostRoundCloudSync,
+      onConfigChanged: updateHeaderStatus,
+      onSessionSaved: handleAfterSessionSaved,
+      onFatigueUpdated: handleFatigueUpdated,
+      onCloudSyncNeeded: triggerPostRoundCloudSync,
       onSwitchMode: (otherMode) => { setSelectedTherapyMode(otherMode); resumeAllThreeViewports(); renderTab(); },
       onExit: (res) => {
-        if (isSurprise && res?.saved) { grantSurpriseBonus(); hubNoticeMsg = '🎲 Bonus: +3 💎 +20 🪙!'; triggerPostRoundCloudSync(); }
+        if (isSurprise && res?.saved) { grantSurpriseBonus(); hubNoticeMsg = 'Bonus losowania: +3 Emeraldy +20 Monet!'; triggerPostRoundCloudSync(); }
         if (isGym && res?.saved) { applyGymWeightLoss(1); triggerPostRoundCloudSync(); }
         resumeAllThreeViewports(); renderTab();
       }
@@ -178,7 +234,7 @@ async function startSingleGame({ gameId, level, therapyMode, versusParent = fals
 function renderParentHub(main) {
   ensureHubStyles(); const ui = loadUiState(); const unlocked = isParentUnlocked();
   if (!(unlocked || ui.analyticsNoPin)) return renderSettingsView(main, { onChange: () => { updateHeaderStatus(); if (isParentUnlocked()) renderTab(); } });
-  main.innerHTML = `<div class="kl-hub-wrap"><div class="kl-par-bar"><div class="kl-par-tabs"><button type="button" class="kl-par-tab ${parentSubTab === 'settings' ? 'active' : ''}" data-psub="settings">${unlocked ? '⚙️' : '🔒'} Ustawienia & Testy</button><button type="button" class="kl-par-tab ${parentSubTab === 'progress' ? 'active' : ''}" data-psub="progress">📈 Progres</button><button type="button" class="kl-par-tab ${parentSubTab === 'compare' ? 'active' : ''}" data-psub="compare">🔎 Porównywarka</button><button type="button" class="kl-par-tab ${parentSubTab === 'calibration' ? 'active' : ''}" data-psub="calibration">${unlocked ? '🎨' : '🔒'} Kalibracja</button></div><div class="kl-par-opt"><label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="kl-par-nopin" ${ui.analyticsNoPin ? 'checked' : ''} /><span>Wykresy bez PIN</span></label>${unlocked ? '<button type="button" id="kl-par-lockall" class="kl-par-tab" style="padding:4px 9px;">🔒</button>' : ''}</div></div><div id="kl-parent-subhost" style="width:100%;min-width:0;"></div></div>`;
+  main.innerHTML = `<div class="kl-hub-wrap"><div class="kl-par-bar"><div class="kl-par-tabs"><button type="button" class="kl-par-tab ${parentSubTab === 'settings' ? 'active' : ''}" data-psub="settings">${brawlIcon(unlocked ? 'gear' : 'lock', 15)}<span>Ustawienia & Testy</span></button><button type="button" class="kl-par-tab ${parentSubTab === 'progress' ? 'active' : ''}" data-psub="progress">${brawlIcon('trophy', 15)}<span>Progres Oczu</span></button><button type="button" class="kl-par-tab ${parentSubTab === 'compare' ? 'active' : ''}" data-psub="compare">${brawlIcon('quests', 15)}<span>Porównywarka</span></button><button type="button" class="kl-par-tab ${parentSubTab === 'calibration' ? 'active' : ''}" data-psub="calibration">${brawlIcon(unlocked ? 'glasses' : 'lock', 15)}<span>Kalibracja</span></button></div><div class="kl-par-opt"><label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="kl-par-nopin" ${ui.analyticsNoPin ? 'checked' : ''} /><span>Wykresy bez PIN</span></label>${unlocked ? `<button type="button" id="kl-par-lockall" class="kl-par-tab" style="padding:4px 9px;" aria-label="Zablokuj">${brawlIcon('lock', 14)}</button>` : ''}</div></div><div id="kl-parent-subhost" style="width:100%;min-width:0;"></div></div>`;
   main.querySelectorAll('[data-psub]').forEach((b) => b.addEventListener('click', () => { parentSubTab = b.dataset.psub; renderTab(); }));
   main.querySelector('#kl-par-nopin')?.addEventListener('change', (e) => saveUiState({ analyticsNoPin: e.target.checked }));
   main.querySelector('#kl-par-lockall')?.addEventListener('click', () => { lockParentPanel(); parentSubTab = 'progress'; renderTab(); });
