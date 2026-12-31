@@ -1,7 +1,6 @@
 /**
- * Królestwo Leny v15.0 — Panel Rodzica z zakładkami bez przewijania + 🧪 Testy & Tryb Boga
+ * Królestwo Leny v15.1 — Panel Rodzica bez przewijania i bez kolizji napisów + Wciśnięty TRYB BOGA
  * Zakładki: Alerty & OTA | Limity | Optyka | Chmura | Testy & Bóg | Inne
- * ZERO zmian SQL Supabase | 100% wsteczna kompatybilność
  */
 
 import {
@@ -54,6 +53,12 @@ function formatSyncTime(iso) {
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}, ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+function isGodModeActive(pet) {
+  const allHeroesMax = HEROES_CATALOG.every((h) => pet?.roster?.heroes?.[h.id]?.unlocked && (pet?.roster?.heroes?.[h.id]?.power || 0) >= 11);
+  const ownedCards = Object.keys(pet?.pokemonCards?.owned || {}).length;
+  return allHeroesMax && ownedCards >= Math.max(10, POKEMON_CARDS_CATALOG.length - 5);
+}
+
 export function computeParentAlerts(sessionsList = loadSessions()) {
   const list = Array.isArray(sessionsList) ? sessionsList : [];
   const alerts = []; if (!list.length) return alerts;
@@ -80,49 +85,52 @@ function ensureSettingsStyles() {
   if (existing) existing.remove();
   const style = document.createElement('style'); style.id = 'kl-set-styles';
   style.textContent = `
-    .kl-set-wrap { display:flex; flex-direction:column; gap:8px; max-width:980px; width:100%; min-width:0; margin:0 auto; padding:2px 0 10px; box-sizing:border-box; color:#f8f5ec; touch-action:manipulation; }
-    .kl-sp-tabs { display:flex; gap:6px; overflow-x:auto; padding:2px 0; touch-action:pan-x; }
-    .kl-sp-tab { appearance:none; flex:1 0 auto; border:2px solid #090d1f; background:#192554; color:#dce6ff; border-radius:10px; padding:6px 11px; font-family:var(--sc-font,system-ui); font-size:0.74rem; font-weight:800; cursor:pointer; box-shadow:0 2.5px 0 #090d1f; white-space:nowrap; }
+    .kl-set-wrap { display:flex; flex-direction:column; gap:6px; max-width:980px; width:100%; min-width:0; margin:0 auto; padding:0 0 6px; box-sizing:border-box; color:#f8f5ec; touch-action:manipulation; }
+    .kl-sp-tabs { display:flex; gap:5px; overflow-x:auto; padding:1px 0; touch-action:pan-x; }
+    .kl-sp-tab { appearance:none; flex:1 0 auto; border:2px solid #090d1f; background:#192554; color:#dce6ff; border-radius:9px; padding:5px 9px; font-family:var(--sc-font,system-ui); font-size:0.72rem; font-weight:800; cursor:pointer; box-shadow:0 2px 0 #090d1f; white-space:nowrap; }
     .kl-sp-tab.active { background:linear-gradient(180deg,#ffe047,#e89012); color:#1b1002; }
     .kl-sp-tab.god { border-color:#c084fc; color:#f0abfc; }
     .kl-sp-tab.god.active { background:linear-gradient(180deg,#e879f9,#7e22ce); color:#fff; }
-    .kl-set-card { width:100%; min-width:0; box-sizing:border-box; background:linear-gradient(155deg,rgba(26,38,82,.95),rgba(14,21,48,.97)); border:2.5px solid #090d1f; border-radius:16px; padding:11px 14px; box-shadow:0 5px 0 #0d1226; }
-    .kl-sp-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px 14px; }
-    .kl-sp-item { background:rgba(10,16,38,.72); border:1.5px solid rgba(255,255,255,.11); border-radius:11px; padding:8px 10px; display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; }
+    .kl-set-card { width:100%; min-width:0; box-sizing:border-box; background:linear-gradient(155deg,rgba(26,38,82,.95),rgba(14,21,48,.97)); border:2.5px solid #090d1f; border-radius:14px; padding:9px 11px; box-shadow:0 4px 0 #0d1226; }
+    .kl-sp-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px 10px; }
+    .kl-sp-item { background:rgba(10,16,38,.74); border:1.5px solid rgba(255,255,255,.11); border-radius:10px; padding:6px 9px; display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; }
+    .kl-sp-item.stack { flex-direction:column; align-items:stretch; justify-content:center; gap:5px; }
     .kl-sp-item.full { grid-column:1 / -1; }
     .kl-sp-lbl { min-width:0; flex:1; }
-    .kl-sp-lbl strong { display:block; font-size:0.8rem; color:#fff7e2; line-height:1.15; }
-    .kl-sp-lbl span { display:block; font-size:0.68rem; color:#bcc9eb; margin-top:1px; line-height:1.25; }
+    .kl-sp-lbl strong { display:block; font-size:0.76rem; color:#fff7e2; line-height:1.15; }
+    .kl-sp-lbl span { display:block; font-size:0.65rem; color:#bcc9eb; margin-top:1px; line-height:1.22; }
     .kl-set-title { margin:0 0 6px; font-family:var(--sc-font,system-ui); font-size:0.96rem; font-weight:800; color:#ffe680; }
-    .kl-set-sub { margin:2px 0 0; font-size:0.78rem; color:#c8d5f2; line-height:1.35; }
-    .kl-set-ctrl { display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex-shrink:0; }
-    .kl-set-range { width:105px; accent-color:#ffd84d; cursor:pointer; }
-    .kl-set-num { min-width:44px; text-align:right; font-weight:800; font-size:0.78rem; color:#ffe680; font-variant-numeric:tabular-nums; }
-    .kl-set-switch { position:relative; display:inline-flex; align-items:center; width:46px; height:26px; cursor:pointer; flex-shrink:0; }
+    .kl-set-sub { margin:2px 0 0; font-size:0.76rem; color:#c8d5f2; line-height:1.3; }
+    .kl-set-ctrl { display:flex; align-items:center; gap:5px; flex-wrap:wrap; flex-shrink:0; }
+    .kl-set-range { width:100px; accent-color:#ffd84d; cursor:pointer; }
+    .kl-set-num { min-width:40px; text-align:right; font-weight:800; font-size:0.76rem; color:#ffe680; font-variant-numeric:tabular-nums; }
+    .kl-set-switch { position:relative; display:inline-flex; align-items:center; width:44px; height:24px; cursor:pointer; flex-shrink:0; }
     .kl-set-switch input { opacity:0; width:0; height:0; }
     .kl-set-track { position:absolute; inset:0; border-radius:999px; background:rgba(95,112,152,.5); border:2px solid #090d1f; transition:background .16s; }
-    .kl-set-track::after { content:''; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:#fff9eb; transition:transform .16s; }
+    .kl-set-track::after { content:''; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff9eb; transition:transform .16s; }
     .kl-set-switch input:checked + .kl-set-track { background:linear-gradient(180deg,#ffe047,#e89012); }
     .kl-set-switch input:checked + .kl-set-track::after { transform:translateX(20px); }
-    .kl-set-btn { appearance:none; border:2px solid #090d1f; background:linear-gradient(180deg,#394f99,#213066); color:#fff9ea; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.76rem; padding:6px 10px; border-radius:10px; cursor:pointer; box-shadow:0 2.5px 0 #090d1f; white-space:nowrap; }
+    .kl-set-btn { appearance:none; border:2px solid #090d1f; background:linear-gradient(180deg,#394f99,#213066); color:#fff9ea; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.71rem; padding:6px 8px; border-radius:9px; cursor:pointer; box-shadow:0 2.5px 0 #090d1f; line-height:1.15; text-align:center; }
+    .kl-set-btn:active { transform:translateY(2px); box-shadow:0 0.5px 0 #090d1f; }
     .kl-set-btn:disabled { opacity:.5; cursor:not-allowed; }
     .kl-set-btn-gold { background:linear-gradient(180deg,#ffe047,#e89012); color:#1c1102; box-shadow:0 2.5px 0 #874104; }
     .kl-set-btn-red { background:linear-gradient(180deg,#fb7185,#be123c); color:#fff; box-shadow:0 2.5px 0 #4c0519; }
     .kl-set-btn-purp { background:linear-gradient(180deg,#e879f9,#7e22ce); color:#fff; box-shadow:0 2.5px 0 #3b0764; }
-    .kl-set-pill { padding:5px 9px; border-radius:9px; border:2px solid #090d1f; background:#19234a; color:#dbe5ff; font-size:0.74rem; font-weight:800; cursor:pointer; }
+    .kl-set-btn-pressed { background:linear-gradient(180deg,#15803d,#14532d) !important; color:#dcfce7 !important; border-color:#4ade80 !important; box-shadow:inset 0 2px 5px rgba(0,0,0,.55) !important; transform:translateY(2px) !important; }
+    .kl-set-pill { padding:4px 8px; border-radius:8px; border:2px solid #090d1f; background:#19234a; color:#dbe5ff; font-size:0.72rem; font-weight:800; cursor:pointer; }
     .kl-set-pill.active { background:linear-gradient(180deg,#ffe047,#e89012); color:#1b1002; }
-    .kl-set-bar { width:100%; height:7px; border-radius:999px; background:rgba(0,0,0,.4); overflow:hidden; margin-top:4px; }
+    .kl-set-bar { width:100%; height:6px; border-radius:999px; background:rgba(0,0,0,.4); overflow:hidden; margin-top:3px; }
     .kl-set-bar-fill { height:100%; background:linear-gradient(90deg,#62e09a,#ffe047); }
     .kl-set-bar-fill-patch { height:100%; background:linear-gradient(90deg,#52d2ff,#ffe047); }
-    .kl-set-warn { background:rgba(212,112,46,.22); border:2px solid #ffaa4c; border-radius:11px; padding:7px 10px; font-size:0.76rem; color:#ffe3bf; }
-    .kl-set-info { background:rgba(66,142,235,.18); border:2px solid #6ec2ff; border-radius:11px; padding:7px 10px; font-size:0.76rem; color:#dcedff; }
-    .kl-set-input { width:100%; box-sizing:border-box; background:rgba(9,14,30,.9); border:2px solid rgba(246,206,114,.4); border-radius:9px; color:#fff; padding:6px 9px; font-size:0.8rem; }
-    .kl-set-time { background:rgba(9,14,30,.9); border:2px solid rgba(246,206,114,.45); border-radius:9px; color:#ffe680; padding:4px 8px; font-size:0.8rem; font-weight:800; }
-    .kl-set-input-pin { width:92px; background:rgba(9,14,30,.9); border:2px solid rgba(246,206,114,.45); border-radius:9px; color:#fff; padding:5px 8px; font-size:0.9rem; text-align:center; letter-spacing:4px; }
-    .kl-sp-testgrid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:7px; }
-    .kl-sp-msg { min-height:18px; font-size:0.78rem; font-weight:800; color:#86efac; margin-top:6px; }
+    .kl-set-warn { background:rgba(212,112,46,.22); border:2px solid #ffaa4c; border-radius:10px; padding:6px 9px; font-size:0.73rem; color:#ffe3bf; }
+    .kl-set-info { background:rgba(66,142,235,.18); border:2px solid #6ec2ff; border-radius:10px; padding:6px 9px; font-size:0.73rem; color:#dcedff; }
+    .kl-set-input { width:100%; box-sizing:border-box; background:rgba(9,14,30,.9); border:2px solid rgba(246,206,114,.4); border-radius:9px; color:#fff; padding:5px 8px; font-size:0.78rem; }
+    .kl-set-time { background:rgba(9,14,30,.9); border:2px solid rgba(246,206,114,.45); border-radius:9px; color:#ffe680; padding:4px 7px; font-size:0.78rem; font-weight:800; }
+    .kl-set-input-pin { width:88px; background:rgba(9,14,30,.9); border:2px solid rgba(246,206,114,.45); border-radius:9px; color:#fff; padding:5px 8px; font-size:0.86rem; text-align:center; letter-spacing:4px; }
+    .kl-sp-testgrid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:5px; }
+    .kl-sp-msg { min-height:14px; font-size:0.74rem; font-weight:800; color:#86efac; margin-top:4px; text-align:center; }
     .kl-sp-msg.err { color:#fca5a5; }
-    /* PIN */
+    /* PIN 2-kolumnowy */
     .kl-pin-box { max-width:360px; margin:8px auto; text-align:center; display:flex; flex-direction:column; gap:10px; }
     .kl-pin-info { display:flex; flex-direction:column; align-items:center; }
     .kl-pin-dots { display:flex; justify-content:center; gap:14px; margin:12px 0 6px; }
@@ -193,32 +201,29 @@ function activateGodMode() {
   pet.streakDays = Math.max(pet.streakDays || 0, 14);
   pet.streakFreezes = 3;
   pet.totalRounds = Math.max(pet.totalRounds || 0, 30);
-
   for (const h of HEROES_CATALOG) {
     pet.roster.heroes[h.id] = {
-      ...(pet.roster.heroes[h.id] || {}),
-      unlocked: true, power: 11, skin: pet.roster.heroes[h.id]?.skin || h.skins[0].id,
-      ownedSkins: h.skins.map((s) => s.id),
+      ...(pet.roster.heroes[h.id] || {}), unlocked: true, power: 11,
+      skin: pet.roster.heroes[h.id]?.skin || h.skins[0].id, ownedSkins: h.skins.map((s) => s.id),
       trophies: Math.max(pet.roster.heroes[h.id]?.trophies || 0, 1000),
       bestTrophies: Math.max(pet.roster.heroes[h.id]?.bestTrophies || 0, 1000),
-      wins: Math.max(pet.roster.heroes[h.id]?.wins || 0, 40),
-      prestige: 1, gadget: true, starPower: true, hyperAura: true
+      wins: Math.max(pet.roster.heroes[h.id]?.wins || 0, 40), prestige: 1,
+      gadget: true, starPower: true, hyperAura: true
     };
   }
   for (const hp of HELPERS_CATALOG) {
     pet.roster.helpers[hp.id] = {
-      ...(pet.roster.helpers[hp.id] || {}),
-      unlocked: true, power: 11, skin: pet.roster.helpers[hp.id]?.skin || hp.skins[0].id,
-      ownedSkins: hp.skins.map((s) => s.id),
+      ...(pet.roster.helpers[hp.id] || {}), unlocked: true, power: 11,
+      skin: pet.roster.helpers[hp.id]?.skin || hp.skins[0].id, ownedSkins: hp.skins.map((s) => s.id),
       trophies: Math.max(pet.roster.helpers[hp.id]?.trophies || 0, 500),
       bestTrophies: Math.max(pet.roster.helpers[hp.id]?.bestTrophies || 0, 500),
-      wins: Math.max(pet.roster.helpers[hp.id]?.wins || 0, 25),
-      prestige: 0, gadget: true, starPower: true, hyperAura: true
+      wins: Math.max(pet.roster.helpers[hp.id]?.wins || 0, 25), prestige: 0,
+      gadget: true, starPower: true, hyperAura: true
     };
   }
   pet.roster.unlockedPairTricks = PAIR_TRICKS_CATALOG.map((t) => t.id);
   for (const c of POKEMON_CARDS_CATALOG) pet.pokemonCards.owned[c.id] = Math.max(1, pet.pokemonCards.owned[c.id] || 0);
-  pet.pokemonCards.pinnedCardId = pet.pokemonCards.pinnedCardId || 'pikachu_v';
+  pet.pokemonCards.pinnedCardId = pet.pokemonCards.pinnedCardId || POKEMON_CARDS_CATALOG[0]?.id || null;
   savePetState(pet, true);
   addDropShards(DROP_SHARDS_NEEDED, { level: 9, stars: 3 });
   addChaosDrop('god_mode');
@@ -227,11 +232,8 @@ function activateGodMode() {
 }
 
 function previewVictoryOverlay(kind = 'round') {
-  const ov = document.createElement('div');
-  ov.style.zIndex = '10060';
-  document.body.appendChild(ov);
-  let stop = () => {};
-  const close = () => { stop?.(); ov.remove(); };
+  const ov = document.createElement('div'); ov.style.zIndex = '10060'; document.body.appendChild(ov);
+  let stop = () => {}; const close = () => { stop?.(); ov.remove(); };
   if (kind === 'duel') {
     stop = renderDuelVictoryScreen(ov, {
       pet: loadPetState(), rivalName: 'Tata', lenaScore: 420, lenaAcc: 96, rivalScore: 380, rivalAcc: 91,
@@ -296,6 +298,7 @@ export function renderSettingsView(container, callbacks = {}) {
     const alerts = computeParentAlerts(loadSessions());
     const cld = loadCloudConfig(); const configured = isCloudConfigured(); const signedIn = isParentCloudSignedIn();
     const isNativeOta = isNativeOtaAvailable(); const otaVer = getInstalledOtaVersion();
+    const godOn = isGodModeActive(pet);
 
     let bodyHtml = '';
     if (activeSetTab === 'alerts') {
@@ -326,9 +329,9 @@ export function renderSettingsView(container, callbacks = {}) {
           <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>👓 Limit R/G: ${formatMinSec(daily.dichopticPlayedSec)}</strong><div class="kl-set-bar"><div class="kl-set-bar-fill" style="width:${daily.dichopticPct}%;"></div></div></div><div class="kl-set-ctrl"><input id="kl-cfg-limit" class="kl-set-range" type="range" min="5" max="90" step="5" value="${cfg.dailyLimitMin}"/><span id="kl-cfg-limit-v" class="kl-set-num">${cfg.dailyLimitMin}m</span><button type="button" id="kl-cfg-add10" class="kl-set-btn">+10m</button></div></div>
           <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>🩹 Limit Taśmy: ${formatMinSec(daily.patchPlayedSec)}</strong><div class="kl-set-bar"><div class="kl-set-bar-fill-patch" style="width:${daily.patchPct}%;"></div></div></div><div class="kl-set-ctrl"><input id="kl-cfg-patchlim" class="kl-set-range" type="range" min="5" max="45" step="5" value="${cfg.patchDailyLimitMin}"/><span id="kl-cfg-patchlim-v" class="kl-set-num">${cfg.patchDailyLimitMin}m</span><button type="button" id="kl-cfg-add10p" class="kl-set-btn">+10m</button></div></div>
           <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>Przerwa 20-20-20</strong><span>Między rundami</span></div><div class="kl-set-ctrl">${[180, 300, 600].map((sec) => `<button type="button" class="kl-set-pill ${cfg.breakIntervalSec === sec ? 'active' : ''}" data-break-sec="${sec}">${sec / 60}m</button>`).join('')}</div></div>
-          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>⏰ Przypominajka dnia</strong></div><div class="kl-set-ctrl"><input id="kl-cfg-remtime" class="kl-set-time" type="time" value="${escapeHtml(cfg.reminderTime || '17:30')}"/><label class="kl-set-switch"><input id="kl-cfg-remon" type="checkbox" ${cfg.reminderEnabled ? 'checked' : ''}/><span class="kl-set-track"></span></label></div></div>
+          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>⏰ Przypominajka</strong></div><div class="kl-set-ctrl"><input id="kl-cfg-remtime" class="kl-set-time" type="time" value="${escapeHtml(cfg.reminderTime || '17:30')}"/><label class="kl-set-switch"><input id="kl-cfg-remon" type="checkbox" ${cfg.reminderEnabled ? 'checked' : ''}/><span class="kl-set-track"></span></label></div></div>
           <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>🕹️ Joystick mobilny</strong></div><label class="kl-set-switch"><input id="kl-cfg-joy" type="checkbox" ${cfg.joystickEnabled !== false ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
-          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>Przełączanie R/G ↔ Taśma</strong><span>Bez PIN-u</span></div><label class="kl-set-switch"><input id="kl-cfg-selfmode" type="checkbox" ${cfg.allowSelfModeSwitch ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
+          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>Przełączanie R/G ↔ Taśma</strong></div><label class="kl-set-switch"><input id="kl-cfg-selfmode" type="checkbox" ${cfg.allowSelfModeSwitch ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
           <div class="kl-sp-item full"><div class="kl-sp-lbl"><strong>🎮 Jakość 3D (Dropy / Lobby)</strong></div><div class="kl-set-ctrl">${QUALITY_OPTIONS.map((q) => `<button type="button" class="kl-set-pill ${(cfg.quality3d || 'auto') === q.id ? 'active' : ''}" data-q3d="${q.id}">${q.label}</button>`).join('')}</div></div>
         </div>`;
     } else if (activeSetTab === 'optics') {
@@ -357,32 +360,29 @@ export function renderSettingsView(container, callbacks = {}) {
     } else if (activeSetTab === 'tests') {
       bodyHtml = `
         <div class="kl-sp-grid">
-          <div class="kl-sp-item full" style="border-color:#c084fc;background:rgba(88,28,135,.32);">
-            <div class="kl-sp-lbl"><strong>⚡ TRYB BOGA (1 kliknięciem!)</strong><span>Odblokowuje wszystkie postacie (Moc 11), skiny, sztuczki, 57 Kart Pokémon, +10000🪙, +5000⚡, +1000💎, Dropy i Paczki!</span></div>
-            <button type="button" id="kl-god-mode" class="kl-set-btn kl-set-btn-purp">⚡ AKTYWUJ TRYB BOGA</button>
+          <div class="kl-sp-item full" style="border-color:${godOn ? '#4ade80' : '#c084fc'};background:${godOn ? 'rgba(21,128,61,.26)' : 'rgba(88,28,135,.32)'};">
+            <div class="kl-sp-lbl"><strong>${godOn ? '✅ TRYB BOGA AKTYWNY!' : '⚡ TRYB BOGA (1 kliknięciem!)'}</strong><span>Postacie (Moc 11), skiny, sztuczki, ${POKEMON_CARDS_CATALOG.length} Kart, +10000🪙 +5000⚡ +1000💎, Dropy i Paczki.</span></div>
+            <button type="button" id="kl-god-mode" class="kl-set-btn ${godOn ? 'kl-set-btn-pressed' : 'kl-set-btn-purp'}">${godOn ? '✅ AKTYWNY' : '⚡ AKTYWUJ'}</button>
           </div>
-          <div class="full">
-            <div style="font-family:var(--sc-font,system-ui);font-size:0.74rem;color:#fde047;margin-bottom:5px;">🎬 PODGLĄD ANIMACJI (bez grania rund!):</div>
+          <div class="kl-sp-item stack">
+            <div class="kl-sp-lbl"><strong>🎬 Podgląd animacji:</strong></div>
             <div class="kl-sp-testgrid">
-              <button type="button" class="kl-set-btn" id="kl-t-win">🏆 Ekran Wygranej</button>
-              <button type="button" class="kl-set-btn" id="kl-t-duel">⚔️ Pojedynek 50/50</button>
-              <button type="button" class="kl-set-btn" id="kl-t-drop">🌟 Gwiezdny Drop</button>
-              <button type="button" class="kl-set-btn" id="kl-t-chaos">☄️ Chaos Drop</button>
-              <button type="button" class="kl-set-btn" id="kl-t-pack">📦 Paczka Pokémon</button>
-              <button type="button" class="kl-set-btn" id="kl-t-daily">🎁 Niespodzianka „?”</button>
+              <button type="button" class="kl-set-btn" id="kl-t-win">🏆 Wygrana</button>
+              <button type="button" class="kl-set-btn" id="kl-t-duel">⚔️ Pojedynek</button>
+              <button type="button" class="kl-set-btn" id="kl-t-drop">🌟 Drop</button>
+              <button type="button" class="kl-set-btn" id="kl-t-chaos">☄️ Chaos</button>
+              <button type="button" class="kl-set-btn" id="kl-t-pack">📦 Paczka</button>
+              <button type="button" class="kl-set-btn" id="kl-t-daily">🎁 Dzień „?”</button>
             </div>
           </div>
-          <div class="kl-sp-item">
-            <div class="kl-sp-lbl"><strong>➕ Szybkie doładowanie</strong></div>
-            <div class="kl-set-ctrl">
-              <button type="button" class="kl-set-btn kl-set-btn-gold" id="kl-t-cur">+500🪙 +200⚡ +50💎</button>
+          <div class="kl-sp-item stack">
+            <div class="kl-sp-lbl"><strong>➕ Szybkie doładowanie & Reset:</strong></div>
+            <div class="kl-set-ctrl" style="width:100%;">
+              <button type="button" class="kl-set-btn kl-set-btn-gold" style="flex:1;" id="kl-t-cur">+500🪙 +200⚡ +50💎</button>
               <button type="button" class="kl-set-btn" id="kl-t-trp">+100🏆</button>
               <button type="button" class="kl-set-btn" id="kl-t-xp">+500 XP</button>
             </div>
-          </div>
-          <div class="kl-sp-item" style="border-color:#fb7185;">
-            <div class="kl-sp-lbl"><strong>🗑️ Reset całego progresu</strong><span>Zeruje waluty, karty, pucharki i serię (2× klik!).</span></div>
-            <button type="button" class="kl-set-btn kl-set-btn-red" id="kl-t-reset">${resetArmed ? '⚠️ POTWIERDŹ RESET!' : '🗑️ Zresetuj'}</button>
+            <button type="button" class="kl-set-btn kl-set-btn-red" style="width:100%;" id="kl-t-reset">${resetArmed ? '⚠️ KLIKNIJ DRUGI RAZ: ZERUJ WSZYSTKO!' : '🗑️ Zresetuj cały progres'}</button>
           </div>
         </div>`;
     } else {
@@ -390,16 +390,15 @@ export function renderSettingsView(container, callbacks = {}) {
         <div class="kl-sp-grid">
           <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>🔬 Diagnostyk Ekranu / FPS</strong></div><button type="button" id="kl-cfg-diag" class="kl-set-btn kl-set-btn-gold">Otwórz</button></div>
           <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>💾 Kopia zapasowa JSON</strong></div><button type="button" id="kl-cfg-export" class="kl-set-btn">Pobierz JSON</button></div>
-          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>Tryb Testowy Rodzica</strong><span>Bez zapisu w statystykach Leny</span></div><label class="kl-set-switch"><input id="kl-cfg-testmode" type="checkbox" ${cfg.testMode ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
+          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>Tryb Testowy Rodzica</strong><span>Bez zapisu statystyk Leny</span></div><label class="kl-set-switch"><input id="kl-cfg-testmode" type="checkbox" ${cfg.testMode ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
           <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>Odblokuj 10 poziomów gier</strong></div><label class="kl-set-switch"><input id="kl-cfg-unlock-lvl" type="checkbox" ${cfg.unlockAllLevels ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
           <div class="kl-sp-item full"><div class="kl-sp-lbl"><strong>Zmiana 4-cyfrowego PIN-u</strong></div><div class="kl-set-ctrl"><input id="kl-cfg-newpin" class="kl-set-input-pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••"/><button type="button" id="kl-cfg-savepin" class="kl-set-btn">Zmień PIN</button></div></div>
-          <div class="kl-sp-item full"><span style="font-size:0.72rem;color:#b7c4e4;"><strong>Informacja medyczna:</strong> Aplikacja edukacyjno-wspomagająca — nie stanowi wyrobu medycznego.</span></div>
         </div>`;
     }
 
     container.innerHTML = `
       <div class="kl-set-wrap">
-        ${cfg.testMode ? '<div class="kl-set-warn">🧪 <strong>TRYB TESTOWY AKTYWNY</strong> — wyniki nie zapisują się w historii Leny.</div>' : ''}
+        ${cfg.testMode ? '<div class="kl-set-warn">🧪 <strong>TRYB TESTOWY AKTYWNY</strong></div>' : ''}
         <div class="kl-sp-tabs">
           <button type="button" class="kl-sp-tab ${activeSetTab === 'alerts' ? 'active' : ''}" data-stab="alerts">🔔 Alerty & OTA</button>
           <button type="button" class="kl-sp-tab ${activeSetTab === 'limits' ? 'active' : ''}" data-stab="limits">⏱️ Limity</button>
@@ -459,7 +458,6 @@ export function renderSettingsView(container, callbacks = {}) {
     container.querySelector('#kl-cfg-testmode')?.addEventListener('change', (e) => saveAndNotify({ testMode: e.target.checked }, 'Zapisano Tryb Testowy.', true));
     container.querySelector('#kl-cfg-unlock-lvl')?.addEventListener('change', (e) => saveAndNotify({ unlockAllLevels: e.target.checked }, 'Zapisano poziomy.'));
 
-    // Chmura
     container.querySelector('#kl-cld-save')?.addEventListener('click', () => { saveCloudInputsFromDom(); cloudIsErr = false; cloudMsg = 'Zapisano adres i klucz.'; notifyChanged(); render(); });
     container.querySelector('#kl-cld-sync')?.addEventListener('click', async () => {
       saveCloudInputsFromDom(); cloudBusy = true; cloudIsErr = false; cloudMsg = 'Łączenie...'; render();
@@ -477,7 +475,6 @@ export function renderSettingsView(container, callbacks = {}) {
     });
     container.querySelector('#kl-cld-logout')?.addEventListener('click', async () => { cloudBusy = true; render(); await signOutParent(); cloudBusy = false; cloudIsErr = false; cloudMsg = 'Wylogowano.'; render(); });
 
-    // 🧪 Testy & Bóg
     container.querySelector('#kl-god-mode')?.addEventListener('click', () => {
       hapticChest(); activateGodMode(); feedbackMsg = '⚡ TRYB BOGA AKTYWNY! Wszystko odblokowane!'; notifyChanged(); render();
     });
@@ -523,7 +520,6 @@ export function renderSettingsView(container, callbacks = {}) {
       notifyChanged(); render();
     });
 
-    // Inne
     container.querySelector('#kl-cfg-savepin')?.addEventListener('click', () => {
       const inp = container.querySelector('#kl-cfg-newpin'); const pin = String(inp?.value || '').replace(/\D/g, '');
       const fb = container.querySelector('#kl-set-feedback'); if (pin.length !== 4) { if (fb) fb.textContent = 'PIN musi mieć 4 cyfry.'; return; }
