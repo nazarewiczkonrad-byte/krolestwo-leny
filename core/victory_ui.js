@@ -1,9 +1,10 @@
 /**
- * Królestwo Leny v12.9 — Ekran „ZWYCIĘSTWO!” 50/50 & Podsumowanie Rundy z aktywną Leną i Piorunem
- * Ukośny podział Błękit vs Czerwień, złota korona GWIAZDA MECZU, dynamiczny aktywny Skin z roster.js
+ * Królestwo Leny v14.1 — Ekran „ZWYCIĘSTWO!” z aktywną Leną i Piorunem + Pucharki + Higiena Wzroku
+ * Pokazuje: +🏆 Pucharki, +⚡ Punkty Mocy, +🪙 Monety, Wygrana ≥90%, oraz spokojny komunikat o limicie dnia!
  */
 
 import { clamp, DROP_SHARDS_NEEDED, loadPetState } from './storage.js';
+import { WIN_ACCURACY_MIN_PCT, MAX_DAILY_WINS } from './petstate.js';
 import { brawlIcon } from './brawl_icons.js';
 import { FAMILY_RIVALS } from './family_club.js';
 import { getActivePlayerCard } from './playercard.js';
@@ -21,31 +22,28 @@ function hydrateVictoryDuo(container, heroSelector, helperSelector = null, pet =
   if (heroEl) {
     getCleanSpriteUrl(heroSkin?.img || './assets/img/lena_base.png').then((url) => {
       if (!url || !heroEl.isConnected) return;
-      heroEl.src = url;
-      heroEl.classList.add('ready');
+      heroEl.src = url; heroEl.classList.add('ready');
     });
   }
   const helperEl = helperSelector ? container?.querySelector(helperSelector) : null;
   if (helperEl) {
     getCleanSpriteUrl(helperSkin?.img || './assets/img/piorun_base.png').then((url) => {
       if (!url || !helperEl.isConnected) return;
-      helperEl.src = url;
-      helperEl.classList.add('ready');
+      helperEl.src = url; helperEl.classList.add('ready');
     });
   }
 }
 
 function ensureVictoryStyles() {
   if (document.getElementById('kl-vic-styles')) return;
-  const s = document.createElement('style');
-  s.id = 'kl-vic-styles';
+  const s = document.createElement('style'); s.id = 'kl-vic-styles';
   s.textContent = `
     .sc-vic-ov { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; justify-content:space-between; padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)); box-sizing:border-box; overflow-y:auto; color:#fff; }
     .sc-vic-blue { background-color:#0753e0; background-image:var(--sc-pattern),radial-gradient(circle at 50% 35%,#36a8ff 0%,#0b5ce8 54%,#062c8a 100%); background-size:120px 120px,100% 100%; animation:scPatternDrift 18s linear infinite; }
     .sc-vic-conf { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; }
     .sc-vic-layer { position:relative; z-index:2; flex:1 1 auto; display:flex; flex-direction:column; justify-content:space-between; gap:8px; width:100%; max-width:960px; margin:0 auto; }
     .sc-vic-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-    .sc-vic-big { margin:0; font-family:var(--sc-font,system-ui); font-size:clamp(1.65rem,4.6vw,2.65rem); font-weight:900; font-style:italic; text-transform:uppercase; color:#fff; letter-spacing:1.2px; line-height:0.95; text-shadow:-3px -3px 0 #090d1f,3px -3px 0 #090d1f,-3px 3px 0 #090d1f,3px 3px 0 #090d1f,0 6px 0 #090d1f; animation:scVicPop .36s cubic-bezier(.18,1.35,.35,1); }
+    .sc-vic-big { margin:0; font-family:var(--sc-font,system-ui); font-size:clamp(1.65rem,4.6vw,2.65rem); font-weight:800; font-style:italic; text-transform:uppercase; color:#fff; letter-spacing:1px; line-height:0.95; text-shadow:-2px -2px 0 #090d1f,2px -2px 0 #090d1f,-2px 2px 0 #090d1f,2px 2px 0 #090d1f,0 5px 0 #090d1f; animation:scVicPop .36s cubic-bezier(.18,1.35,.35,1); }
     .sc-vic-big.gold { color:#ffe84d; }
     .sc-vic-stars { display:inline-flex; align-items:center; gap:6px; }
     .sc-vic-star { display:inline-flex; animation:scVicPop .42s cubic-bezier(.18,1.4,.35,1) both; filter:drop-shadow(0 4px 0 #090d1f); }
@@ -54,48 +52,48 @@ function ensureVictoryStyles() {
 
     .sc-vic-hero-img { display:none; object-fit:contain; object-position:center bottom; pointer-events:none; filter:drop-shadow(0 6px 0 rgba(9,13,31,.45)); animation:scVicPop .48s .08s cubic-bezier(.18,1.38,.35,1) both; }
     .sc-vic-hero-img.ready { display:block; }
-
-    /* Ukośny ekran 50/50 dla pojedynku */
     .sc-duel-grid { flex:1 1 auto; display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:end; justify-items:center; padding:2px 0; }
     .sc-duel-side { position:relative; width:100%; max-width:295px; display:flex; flex-direction:column; align-items:center; gap:4px; }
     .sc-duel-hero { height:clamp(98px, 26vh, 165px); width:auto; margin-bottom:-14px; position:relative; z-index:3; }
-    .sc-mvp-rib { position:relative; z-index:4; display:inline-flex; align-items:center; gap:5px; padding:3px 13px; border-radius:999px; border:3px solid #090d1f; background:linear-gradient(180deg,#fff05c,#f59e0b); color:#090d1f; font-family:var(--sc-font,system-ui); font-size:0.72rem; font-weight:900; text-transform:uppercase; box-shadow:0 4px 0 #090d1f; transform:skewX(-7deg); animation:scVicPop .45s .15s cubic-bezier(.18,1.35,.35,1) both; }
-    .sc-duel-card { width:100%; border:4px solid #090d1f; border-radius:16px; background:rgba(9,13,31,.82); box-shadow:0 7px 0 #090d1f; padding:10px 14px; text-align:center; }
-    .sc-duel-card.win { border-color:#ffe84d; box-shadow:0 0 0 2px #090d1f,0 7px 0 #090d1f,0 0 24px rgba(255,232,77,.58); }
-    .sc-duel-av { width:64px; height:64px; margin:0 auto 5px; border-radius:16px; border:3.5px solid #090d1f; background:linear-gradient(180deg,#38bdf8,#1d4ed8); display:flex; align-items:center; justify-content:center; font-size:2.3rem; box-shadow:0 4px 0 #090d1f; }
+    .sc-mvp-rib { position:relative; z-index:4; display:inline-flex; align-items:center; gap:5px; padding:3px 13px; border-radius:999px; border:3px solid #090d1f; background:linear-gradient(180deg,#fff05c,#f59e0b); color:#090d1f; font-family:var(--sc-font,system-ui); font-size:0.72rem; font-weight:800; text-transform:uppercase; box-shadow:0 4px 0 #090d1f; transform:skewX(-7deg); }
+    .sc-duel-card { width:100%; border:3.5px solid #090d1f; border-radius:16px; background:rgba(9,13,31,.82); box-shadow:0 6px 0 #090d1f; padding:10px 14px; text-align:center; }
+    .sc-duel-card.win { border-color:#ffe84d; box-shadow:0 0 0 2px #090d1f,0 6px 0 #090d1f,0 0 22px rgba(255,232,77,.55); }
+    .sc-duel-av { width:64px; height:64px; margin:0 auto 5px; border-radius:16px; border:3px solid #090d1f; background:linear-gradient(180deg,#38bdf8,#1d4ed8); display:flex; align-items:center; justify-content:center; font-size:2.3rem; box-shadow:0 4px 0 #090d1f; }
     .sc-duel-av.red { background:linear-gradient(180deg,#ff6b81,#be123c); }
-    .sc-duel-score { font-family:var(--sc-font,system-ui); font-size:1.9rem; color:#ffe84d; text-shadow:0 3px 0 #090d1f; line-height:1.05; }
+    .sc-duel-score { font-family:var(--sc-font,system-ui); font-weight:800; font-size:1.9rem; color:#ffe84d; text-shadow:0 3px 0 #090d1f; line-height:1.05; }
 
-    /* Układ 3-kolumnowy dla zwykłej rundy: Lena + Piorun + KPI + Nagroda/Drop */
     .sc-vic-grid { flex:1 1 auto; display:grid; grid-template-columns:auto 1.12fr 0.95fr; gap:12px; align-items:stretch; }
     .sc-vic-grid.nohero { grid-template-columns:1.12fr 1fr; }
     .sc-vic-hero-col { position:relative; display:flex; align-items:flex-end; justify-content:center; min-width:140px; max-width:235px; }
     .sc-vic-round-hero { height:clamp(140px, 44vh, 245px); width:auto; position:relative; z-index:2; }
     .sc-vic-round-pet { height:clamp(62px, 19vh, 108px); width:auto; margin-left:-26px; margin-bottom:2px; position:relative; z-index:3; animation-delay:.16s; }
-    .sc-vic-panel { background:linear-gradient(180deg,#152a68,#0d1b47); border:3.5px solid #090d1f; border-radius:16px; padding:11px 13px; box-shadow:0 6px 0 #090d1f,inset 0 2.5px 0 rgba(255,255,255,.22); display:flex; flex-direction:column; gap:8px; justify-content:center; }
+    .sc-vic-panel { background:linear-gradient(180deg,#152a68,#0d1b47); border:3px solid #090d1f; border-radius:16px; padding:11px 13px; box-shadow:0 5px 0 #090d1f,inset 0 2px 0 rgba(255,255,255,.22); display:flex; flex-direction:column; gap:8px; justify-content:center; }
     .sc-vic-kpis { display:grid; grid-template-columns:repeat(2,1fr); gap:7px; }
-    .sc-vic-kpi { background:#0a122e; border:2.5px solid #090d1f; border-radius:10px; padding:6px 8px; text-align:center; }
-    .sc-vic-k { font-size:0.68rem; font-weight:800; color:#9ec5ff; text-transform:uppercase; }
-    .sc-vic-v { font-family:var(--sc-font,system-ui); font-size:1.12rem; font-weight:900; color:#ffe84d; margin-top:1px; }
-    .sc-vic-pills { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
-    .sc-vic-pill { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; border:2px solid #090d1f; background:#1c3170; color:#fff; font-family:var(--sc-font,system-ui); font-size:0.72rem; font-weight:900; }
+    .sc-vic-kpi { background:#0a122e; border:2px solid #090d1f; border-radius:10px; padding:6px 8px; text-align:center; }
+    .sc-vic-k { font-size:0.66rem; font-weight:800; color:#9ec5ff; text-transform:uppercase; }
+    .sc-vic-v { font-family:var(--sc-font,system-ui); font-size:1.12rem; font-weight:800; color:#ffe84d; margin-top:1px; }
+    .sc-vic-pills { display:flex; flex-wrap:wrap; gap:5px; justify-content:center; }
+    .sc-vic-pill { display:inline-flex; align-items:center; gap:4px; padding:3px 8px; border-radius:999px; border:2px solid #090d1f; background:#1c3170; color:#fff; font-family:var(--sc-font,system-ui); font-size:0.7rem; font-weight:800; }
     .sc-vic-pill.hot { background:#15803d; color:#d8ffe6; }
+    .sc-vic-pill.pp { background:#6b21a8; color:#f5d0fe; }
+    .sc-vic-pill.trp { background:#92400e; color:#fef08a; }
+    .sc-vic-cap { background:rgba(21,128,61,.32); border:2px solid #4ade80; border-radius:10px; padding:6px 9px; font-size:0.74rem; font-weight:800; color:#dcfce7; text-align:center; }
     .sc-vic-shbar { display:flex; gap:4px; justify-content:center; }
     .sc-vic-sh { width:22px; height:22px; border-radius:6px; border:2px solid #090d1f; background:#090f26; display:flex; align-items:center; justify-content:center; font-size:0.8rem; color:#475569; }
     .sc-vic-sh.on { background:linear-gradient(180deg,#fff05c,#e89012); color:#090d1f; }
-    .sc-vic-dropbtn { appearance:none; width:100%; border:3px solid #090d1f; border-radius:12px; padding:10px 12px; background:linear-gradient(180deg,#ff6ad5,#a818c7); color:#fff; font-family:var(--sc-font,system-ui); font-size:0.94rem; font-weight:900; text-transform:uppercase; cursor:pointer; box-shadow:0 5px 0 #5b0c70,inset 0 3px 0 rgba(255,255,255,.4); display:inline-flex; align-items:center; justify-content:center; gap:7px; animation:bsBobDrop 1.4s ease-in-out infinite; }
+    .sc-vic-dropbtn { appearance:none; width:100%; border:3px solid #090d1f; border-radius:12px; padding:10px 12px; background:linear-gradient(180deg,#ff6ad5,#a818c7); color:#fff; font-family:var(--sc-font,system-ui); font-size:0.9rem; font-weight:800; text-transform:uppercase; cursor:pointer; box-shadow:0 5px 0 #5b0c70; display:inline-flex; align-items:center; justify-content:center; gap:7px; animation:bsBobDrop 1.4s ease-in-out infinite; }
     .sc-vic-dropbtn:disabled { animation:none; opacity:.78; cursor:default; }
     .sc-vic-faces { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; }
-    .sc-vic-face { appearance:none; border:2.5px solid #090d1f; background:#0c1433; color:#e6eeff; border-radius:9px; padding:6px 2px; font-size:0.7rem; font-weight:900; cursor:pointer; }
+    .sc-vic-face { appearance:none; border:2px solid #090d1f; background:#0c1433; color:#e6eeff; border-radius:9px; padding:6px 2px; font-size:0.68rem; font-weight:800; cursor:pointer; }
     .sc-vic-face.active { background:linear-gradient(180deg,#fff05c,#e89012); color:#090d1f; }
     .sc-vic-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-    .sc-vic-btn { appearance:none; min-width:118px; height:48px; padding:0 18px; border-radius:12px; border:3.5px solid #090d1f; font-family:var(--sc-font,system-ui); font-size:0.96rem; font-weight:900; text-transform:uppercase; cursor:pointer; transform:skewX(-7deg); display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+    .sc-vic-btn { appearance:none; min-width:118px; height:46px; padding:0 18px; border-radius:12px; border:3px solid #090d1f; font-family:var(--sc-font,system-ui); font-size:0.92rem; font-weight:800; text-transform:uppercase; cursor:pointer; transform:skewX(-7deg); display:inline-flex; align-items:center; justify-content:center; gap:6px; }
     .sc-vic-btn > span { transform:skewX(7deg); display:inline-flex; align-items:center; gap:6px; }
     .sc-vic-btn:active { transform:skewX(-7deg) translateY(3px); }
-    .sc-vic-pill-info { padding:5px 12px; border-radius:10px; border:2.5px solid #090d1f; background:rgba(9,13,31,.82); font-family:var(--sc-font,system-ui); font-size:0.76rem; color:#ffe866; }
+    .sc-vic-pill-info { padding:5px 12px; border-radius:10px; border:2px solid #090d1f; background:rgba(9,13,31,.82); font-family:var(--sc-font,system-ui); font-size:0.74rem; color:#ffe866; }
     @media (max-width: 680px) { .sc-vic-hero-col { display:none; } .sc-vic-grid { grid-template-columns:1.12fr 1fr; } }
     @media (max-width: 560px) { .sc-vic-grid, .sc-duel-grid { grid-template-columns:1fr; } .sc-duel-av { width:54px; height:54px; font-size:2rem; } }
-    @media (max-height: 430px) { .sc-vic-big { font-size:1.7rem; } .sc-duel-hero { height:88px; } .sc-vic-round-hero { height:152px; } .sc-vic-round-pet { height:68px; margin-left:-18px; } .sc-duel-av { width:48px; height:48px; font-size:1.85rem; } .sc-duel-score { font-size:1.55rem; } .sc-vic-btn { height:42px; font-size:0.86rem; } }
+    @media (max-height: 430px) { .sc-vic-big { font-size:1.7rem; } .sc-duel-hero { height:88px; } .sc-vic-round-hero { height:152px; } .sc-vic-round-pet { height:68px; margin-left:-18px; } .sc-duel-av { width:48px; height:48px; font-size:1.85rem; } .sc-duel-score { font-size:1.55rem; } .sc-vic-btn { height:40px; font-size:0.84rem; } }
   `;
   document.head.appendChild(s);
 }
@@ -132,16 +130,12 @@ function startConfettiLoop(canvas) {
   return () => { stopped = true; window.cancelAnimationFrame(rafId); };
 }
 
-/**
- * Ukośny ekran 50/50 „ZWYCIĘSTWO!” dla Pojedynków Rodzinnych
- */
 export function renderDuelVictoryScreen(overlay, {
   pet, rivalName, lenaScore, lenaAcc, rivalScore, rivalAcc,
   coopGain, goalScore, goalTarget, h2h, onRematch, onExit
 }) {
   ensureVictoryStyles();
-  const lenaWon = lenaScore > rivalScore;
-  const tie = lenaScore === rivalScore;
+  const lenaWon = lenaScore > rivalScore; const tie = lenaScore === rivalScore;
   const rivalObj = FAMILY_RIVALS.find((r) => r.id === rivalName) || { ico: '🧑' };
   const card = getActivePlayerCard(pet);
   const { heroMeta } = getActiveHeroAndHelper(pet);
@@ -160,7 +154,7 @@ export function renderDuelVictoryScreen(overlay, {
           <img class="sc-vic-hero-img sc-duel-hero" id="sc-duel-lena-img" alt="${escapeHtml(heroMeta.name)}" draggable="false" />
           ${lenaWon || tie ? `<div class="sc-mvp-rib">${brawlIcon('crown', 16)} GWIAZDA MECZU</div>` : '<div style="height:26px;"></div>'}
           <div class="sc-duel-card ${lenaWon || tie ? 'win' : ''}">
-            <div style="font-family:var(--sc-font,system-ui);font-size:0.95rem;color:#93c5fd;">${escapeHtml(heroMeta.name.toUpperCase())} • POZ. ${card.level}</div>
+            <div style="font-family:var(--sc-font,system-ui);font-weight:800;font-size:0.95rem;color:#93c5fd;">${escapeHtml(heroMeta.name.toUpperCase())} • POZ. ${card.level}</div>
             <div class="sc-duel-score">${lenaScore}</div>
             <div style="font-size:0.74rem;font-weight:800;color:#dbeafe;">Celność: ${lenaAcc}%</div>
           </div>
@@ -169,7 +163,7 @@ export function renderDuelVictoryScreen(overlay, {
           ${!lenaWon || tie ? `<div class="sc-mvp-rib">${brawlIcon('crown', 16)} GWIAZDA MECZU</div>` : '<div style="height:26px;"></div>'}
           <div class="sc-duel-card ${!lenaWon || tie ? 'win' : ''}">
             <div class="sc-duel-av red">${rivalObj.ico}</div>
-            <div style="font-family:var(--sc-font,system-ui);font-size:0.95rem;color:#fda4af;">${escapeHtml(rivalName.toUpperCase())}</div>
+            <div style="font-family:var(--sc-font,system-ui);font-weight:800;font-size:0.95rem;color:#fda4af;">${escapeHtml(rivalName.toUpperCase())}</div>
             <div class="sc-duel-score">${rivalScore}</div>
             <div style="font-size:0.74rem;font-weight:800;color:#ffe4e6;">Celność: ${rivalAcc}%</div>
           </div>
@@ -190,9 +184,6 @@ export function renderDuelVictoryScreen(overlay, {
   return startConfettiLoop(overlay.querySelector('#sc-vic-conf'));
 }
 
-/**
- * Elektryczny niebieski ekran wyniku zwykłej rundy (z aktywną Leną i Piorunem!)
- */
 export function renderRoundVictoryScreen(overlay, {
   isTest, valid, invalidReason, therapyMode, versusParent, rivalName, level,
   session, reward, queuedDrop, offerEase, lowAccEncourage, isPlGame, plLabel, plValFormatted,
@@ -200,15 +191,18 @@ export function renderRoundVictoryScreen(overlay, {
   onDuelNext, onEase, onNextLevel, onAgain, onExit
 }) {
   ensureVictoryStyles();
-  const titleTxt = versusParent ? 'KONIEC TURY LENY!' : (valid ? (therapyMode === 'patch' ? 'TAŚMA UKOŃCZONA!' : 'ZWYCIĘSTWO!') : 'RUNDA NIEAKTYWNA');
+  const titleTxt = versusParent ? 'KONIEC TURY LENY!' : (valid ? (therapyMode === 'patch' ? 'TAŚMA UKOŃCZONA!' : (reward?.countedAsWin ? 'WYGRANA!' : 'RUNDA UKOŃCZONA!')) : 'RUNDA NIEAKTYWNA');
   const starsHtml = valid ? [0, 1, 2].map((i) => `<span class="sc-vic-star ${i < session.starsEarned ? '' : 'off'}" style="animation-delay:${i * 110}ms;">${brawlIcon('star', 38)}</span>`).join('') : '';
   const shards = reward?.shardsAfter ?? 0;
 
-  const rewardPills = reward ? [
-    reward.newScoreRecord ? '<span class="sc-vic-pill hot">🔥 NOWY REKORD!</span>' : '',
-    reward.streakSavedByFreeze ? '<span class="sc-vic-pill">❄️ TARCZA SERII!</span>' : '',
-    `<span class="sc-vic-pill">+${reward.xpGain} XP</span>`,
-    `<span class="sc-vic-pill">${brawlIcon('gem', 14)} +${reward.emeraldGain}</span>`,
+  const rewardPills = (reward && !reward.dailyCapReached) ? [
+    reward.prestigeEarned ? '<span class="sc-vic-pill hot">👑 PRESTIŻ 1000 🏆!</span>' : '',
+    reward.countedAsWin ? `<span class="sc-vic-pill hot">🏅 WYGRANA ${reward.winsToday}/${MAX_DAILY_WINS}</span>` : '',
+    reward.trophiesGain ? `<span class="sc-vic-pill trp">🏆 +${reward.trophiesGain}${reward.streakBonus ? ` (🔥+${reward.streakBonus})` : ''}</span>` : '',
+    reward.powerPointsGain ? `<span class="sc-vic-pill pp">⚡ +${reward.powerPointsGain}</span>` : '',
+    reward.coinGain ? `<span class="sc-vic-pill">🪙 +${reward.coinGain}</span>` : '',
+    reward.emeraldGain ? `<span class="sc-vic-pill">${brawlIcon('gem', 13)} +${reward.emeraldGain}</span>` : '',
+    reward.newScoreRecord ? '<span class="sc-vic-pill hot">🔥 REKORD!</span>' : '',
     reward.leveledUp ? `<span class="sc-vic-pill hot">🎉 POZ. ${reward.levelAfter}!</span>` : '',
     unlockedNext ? `<span class="sc-vic-pill hot">🔓 POZ. ${level + 1}!</span>` : ''
   ].filter(Boolean).join('') : '';
@@ -224,7 +218,7 @@ export function renderRoundVictoryScreen(overlay, {
         </div>
         <div class="sc-vic-stars">${starsHtml}</div>
       </div>
-      ${!valid ? `<div class="sc-vic-panel"><p style="margin:0;font-weight:900;color:#ffe866;">${escapeHtml(invalidReason)}</p></div>` : ''}
+      ${!valid ? `<div class="sc-vic-panel"><p style="margin:0;font-weight:800;color:#ffe866;">${escapeHtml(invalidReason)}</p></div>` : ''}
       <div class="sc-vic-grid ${valid ? '' : 'nohero'}">
         ${valid ? `
           <div class="sc-vic-hero-col">
@@ -238,15 +232,19 @@ export function renderRoundVictoryScreen(overlay, {
             <div class="sc-vic-kpi"><div class="sc-vic-k">Reakcja</div><div class="sc-vic-v">${session.medianReactionMs ? `${session.medianReactionMs} ms` : '—'}</div></div>
             <div class="sc-vic-kpi"><div class="sc-vic-k">Punkty</div><div class="sc-vic-v">${session.score}</div></div>
           </div>
-          ${rewardPills ? `<div class="sc-vic-pills">${rewardPills}</div>` : ''}
-          ${lowAccEncourage ? `<div style="font-size:0.76rem;font-weight:800;color:#bbf7d2;text-align:center;">🌟 Oczy się rozgrzewają — brawo za wytrwałość!</div>` : ''}
-          ${isPlGame && session.plThresholdValue !== null ? `<div style="font-size:0.76rem;font-weight:900;color:#bae6fd;text-align:center;">🎯 ${escapeHtml(plLabel)}: ${escapeHtml(plValFormatted)}${reward?.improvedPlThreshold ? ' • 🏆 REKORD!' : ''}${unlockedAll5Locks ? ' • 🗝️ +5💎!' : ''}</div>` : ''}
+          ${reward?.dailyCapReached
+            ? '<div class="sc-vic-cap">✅ Dzisiejszy cel czasu oczu osiągnięty! Nowe nagrody i pucharki czekają jutro.</div>'
+            : (rewardPills ? `<div class="sc-vic-pills">${rewardPills}</div>` : '')}
+          ${valid && reward && !reward.dailyCapReached && !reward.countedAsWin && !reward.lowAttention
+            ? `<div style="font-size:0.72rem;font-weight:800;color:#bae6fd;text-align:center;">🎯 Do Wygranej Dnia (pasek nad GRAJ) potrzeba ≥${WIN_ACCURACY_MIN_PCT}% skuteczności!</div>` : ''}
+          ${lowAccEncourage ? `<div style="font-size:0.74rem;font-weight:800;color:#bbf7d2;text-align:center;">🌟 Oczy się rozgrzewają — brawo za wytrwałość!</div>` : ''}
+          ${isPlGame && session.plThresholdValue !== null ? `<div style="font-size:0.74rem;font-weight:800;color:#bae6fd;text-align:center;">🎯 ${escapeHtml(plLabel)}: ${escapeHtml(plValFormatted)}${reward?.improvedPlThreshold ? ' • 🏆 REKORD!' : ''}${unlockedAll5Locks ? ' • 🗝️ +5💎!' : ''}</div>` : ''}
         </div>
         <div class="sc-vic-panel">
           ${queuedDrop
-            ? `<button type="button" class="sc-vic-dropbtn" id="sc-vic-drop">${brawlIcon('drop', 24)} 7/7! OTWÓRZ 3D DROP!</button>`
-            : (reward ? `<div style="text-align:center;"><div style="font-family:var(--sc-font,system-ui);font-size:0.76rem;color:#ffe866;margin-bottom:4px;">ODŁAMKI DO 3D DROPU: ${shards}/${DROP_SHARDS_NEEDED}</div><div class="sc-vic-shbar">${Array.from({ length: DROP_SHARDS_NEEDED }, (_, i) => `<span class="sc-vic-sh ${i < shards ? 'on' : ''}">★</span>`).join('')}</div></div>` : '')}
-          ${savedLocally ? `<div><div style="font-size:0.72rem;font-weight:900;color:#dbeafe;text-align:center;margin-bottom:4px;">Jak się czują Twoje oczy?</div><div class="sc-vic-faces"><button type="button" class="sc-vic-face active" data-fat="1">😄 Świeże</button><button type="button" class="sc-vic-face" data-fat="2">🙂 OK</button><button type="button" class="sc-vic-face" data-fat="4">🥱 Zmęcz.</button><button type="button" class="sc-vic-face" data-fat="5">😵 Podw.</button></div></div>` : ''}
+            ? `<button type="button" class="sc-vic-dropbtn" id="sc-vic-drop">${brawlIcon('drop', 24)} 7/7! OTWÓRZ DROP!</button>`
+            : (reward && !reward.dailyCapReached ? `<div style="text-align:center;"><div style="font-family:var(--sc-font,system-ui);font-size:0.74rem;font-weight:800;color:#ffe866;margin-bottom:4px;">ODŁAMKI DO DROPU: ${shards}/${DROP_SHARDS_NEEDED}</div><div class="sc-vic-shbar">${Array.from({ length: DROP_SHARDS_NEEDED }, (_, i) => `<span class="sc-vic-sh ${i < shards ? 'on' : ''}">★</span>`).join('')}</div></div>` : '')}
+          ${savedLocally ? `<div><div style="font-size:0.72rem;font-weight:800;color:#dbeafe;text-align:center;margin-bottom:4px;">Jak się czują Twoje oczy?</div><div class="sc-vic-faces"><button type="button" class="sc-vic-face active" data-fat="1">😄 Świeże</button><button type="button" class="sc-vic-face" data-fat="2">🙂 OK</button><button type="button" class="sc-vic-face" data-fat="4">🥱 Zmęcz.</button><button type="button" class="sc-vic-face" data-fat="5">😵 Podw.</button></div></div>` : ''}
         </div>
       </div>
       <div class="sc-vic-foot">
