@@ -1,21 +1,33 @@
 /**
- * Królestwo Leny v18.1 — ULTRA-HD Ikony (7 prawdziwych grafik 2.5D z assets/ui/ + precyzyjne SVG!)
- * Podpięte HD: pack, drop, chaos, coin, gem, power, trophy — natychmiast w całej aplikacji!
+ * Królestwo Leny v18.2 — ULTRA-HD Ikony (komplet 18 prawdziwych grafik 2.5D z assets/ui/ + precyzyjne SVG!)
+ * Podpięte HD: pack, drop, chaos, coin, gem, power, trophy, wardrobe/shop, card/brawlers,
+ * pokecard, trick, lock, ticket/pass, flame, quests, glasses, patch, glasses_normal.
  */
 
 import { loadCleanUiSprite } from './ui_sprites.js';
 
 const INK = '#090d1f';
 
-// Komplet 7 grafik 2.5D w assets/ui/ (auto-wycinane tło #E5E7EB + czyste uszy pucharka!)
+// Komplet 18 grafik 2.5D w assets/ui/ (auto-wycinane tło #E5E7EB + czyste otwory pucharka i kłódki!)
 const HD_SPRITE_MAP = Object.freeze({
-  pack:   'packBooster',
-  drop:   'starrDrop',
-  chaos:  'chaosDrop',
-  coin:   'icoCoin',
-  gem:    'icoGem',
-  power:  'icoPower',
-  trophy: 'icoTrophy'
+  pack:           'packBooster',
+  drop:           'starrDrop',
+  chaos:          'chaosDrop',
+  coin:           'icoCoin',
+  gem:            'icoGem',
+  power:          'icoPower',
+  trophy:         'icoTrophy',
+  wardrobe:       'icoShop',
+  card:           'icoBrawlers',
+  pokecard:       'icoPokecard',
+  trick:          'icoTrick',
+  lock:           'icoLock',
+  ticket:         'icoPass',
+  flame:          'icoFlame',
+  quests:         'icoQuests',
+  glasses:        'icoGlassesRg',
+  patch:          'icoGlassesPatch',
+  glasses_normal: 'icoGlassesNormal'
 });
 
 const resolvedHdUrls = Object.create(null);
@@ -36,12 +48,13 @@ function ensureHdSprite(spKey) {
       resolvedHdUrls[spKey] = sp.url;
       document.querySelectorAll(`svg[data-bi-sp="${spKey}"]`).forEach((svgEl) => {
         const size = Number(svgEl.getAttribute('width')) || 24;
+        const sz = size <= 20 ? Math.round(size * 1.16) : size;
         const cls = svgEl.getAttribute('class') || '';
         const img = document.createElement('img');
         img.src = sp.url;
         img.alt = '';
-        img.width = size;
-        img.height = size;
+        img.width = sz;
+        img.height = sz;
         if (cls) img.className = cls;
         img.setAttribute('aria-hidden', 'true');
         img.draggable = false;
@@ -99,7 +112,11 @@ const ICON_BODY = Object.freeze({
   gear: `<circle cx="12" cy="12" r="7.4" fill="none" stroke="#e2e8f0" stroke-width="3.2" stroke-dasharray="3.2 2.4"/><circle cx="12" cy="12" r="7.4" fill="none" stroke="${INK}" stroke-width="1.2"/><circle cx="12" cy="12" r="3.4" fill="#38bdf8" stroke="${INK}" stroke-width="1.6"/>`
 });
 
-const ALIASES = Object.freeze({ shop: 'wardrobe' });
+const ALIASES = Object.freeze({
+  shop:     'wardrobe',
+  brawlers: 'card',
+  pass:     'ticket'
+});
 
 export function hasBrawlIcon(name) {
   const key = ALIASES[name] || name;

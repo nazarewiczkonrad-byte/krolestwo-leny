@@ -1,20 +1,34 @@
 /**
- * Królestwo Leny v18.1 — Silnik Sprite'ów HD (assets/ui/)
- * Auto-wycinanie tła #E5E7EB + wewnętrznych otworów (np. uszy pucharka!) + auto-crop
+ * Królestwo Leny v18.2 — Silnik Sprite'ów HD (assets/ui/)
+ * Auto-wycinanie tła #E5E7EB + wewnętrznych otworów (np. uszy pucharka i pałąk kłódki!) + auto-crop
  * + cięcie Boostera na pasek/korpus + dynamiczne barwienie starr_drop.png na 5 klejnotów!
  */
 
 export const UI_SPRITES = Object.freeze({
-  packBooster: './assets/ui/pack_booster.png',
-  starrDrop:   './assets/ui/starr_drop.png',
-  chaosDrop:   './assets/ui/chaos_drop.png',
-  icoCoin:     './assets/ui/ico_coin.png',
-  icoGem:      './assets/ui/ico_gem.png',
-  icoPower:    './assets/ui/ico_power.png',
-  icoTrophy:   './assets/ui/ico_trophy.png'
+  packBooster:      './assets/ui/pack_booster.png',
+  starrDrop:        './assets/ui/starr_drop.png',
+  chaosDrop:        './assets/ui/chaos_drop.png',
+  icoCoin:          './assets/ui/ico_coin.png',
+  icoGem:           './assets/ui/ico_gem.png',
+  icoPower:         './assets/ui/ico_power.png',
+  icoTrophy:        './assets/ui/ico_trophy.png',
+  icoShop:          './assets/ui/ico_shop.png',
+  icoBrawlers:      './assets/ui/ico_brawlers.png',
+  icoPokecard:      './assets/ui/ico_pokecard.png',
+  icoTrick:         './assets/ui/ico_trick.png',
+  icoLock:          './assets/ui/ico_lock.png',
+  icoPass:          './assets/ui/ico_pass.png',
+  icoFlame:         './assets/ui/ico_flame.png',
+  icoQuests:        './assets/ui/ico_quests.png',
+  icoGlassesRg:     './assets/ui/ico_glasses_rg.png',
+  icoGlassesPatch:  './assets/ui/ico_glasses_patch.png',
+  icoGlassesNormal: './assets/ui/ico_glasses_normal.png'
 });
 
-const HOLE_REMOVAL_KEYS = new Set(['icoTrophy', './assets/ui/ico_trophy.png']);
+const HOLE_REMOVAL_KEYS = new Set([
+  'icoTrophy', './assets/ui/ico_trophy.png',
+  'icoLock',   './assets/ui/ico_lock.png'
+]);
 
 const rawCache = new Map();
 const splitCache = new Map();
@@ -126,7 +140,7 @@ function removeBgAndCrop(img, maxDim = 960, { removeHoles = false } = {}) {
         if (y + 1 < h) push(x, y + 1);
       }
 
-      // Wewnętrzne zamknięte dziury tła (np. między uszami Pucharka a kielichem!)
+      // Wewnętrzne zamknięte dziury tła (np. między uszami Pucharka i pod pałąkiem Kłódki!)
       if (removeHoles) {
         for (let idx = 0; idx < total; idx += 1) {
           if (visited[idx]) continue;
@@ -279,5 +293,10 @@ export function warmUiSprites() {
   loadBoosterSplit(0.11).catch(() => {});
   loadCleanUiSprite('chaosDrop', 640).catch(() => {});
   loadTintedStarDrop('legendary', 640).catch(() => {});
-  ['icoCoin', 'icoGem', 'icoPower', 'icoTrophy'].forEach((k) => loadCleanUiSprite(k, 256).catch(() => {}));
+  [
+    'icoCoin', 'icoGem', 'icoPower', 'icoTrophy',
+    'icoShop', 'icoBrawlers', 'icoPokecard', 'icoTrick', 'icoLock',
+    'icoPass', 'icoFlame', 'icoQuests',
+    'icoGlassesRg', 'icoGlassesPatch', 'icoGlassesNormal'
+  ].forEach((k) => loadCleanUiSprite(k, 256).catch(() => {}));
 }

@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v14.0 — Ekran Bohatera / Pomocnika 1:1 jak „JACKY” (Brawl Stars 2026)
- * 🏆 Pucharki + Ranga + 🔥 Seria | Ulepszanie Mocy 1-11 za ⚡+🪙 | 3 Sloty (Moc 5/9/11) | Rekordy
+ * Królestwo Leny v18.2 — Ekran Bohatera / Pomocnika 1:1 jak „JACKY” (Brawl Stars 2026)
+ * Ostre ikony 2.5D HD (brawlIcon) zamiast systemowych emoji + Ulepszanie Mocy 1-11 + 3 Sloty + Rekordy
  */
 
 import { clamp, loadPetState, savePetState } from './storage.js';
@@ -52,7 +52,7 @@ function ensureShowcaseStyles() {
     .sc-sks-fallback { position:relative; z-index:2; font-size:clamp(4.6rem,14vh,6.6rem); line-height:1; filter:drop-shadow(0 8px 0 rgba(9,13,31,.5)); animation:scSksFloat 2.8s ease-in-out infinite; }
     @keyframes scSksFloat { 0%,100% { transform:translateY(0) scale(1); } 50% { transform:translateY(-6px) scale(1.02); } }
     .sc-sks-skinbar { position:relative; z-index:4; margin-top:6px; display:flex; align-items:center; gap:8px; }
-    .sc-sks-skinlbl { padding:3px 11px; border-radius:8px; border:2px solid #090d1f; background:rgba(9,13,31,.82); font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.72rem; color:#ffe866; white-space:nowrap; }
+    .sc-sks-skinlbl { display:inline-flex; align-items:center; gap:5px; padding:3px 11px; border-radius:8px; border:2px solid #090d1f; background:rgba(9,13,31,.82); font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.72rem; color:#ffe866; white-space:nowrap; }
     .sc-sks-arrow { appearance:none; position:absolute; top:48%; transform:translateY(-50%); z-index:6; width:36px; height:46px; border-radius:10px; border:2.5px solid #090d1f; background:linear-gradient(180deg,#2b54b8,#172f75); box-shadow:0 3.5px 0 #090d1f; display:flex; align-items:center; justify-content:center; cursor:pointer; }
     .sc-sks-arrow.l { left:0; } .sc-sks-arrow.r { right:0; } .sc-sks-arrow.r > svg { transform:rotate(180deg); }
     .sc-sks-right { display:flex; flex-direction:column; gap:7px; z-index:4; min-width:0; }
@@ -140,9 +140,9 @@ export function openCharacterShowcase({ group = 'heroes', charId = 'lena', onCha
     const powerBonus = Math.floor((st.power - 1) / 3);
     const claimedRec = new Set(pet.recordsClaimed || []);
 
-    overlay.querySelector('#sc-sks-pp').innerHTML = `⚡ ${pet.powerPoints || 0}`;
-    overlay.querySelector('#sc-sks-coins').innerHTML = `${brawlIcon('coin', 16)} ${pet.coins || 0}`;
-    overlay.querySelector('#sc-sks-gems').innerHTML = `${brawlIcon('gem', 16)} ${pet.emeralds}`;
+    overlay.querySelector('#sc-sks-pp').innerHTML = `${brawlIcon('power', 16)} <span>${pet.powerPoints || 0}</span>`;
+    overlay.querySelector('#sc-sks-coins').innerHTML = `${brawlIcon('coin', 16)} <span>${pet.coins || 0}</span>`;
+    overlay.querySelector('#sc-sks-gems').innerHTML = `${brawlIcon('gem', 16)} <span>${pet.emeralds}</span>`;
 
     const leftBtn = st.unlocked
       ? `<button type="button" class="sc-sks-cta ${isActive ? 'sc-btn-blue' : 'sc-btn-yellow'}" id="sc-sks-select">${isActive ? '✓ WYBRANY W LOBBY' : 'WYBIERZ!'}</button>`
@@ -165,9 +165,9 @@ export function openCharacterShowcase({ group = 'heroes', charId = 'lena', onCha
       </div>
       <span class="sc-sks-rar" style="background:${rar.bg};color:${rar.col};">${rar.label}</span>
       <div class="sc-sks-rankbox">
-        <div style="display:flex;justify-content:space-between;align-items:center;font-family:var(--sc-font,system-ui);font-weight:800;font-size:0.72rem;">
-          <span style="color:${rk.rank.col};">${st.prestige ? '👑 PRESTIŻ' : rk.rank.label}</span>
-          <span style="color:#ffe84d;">🏆 ${st.trophies}/${rk.max}${st.winStreak >= 2 ? ` &bull; 🔥${st.winStreak}` : ''}</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-family:var(--sc-font,system-ui);font-weight:800;font-size:0.72rem;">
+          <span style="display:inline-flex;align-items:center;gap:3px;color:${rk.rank.col};">${st.prestige ? `${brawlIcon('crown', 14)}<span>PRESTIŻ</span>` : escapeHtml(rk.rank.label)}</span>
+          <span style="display:inline-flex;align-items:center;gap:3px;color:#ffe84d;">${brawlIcon('trophy', 14)}<span>${st.trophies}/${rk.max}</span>${st.winStreak >= 2 ? `<span>&bull;</span>${brawlIcon('flame', 13)}<span>${st.winStreak}</span>` : ''}</span>
         </div>
         <div class="sc-sks-rankbar"><div class="sc-sks-rankfill" style="width:${rk.pct}%;"></div></div>
       </div>
@@ -180,26 +180,30 @@ export function openCharacterShowcase({ group = 'heroes', charId = 'lena', onCha
         ? `<button type="button" class="sc-sks-cta sc-btn-yellow" style="min-height:34px;width:auto;padding:0 14px;font-size:0.76rem;" id="sc-sks-skinact">ZAŁÓŻ: ${escapeHtml(curSkin.name)}</button>`
         : `<button type="button" class="sc-sks-cta ${pet.emeralds >= curSkin.price ? 'sc-btn-green' : 'sc-btn-blue'}" style="min-height:34px;width:auto;padding:0 14px;font-size:0.76rem;" id="sc-sks-skinact" ${pet.emeralds >= curSkin.price ? '' : 'disabled'}>${brawlIcon('gem', 14)} KUP SKIN • ${curSkin.price}</button>`;
     } else {
-      skinBar.innerHTML = `<span class="sc-sks-skinlbl">${skinEq ? `✓ ${escapeHtml(curSkin.name)} (${skinIdx + 1}/${meta.skins.length})` : `${brawlIcon('lock', 12)} ODBLOKUJ POSTAĆ`}</span>`;
+      skinBar.innerHTML = `<span class="sc-sks-skinlbl">${skinEq ? `✓ ${escapeHtml(curSkin.name)} (${skinIdx + 1}/${meta.skins.length})` : `${brawlIcon('lock', 12)}<span>ODBLOKUJ POSTAĆ</span>`}</span>`;
     }
 
     const slotBtn = (slot, icon, label, cls) => {
       const rule = ABILITY_UNLOCK_COSTS[slot];
       const unlocked = st.unlocked && st[slot];
       const canBuy = st.unlocked && !unlocked && st.power >= rule.minPower && (pet.coins || 0) >= rule.coins;
-      const lbl = unlocked ? `${label} ✓` : (st.power >= rule.minPower ? `🪙${rule.coins}` : `MOC ${rule.minPower}`);
+      const lbl = unlocked
+        ? `<span>${label} ✓</span>`
+        : (st.power >= rule.minPower
+          ? `<span style="display:inline-flex;align-items:center;gap:2px;">${brawlIcon('coin', 12)}<span>${rule.coins}</span></span>`
+          : `<span>MOC ${rule.minPower}</span>`);
       return `<button type="button" class="sc-sks-slot ${unlocked ? `on ${cls}` : (canBuy ? 'ready' : '')}" data-ab="${slot}" ${canBuy ? '' : 'disabled'}>
         <div class="sc-sks-slot-circ">${brawlIcon(unlocked ? icon : 'lock', 18)}</div>
-        <span>${lbl}</span>
+        ${lbl}
       </button>`;
     };
 
     const upBtn = !st.unlocked ? '' : (upReq === null
-      ? `<div style="text-align:center;font-family:var(--sc-font,system-ui);font-weight:800;color:#ffe84d;font-size:0.84rem;">★ MAKSYMALNA MOC (11/11)!</div>`
+      ? `<div style="display:flex;align-items:center;justify-content:center;gap:5px;font-family:var(--sc-font,system-ui);font-weight:800;color:#ffe84d;font-size:0.84rem;">${brawlIcon('star', 16)}<span>MAKSYMALNA MOC (11/11)!</span></div>`
       : `<button type="button" class="sc-sks-cta ${canUp ? 'sc-btn-green' : 'sc-btn-blue'}" id="sc-sks-upgrade" ${canUp ? '' : 'disabled'}>
-          <span style="color:${(pet.powerPoints || 0) >= upReq.pp ? '#fff' : '#fda4af'};">⚡${upReq.pp}</span>
+          <span style="display:inline-flex;align-items:center;gap:3px;color:${(pet.powerPoints || 0) >= upReq.pp ? '#fff' : '#fda4af'};">${brawlIcon('power', 16)}<span>${upReq.pp}</span></span>
           <span>+</span>
-          <span style="color:${(pet.coins || 0) >= upReq.coins ? '#ffe84d' : '#fda4af'};">🪙${upReq.coins}</span>
+          <span style="display:inline-flex;align-items:center;gap:3px;color:${(pet.coins || 0) >= upReq.coins ? '#ffe84d' : '#fda4af'};">${brawlIcon('coin', 16)}<span>${upReq.coins}</span></span>
         </button>`);
 
     overlay.querySelector('#sc-sks-right').innerHTML = `
@@ -245,7 +249,7 @@ export function openCharacterShowcase({ group = 'heroes', charId = 'lena', onCha
     overlay.querySelectorAll('[data-rec]').forEach((b) => b.addEventListener('click', () => {
       const res = claimRecordMilestone(group, charId, Number(b.dataset.rec)); if (!res) return;
       hapticChest(); if (isCloudConfigured()) syncPetState().catch(() => {});
-      showFloatingBanner(`🏆 ${res.milestone.label}!`, { icon: '🏅' }); onChanged?.(); render();
+      showFloatingBanner(res.milestone.label, { icon: '🏅' }); onChanged?.(); render();
     }));
     overlay.querySelector('#sc-sks-skinact')?.addEventListener('click', () => {
       const res = unlockOrEquipSkin(group, charId, curSkin.id); if (!res.ok) return;

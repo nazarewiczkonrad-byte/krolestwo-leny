@@ -1,6 +1,7 @@
 /**
- * Królestwo Leny v15.1 — Panel Rodzica bez przewijania i bez kolizji napisów + Wciśnięty TRYB BOGA
+ * Królestwo Leny v18.2 — Panel Rodzica bez przewijania i bez kolizji napisów + TRYB BOGA
  * Zakładki: Alerty & OTA | Limity | Optyka | Chmura | Testy & Bóg | Inne
+ * Spójne ikony Brawl / 2.5D HD (brawlIcon) zamiast surowych emoji na zakładkach i przyciskach.
  */
 
 import {
@@ -26,6 +27,7 @@ import { openDiagnosticsModal } from './diagnostics.js';
 import {
   isNativeOtaAvailable, getInstalledOtaVersion, openOtaUpdateModal, resetOtaToBuiltin
 } from './ota_updater.js';
+import { brawlIcon } from './brawl_icons.js';
 import { hapticTap, hapticChest } from './haptics.js';
 
 let parentUnlocked = false;
@@ -34,9 +36,9 @@ export function isParentUnlocked() { return parentUnlocked; }
 export function lockParentPanel() { parentUnlocked = false; }
 
 const QUALITY_OPTIONS = Object.freeze([
-  { id: 'auto', label: '✨ Auto' },
-  { id: 'high', label: '🚀 Wysoka' },
-  { id: '2d',   label: '🎨 2D' }
+  { id: 'auto', label: 'Auto' },
+  { id: 'high', label: 'Wysoka' },
+  { id: '2d',   label: '2D' }
 ]);
 
 function escapeHtml(str) {
@@ -72,11 +74,11 @@ export function computeParentAlerts(sessionsList = loadSessions()) {
   const lowAttCount = last3d.filter((s) => s.dataQuality === 'low_attention').length;
   if (lowAttCount >= 2) alerts.push({ level: 'info', text: `ℹ️ ${lowAttCount} rund w pośpiechu (nie nadpisały rekordów PL).` });
   const lateCount = last7d.filter((s) => { const h = Number(s.hourLocal); return Number.isFinite(h) && (h >= 20 || h < 5); }).length;
-  if (lateCount >= 2) alerts.push({ level: 'info', text: `🌙 ${lateCount} sesji po 20:00 — sprawdź światło.` });
+  if (lateCount >= 2) alerts.push({ level: 'info', text: `ℹ️ ${lateCount} sesji po 20:00 — sprawdź oświetlenie pokoju.` });
   const lastRg = list.filter((s) => (s.therapyMode || 'dichoptic') === 'dichoptic').reduce((mx, s) => Math.max(mx, tsOf(s)), 0);
   const lastPatch = list.filter((s) => s.therapyMode === 'patch').reduce((mx, s) => Math.max(mx, tsOf(s)), 0);
-  if (lastRg > 0 && (nowMs - lastRg) > d4) alerts.push({ level: 'info', text: '👓 Ponad 4 dni od ostatniej rundy R/G.' });
-  if (lastPatch > 0 && (nowMs - lastPatch) > d4) alerts.push({ level: 'info', text: '🩹 Ponad 4 dni od ostatniej rundy Taśmy.' });
+  if (lastRg > 0 && (nowMs - lastRg) > d4) alerts.push({ level: 'info', text: 'ℹ️ Ponad 4 dni od ostatniej rundy w okularach R/G.' });
+  if (lastPatch > 0 && (nowMs - lastPatch) > d4) alerts.push({ level: 'info', text: 'ℹ️ Ponad 4 dni od ostatniej rundy z Matową Taśmą.' });
   return alerts;
 }
 
@@ -87,7 +89,7 @@ function ensureSettingsStyles() {
   style.textContent = `
     .kl-set-wrap { display:flex; flex-direction:column; gap:6px; max-width:980px; width:100%; min-width:0; margin:0 auto; padding:0 0 6px; box-sizing:border-box; color:#f8f5ec; touch-action:manipulation; }
     .kl-sp-tabs { display:flex; gap:5px; overflow-x:auto; padding:1px 0; touch-action:pan-x; }
-    .kl-sp-tab { appearance:none; flex:1 0 auto; border:2px solid #090d1f; background:#192554; color:#dce6ff; border-radius:9px; padding:5px 9px; font-family:var(--sc-font,system-ui); font-size:0.72rem; font-weight:800; cursor:pointer; box-shadow:0 2px 0 #090d1f; white-space:nowrap; }
+    .kl-sp-tab { appearance:none; flex:1 0 auto; display:inline-flex; align-items:center; justify-content:center; gap:5px; border:2px solid #090d1f; background:#192554; color:#dce6ff; border-radius:9px; padding:5px 9px; font-family:var(--sc-font,system-ui); font-size:0.72rem; font-weight:800; cursor:pointer; box-shadow:0 2px 0 #090d1f; white-space:nowrap; }
     .kl-sp-tab.active { background:linear-gradient(180deg,#ffe047,#e89012); color:#1b1002; }
     .kl-sp-tab.god { border-color:#c084fc; color:#f0abfc; }
     .kl-sp-tab.god.active { background:linear-gradient(180deg,#e879f9,#7e22ce); color:#fff; }
@@ -97,9 +99,9 @@ function ensureSettingsStyles() {
     .kl-sp-item.stack { flex-direction:column; align-items:stretch; justify-content:center; gap:5px; }
     .kl-sp-item.full { grid-column:1 / -1; }
     .kl-sp-lbl { min-width:0; flex:1; }
-    .kl-sp-lbl strong { display:block; font-size:0.76rem; color:#fff7e2; line-height:1.15; }
+    .kl-sp-lbl strong { display:flex; align-items:center; gap:5px; font-size:0.76rem; color:#fff7e2; line-height:1.15; }
     .kl-sp-lbl span { display:block; font-size:0.65rem; color:#bcc9eb; margin-top:1px; line-height:1.22; }
-    .kl-set-title { margin:0 0 6px; font-family:var(--sc-font,system-ui); font-size:0.96rem; font-weight:800; color:#ffe680; }
+    .kl-set-title { margin:0 0 6px; font-family:var(--sc-font,system-ui); font-size:0.96rem; font-weight:800; color:#ffe680; display:inline-flex; align-items:center; gap:6px; }
     .kl-set-sub { margin:2px 0 0; font-size:0.76rem; color:#c8d5f2; line-height:1.3; }
     .kl-set-ctrl { display:flex; align-items:center; gap:5px; flex-wrap:wrap; flex-shrink:0; }
     .kl-set-range { width:100px; accent-color:#ffd84d; cursor:pointer; }
@@ -110,14 +112,14 @@ function ensureSettingsStyles() {
     .kl-set-track::after { content:''; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff9eb; transition:transform .16s; }
     .kl-set-switch input:checked + .kl-set-track { background:linear-gradient(180deg,#ffe047,#e89012); }
     .kl-set-switch input:checked + .kl-set-track::after { transform:translateX(20px); }
-    .kl-set-btn { appearance:none; border:2px solid #090d1f; background:linear-gradient(180deg,#394f99,#213066); color:#fff9ea; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.71rem; padding:6px 8px; border-radius:9px; cursor:pointer; box-shadow:0 2.5px 0 #090d1f; line-height:1.15; text-align:center; }
+    .kl-set-btn { appearance:none; display:inline-flex; align-items:center; justify-content:center; gap:4px; border:2px solid #090d1f; background:linear-gradient(180deg,#394f99,#213066); color:#fff9ea; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.71rem; padding:6px 8px; border-radius:9px; cursor:pointer; box-shadow:0 2.5px 0 #090d1f; line-height:1.15; text-align:center; }
     .kl-set-btn:active { transform:translateY(2px); box-shadow:0 0.5px 0 #090d1f; }
     .kl-set-btn:disabled { opacity:.5; cursor:not-allowed; }
     .kl-set-btn-gold { background:linear-gradient(180deg,#ffe047,#e89012); color:#1c1102; box-shadow:0 2.5px 0 #874104; }
     .kl-set-btn-red { background:linear-gradient(180deg,#fb7185,#be123c); color:#fff; box-shadow:0 2.5px 0 #4c0519; }
     .kl-set-btn-purp { background:linear-gradient(180deg,#e879f9,#7e22ce); color:#fff; box-shadow:0 2.5px 0 #3b0764; }
     .kl-set-btn-pressed { background:linear-gradient(180deg,#15803d,#14532d) !important; color:#dcfce7 !important; border-color:#4ade80 !important; box-shadow:inset 0 2px 5px rgba(0,0,0,.55) !important; transform:translateY(2px) !important; }
-    .kl-set-pill { padding:4px 8px; border-radius:8px; border:2px solid #090d1f; background:#19234a; color:#dbe5ff; font-size:0.72rem; font-weight:800; cursor:pointer; }
+    .kl-set-pill { display:inline-flex; align-items:center; justify-content:center; gap:4px; padding:4px 8px; border-radius:8px; border:2px solid #090d1f; background:#19234a; color:#dbe5ff; font-size:0.72rem; font-weight:800; cursor:pointer; }
     .kl-set-pill.active { background:linear-gradient(180deg,#ffe047,#e89012); color:#1b1002; }
     .kl-set-bar { width:100%; height:6px; border-radius:999px; background:rgba(0,0,0,.4); overflow:hidden; margin-top:3px; }
     .kl-set-bar-fill { height:100%; background:linear-gradient(90deg,#62e09a,#ffe047); }
@@ -130,7 +132,6 @@ function ensureSettingsStyles() {
     .kl-sp-testgrid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:5px; }
     .kl-sp-msg { min-height:14px; font-size:0.74rem; font-weight:800; color:#86efac; margin-top:4px; text-align:center; }
     .kl-sp-msg.err { color:#fca5a5; }
-    /* PIN 2-kolumnowy */
     .kl-pin-box { max-width:360px; margin:8px auto; text-align:center; display:flex; flex-direction:column; gap:10px; }
     .kl-pin-info { display:flex; flex-direction:column; align-items:center; }
     .kl-pin-dots { display:flex; justify-content:center; gap:14px; margin:12px 0 6px; }
@@ -158,7 +159,7 @@ function mountPinPad(targetEl, { title, subtitle, showCancel = false, onSuccess,
   const cfg = loadParentConfig(); let entered = ''; let errText = '';
   function renderPad() {
     const dots = [0, 1, 2, 3].map((i) => `<span class="kl-pin-dot ${i < entered.length ? 'filled' : ''}"></span>`).join('');
-    targetEl.innerHTML = `<div class="kl-pin-box"><div class="kl-pin-info"><h3 class="kl-set-title">🔒 ${escapeHtml(title || 'Strefa Rodzica')}</h3><p class="kl-set-sub">${escapeHtml(subtitle || 'Wpisz 4-cyfrowy PIN Rodzica (domyślny: 1234).')}</p><div class="kl-pin-dots">${dots}</div><div class="kl-pin-err">${escapeHtml(errText)}</div>${showCancel ? '<div style="margin-top:6px;"><button type="button" class="kl-set-btn" id="kl-pin-cancel">Anuluj</button></div>' : ''}</div><div class="kl-pin-pad">${['1','2','3','4','5','6','7','8','9','C','0','⌫'].map((k) => `<button type="button" class="kl-pin-key" data-key="${k}">${k}</button>`).join('')}</div></div>`;
+    targetEl.innerHTML = `<div class="kl-pin-box"><div class="kl-pin-info"><h3 class="kl-set-title">${brawlIcon('lock', 18)}<span>${escapeHtml(title || 'Strefa Rodzica')}</span></h3><p class="kl-set-sub">${escapeHtml(subtitle || 'Wpisz 4-cyfrowy PIN Rodzica (domyślny: 1234).')}</p><div class="kl-pin-dots">${dots}</div><div class="kl-pin-err">${escapeHtml(errText)}</div>${showCancel ? '<div style="margin-top:6px;"><button type="button" class="kl-set-btn" id="kl-pin-cancel">Anuluj</button></div>' : ''}</div><div class="kl-pin-pad">${['1','2','3','4','5','6','7','8','9','C','0','⌫'].map((k) => `<button type="button" class="kl-pin-key" data-key="${k}">${k}</button>`).join('')}</div></div>`;
     targetEl.querySelectorAll('[data-key]').forEach((b) => b.addEventListener('click', () => handleKey(b.dataset.key)));
     targetEl.querySelector('#kl-pin-cancel')?.addEventListener('click', () => { cleanup(); onCancel?.(); });
   }
@@ -270,7 +271,7 @@ export function renderSettingsView(container, callbacks = {}) {
     if (autoPushTimer !== null) window.clearTimeout(autoPushTimer);
     autoPushTimer = window.setTimeout(async () => {
       autoPushTimer = null;
-      try { await pushRemoteParentConfig(); const fb = container.querySelector('#kl-set-feedback'); if (fb) fb.textContent = 'Wysłano do chmury ☁️.'; } catch { /* ok */ }
+      try { await pushRemoteParentConfig(); const fb = container.querySelector('#kl-set-feedback'); if (fb) fb.textContent = 'Wysłano do chmury.'; } catch { /* ok */ }
     }, 850);
   }
 
@@ -305,18 +306,18 @@ export function renderSettingsView(container, callbacks = {}) {
       bodyHtml = `
         <div class="kl-sp-grid">
           <div class="kl-sp-item full">
-            <div class="kl-sp-lbl"><strong>🔄 Aktualizacja Aplikacji (OTA)</strong><span>${isNativeOta ? 'Natywne Android .apk' : 'Przeglądarka WWW'} • Wersja: <b>${escapeHtml(otaVer === 'builtin' ? 'bazowa (.apk)' : otaVer)}</b></span></div>
+            <div class="kl-sp-lbl"><strong>${brawlIcon('gear', 15)}<span>Aktualizacja Aplikacji (OTA)</span></strong><span>${isNativeOta ? 'Natywne Android .apk' : 'Przeglądarka WWW'} • Wersja: <b>${escapeHtml(otaVer === 'builtin' ? 'bazowa (.apk)' : otaVer)}</b></span></div>
             <div class="kl-set-ctrl">
-              <button type="button" id="kl-ota-check" class="kl-set-btn kl-set-btn-gold">🔄 Sprawdź i Zaktualizuj</button>
-              ${isNativeOta && otaVer !== 'builtin' ? '<button type="button" id="kl-ota-reset" class="kl-set-btn">↩️ Bazowa</button>' : ''}
+              <button type="button" id="kl-ota-check" class="kl-set-btn kl-set-btn-gold">↻ Sprawdź i Zaktualizuj</button>
+              ${isNativeOta && otaVer !== 'builtin' ? '<button type="button" id="kl-ota-reset" class="kl-set-btn">↩ Bazowa</button>' : ''}
             </div>
           </div>
           <div class="kl-sp-item">
-            <div class="kl-sp-lbl"><strong>🔥 Seria i Tarcze</strong><span>Seria: <b>${pet.streakDays || 0} dni</b> • Tarcze: <b>×${pet.streakFreezes || 0}/3</b></span></div>
-            <button type="button" id="kl-set-lock" class="kl-set-btn">🔒 Zablokuj</button>
+            <div class="kl-sp-lbl"><strong>${brawlIcon('flame', 15)}<span>Seria i Tarcze</span></strong><span>Seria: <b>${pet.streakDays || 0} dni</b> • Tarcze: <b>×${pet.streakFreezes || 0}/3</b></span></div>
+            <button type="button" id="kl-set-lock" class="kl-set-btn">${brawlIcon('lock', 14)}<span>Zablokuj</span></button>
           </div>
           <div class="kl-sp-item">
-            <div class="kl-sp-lbl"><strong>👓 Dziś R/G: ${formatMinSec(daily.dichopticPlayedSec)} / ${daily.dichopticLimitMin}m</strong><span>🩹 Taśma: ${formatMinSec(daily.patchPlayedSec)} / ${daily.patchLimitMin}m</span></div>
+            <div class="kl-sp-lbl"><strong>${brawlIcon('glasses', 16)}<span>Dziś R/G: ${formatMinSec(daily.dichopticPlayedSec)} / ${daily.dichopticLimitMin}m</span></strong><span style="display:inline-flex;align-items:center;gap:4px;">${brawlIcon('patch', 13)}<span>Taśma: ${formatMinSec(daily.patchPlayedSec)} / ${daily.patchLimitMin}m</span></span></div>
           </div>
           <div class="full" style="display:flex;flex-direction:column;gap:5px;">
             ${alerts.length ? alerts.map((a) => `<div class="${a.level === 'warn' ? 'kl-set-warn' : 'kl-set-info'}">${escapeHtml(a.text)}</div>`).join('')
@@ -326,13 +327,13 @@ export function renderSettingsView(container, callbacks = {}) {
     } else if (activeSetTab === 'limits') {
       bodyHtml = `
         <div class="kl-sp-grid">
-          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>👓 Limit R/G: ${formatMinSec(daily.dichopticPlayedSec)}</strong><div class="kl-set-bar"><div class="kl-set-bar-fill" style="width:${daily.dichopticPct}%;"></div></div></div><div class="kl-set-ctrl"><input id="kl-cfg-limit" class="kl-set-range" type="range" min="5" max="90" step="5" value="${cfg.dailyLimitMin}"/><span id="kl-cfg-limit-v" class="kl-set-num">${cfg.dailyLimitMin}m</span><button type="button" id="kl-cfg-add10" class="kl-set-btn">+10m</button></div></div>
-          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>🩹 Limit Taśmy: ${formatMinSec(daily.patchPlayedSec)}</strong><div class="kl-set-bar"><div class="kl-set-bar-fill-patch" style="width:${daily.patchPct}%;"></div></div></div><div class="kl-set-ctrl"><input id="kl-cfg-patchlim" class="kl-set-range" type="range" min="5" max="45" step="5" value="${cfg.patchDailyLimitMin}"/><span id="kl-cfg-patchlim-v" class="kl-set-num">${cfg.patchDailyLimitMin}m</span><button type="button" id="kl-cfg-add10p" class="kl-set-btn">+10m</button></div></div>
+          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>${brawlIcon('glasses', 15)}<span>Limit R/G: ${formatMinSec(daily.dichopticPlayedSec)}</span></strong><div class="kl-set-bar"><div class="kl-set-bar-fill" style="width:${daily.dichopticPct}%;"></div></div></div><div class="kl-set-ctrl"><input id="kl-cfg-limit" class="kl-set-range" type="range" min="5" max="90" step="5" value="${cfg.dailyLimitMin}"/><span id="kl-cfg-limit-v" class="kl-set-num">${cfg.dailyLimitMin}m</span><button type="button" id="kl-cfg-add10" class="kl-set-btn">+10m</button></div></div>
+          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>${brawlIcon('patch', 15)}<span>Limit Taśmy: ${formatMinSec(daily.patchPlayedSec)}</span></strong><div class="kl-set-bar"><div class="kl-set-bar-fill-patch" style="width:${daily.patchPct}%;"></div></div></div><div class="kl-set-ctrl"><input id="kl-cfg-patchlim" class="kl-set-range" type="range" min="5" max="45" step="5" value="${cfg.patchDailyLimitMin}"/><span id="kl-cfg-patchlim-v" class="kl-set-num">${cfg.patchDailyLimitMin}m</span><button type="button" id="kl-cfg-add10p" class="kl-set-btn">+10m</button></div></div>
           <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>Przerwa 20-20-20</strong><span>Między rundami</span></div><div class="kl-set-ctrl">${[180, 300, 600].map((sec) => `<button type="button" class="kl-set-pill ${cfg.breakIntervalSec === sec ? 'active' : ''}" data-break-sec="${sec}">${sec / 60}m</button>`).join('')}</div></div>
-          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>⏰ Przypominajka</strong></div><div class="kl-set-ctrl"><input id="kl-cfg-remtime" class="kl-set-time" type="time" value="${escapeHtml(cfg.reminderTime || '17:30')}"/><label class="kl-set-switch"><input id="kl-cfg-remon" type="checkbox" ${cfg.reminderEnabled ? 'checked' : ''}/><span class="kl-set-track"></span></label></div></div>
-          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>🕹️ Joystick mobilny</strong></div><label class="kl-set-switch"><input id="kl-cfg-joy" type="checkbox" ${cfg.joystickEnabled !== false ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
+          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>${brawlIcon('sun', 14)}<span>Przypominajka</span></strong></div><div class="kl-set-ctrl"><input id="kl-cfg-remtime" class="kl-set-time" type="time" value="${escapeHtml(cfg.reminderTime || '17:30')}"/><label class="kl-set-switch"><input id="kl-cfg-remon" type="checkbox" ${cfg.reminderEnabled ? 'checked' : ''}/><span class="kl-set-track"></span></label></div></div>
+          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>${brawlIcon('play', 14)}<span>Joystick mobilny</span></strong></div><label class="kl-set-switch"><input id="kl-cfg-joy" type="checkbox" ${cfg.joystickEnabled !== false ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
           <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>Przełączanie R/G ↔ Taśma</strong></div><label class="kl-set-switch"><input id="kl-cfg-selfmode" type="checkbox" ${cfg.allowSelfModeSwitch ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
-          <div class="kl-sp-item full"><div class="kl-sp-lbl"><strong>🎮 Jakość 3D (Dropy / Lobby)</strong></div><div class="kl-set-ctrl">${QUALITY_OPTIONS.map((q) => `<button type="button" class="kl-set-pill ${(cfg.quality3d || 'auto') === q.id ? 'active' : ''}" data-q3d="${q.id}">${q.label}</button>`).join('')}</div></div>
+          <div class="kl-sp-item full"><div class="kl-sp-lbl"><strong>${brawlIcon('star', 14)}<span>Jakość 3D (Dropy / Lobby)</span></strong></div><div class="kl-set-ctrl">${QUALITY_OPTIONS.map((q) => `<button type="button" class="kl-set-pill ${(cfg.quality3d || 'auto') === q.id ? 'active' : ''}" data-q3d="${q.id}">${q.label}</button>`).join('')}</div></div>
         </div>`;
     } else if (activeSetTab === 'optics') {
       bodyHtml = `
@@ -348,48 +349,48 @@ export function renderSettingsView(container, callbacks = {}) {
     } else if (activeSetTab === 'cloud') {
       bodyHtml = `
         <div class="kl-sp-grid">
-          <div class="kl-sp-item full"><span>Status: <b>${configured ? '🟢 Połączona' : '⚪ Lokalna'}</b> &bull; Sync: <b>${escapeHtml(formatSyncTime(cld.lastSyncAt))}</b> &bull; Kolejka: <b>${getUnsyncedSessions().length}</b></span><button type="button" id="kl-cld-sync" class="kl-set-btn kl-set-btn-gold" ${cloudBusy ? 'disabled' : ''}>${cloudBusy ? '⏳...' : '🔄 Synchronizuj'}</button></div>
+          <div class="kl-sp-item full"><span>Status: <b>${configured ? '🟢 Połączona' : '⚪ Lokalna'}</b> &bull; Sync: <b>${escapeHtml(formatSyncTime(cld.lastSyncAt))}</b> &bull; Kolejka: <b>${getUnsyncedSessions().length}</b></span><button type="button" id="kl-cld-sync" class="kl-set-btn kl-set-btn-gold" ${cloudBusy ? 'disabled' : ''}>${cloudBusy ? 'Łączenie...' : '↻ Synchronizuj'}</button></div>
           <div><input id="kl-cld-url" class="kl-set-input" type="url" placeholder="https://xxxx.supabase.co" value="${escapeHtml(cld.url)}"/></div>
           <div><input id="kl-cld-key" class="kl-set-input" type="password" placeholder="Publishable key" value="${escapeHtml(cld.anonKey)}"/></div>
-          <div class="full kl-set-ctrl"><button type="button" id="kl-cld-save" class="kl-set-btn" ${cloudBusy ? 'disabled' : ''}>💾 Zapisz klucz</button>
-            ${signedIn ? `<span style="font-size:0.76rem;color:#86efac;">🟢 ${escapeHtml(cld.email || 'Rodzic')}</span><button type="button" id="kl-cld-pushcfg" class="kl-set-btn kl-set-btn-gold">📤 Wyślij R/G</button><button type="button" id="kl-cld-logout" class="kl-set-btn">Wyloguj</button>` : ''}
+          <div class="full kl-set-ctrl"><button type="button" id="kl-cld-save" class="kl-set-btn" ${cloudBusy ? 'disabled' : ''}>Zapisz klucz</button>
+            ${signedIn ? `<span style="font-size:0.76rem;color:#86efac;">🟢 ${escapeHtml(cld.email || 'Rodzic')}</span><button type="button" id="kl-cld-pushcfg" class="kl-set-btn kl-set-btn-gold">${brawlIcon('glasses', 14)}<span>Wyślij R/G</span></button><button type="button" id="kl-cld-logout" class="kl-set-btn">Wyloguj</button>` : ''}
           </div>
-          ${!signedIn ? `<div><input id="kl-cld-email" class="kl-set-input" type="email" placeholder="E-mail Rodzica" value="${escapeHtml(cld.email)}"/></div><div class="kl-set-ctrl"><input id="kl-cld-pass" class="kl-set-input" style="flex:1;" type="password" placeholder="Hasło"/><button type="button" id="kl-cld-login" class="kl-set-btn">🔐 Zaloguj</button></div>` : ''}
+          ${!signedIn ? `<div><input id="kl-cld-email" class="kl-set-input" type="email" placeholder="E-mail Rodzica" value="${escapeHtml(cld.email)}"/></div><div class="kl-set-ctrl"><input id="kl-cld-pass" class="kl-set-input" style="flex:1;" type="password" placeholder="Hasło"/><button type="button" id="kl-cld-login" class="kl-set-btn">${brawlIcon('lock', 14)}<span>Zaloguj</span></button></div>` : ''}
           <div class="full kl-sp-msg ${cloudIsErr ? 'err' : ''}">${escapeHtml(cloudMsg)}</div>
         </div>`;
     } else if (activeSetTab === 'tests') {
       bodyHtml = `
         <div class="kl-sp-grid">
           <div class="kl-sp-item full" style="border-color:${godOn ? '#4ade80' : '#c084fc'};background:${godOn ? 'rgba(21,128,61,.26)' : 'rgba(88,28,135,.32)'};">
-            <div class="kl-sp-lbl"><strong>${godOn ? '✅ TRYB BOGA AKTYWNY!' : '⚡ TRYB BOGA (1 kliknięciem!)'}</strong><span>Postacie (Moc 11), skiny, sztuczki, ${POKEMON_CARDS_CATALOG.length} Kart, +10000🪙 +5000⚡ +1000💎, Dropy i Paczki.</span></div>
-            <button type="button" id="kl-god-mode" class="kl-set-btn ${godOn ? 'kl-set-btn-pressed' : 'kl-set-btn-purp'}">${godOn ? '✅ AKTYWNY' : '⚡ AKTYWUJ'}</button>
+            <div class="kl-sp-lbl"><strong>${brawlIcon('power', 15)}<span>${godOn ? 'TRYB BOGA AKTYWNY!' : 'TRYB BOGA (1 kliknięciem!)'}</span></strong><span>Postacie (Moc 11), skiny, sztuczki, ${POKEMON_CARDS_CATALOG.length} Kart, +10000 Monet, +5000 Mocy, +1000 Emeraldów, Dropy i Paczki.</span></div>
+            <button type="button" id="kl-god-mode" class="kl-set-btn ${godOn ? 'kl-set-btn-pressed' : 'kl-set-btn-purp'}">${godOn ? '✓ AKTYWNY' : `${brawlIcon('power', 14)}<span>AKTYWUJ</span>`}</button>
           </div>
           <div class="kl-sp-item stack">
-            <div class="kl-sp-lbl"><strong>🎬 Podgląd animacji:</strong></div>
+            <div class="kl-sp-lbl"><strong>${brawlIcon('play', 14)}<span>Podgląd animacji:</span></strong></div>
             <div class="kl-sp-testgrid">
-              <button type="button" class="kl-set-btn" id="kl-t-win">🏆 Wygrana</button>
-              <button type="button" class="kl-set-btn" id="kl-t-duel">⚔️ Pojedynek</button>
-              <button type="button" class="kl-set-btn" id="kl-t-drop">🌟 Drop</button>
-              <button type="button" class="kl-set-btn" id="kl-t-chaos">☄️ Chaos</button>
-              <button type="button" class="kl-set-btn" id="kl-t-pack">📦 Paczka</button>
-              <button type="button" class="kl-set-btn" id="kl-t-daily">🎁 Dzień „?”</button>
+              <button type="button" class="kl-set-btn" id="kl-t-win">${brawlIcon('trophy', 14)}<span>Wygrana</span></button>
+              <button type="button" class="kl-set-btn" id="kl-t-duel">${brawlIcon('shield', 14)}<span>Pojedynek</span></button>
+              <button type="button" class="kl-set-btn" id="kl-t-drop">${brawlIcon('drop', 14)}<span>Drop</span></button>
+              <button type="button" class="kl-set-btn" id="kl-t-chaos">${brawlIcon('chaos', 14)}<span>Chaos</span></button>
+              <button type="button" class="kl-set-btn" id="kl-t-pack">${brawlIcon('pack', 14)}<span>Paczka</span></button>
+              <button type="button" class="kl-set-btn" id="kl-t-daily">${brawlIcon('chest', 14)}<span>Dzień „?”</span></button>
             </div>
           </div>
           <div class="kl-sp-item stack">
-            <div class="kl-sp-lbl"><strong>➕ Szybkie doładowanie & Reset:</strong></div>
+            <div class="kl-sp-lbl"><strong>${brawlIcon('bolt', 14)}<span>Szybkie doładowanie & Reset:</span></strong></div>
             <div class="kl-set-ctrl" style="width:100%;">
-              <button type="button" class="kl-set-btn kl-set-btn-gold" style="flex:1;" id="kl-t-cur">+500🪙 +200⚡ +50💎</button>
-              <button type="button" class="kl-set-btn" id="kl-t-trp">+100🏆</button>
+              <button type="button" class="kl-set-btn kl-set-btn-gold" style="flex:1;" id="kl-t-cur"><span>+500</span>${brawlIcon('coin', 13)}<span>+200</span>${brawlIcon('power', 13)}<span>+50</span>${brawlIcon('gem', 13)}</button>
+              <button type="button" class="kl-set-btn" id="kl-t-trp"><span>+100</span>${brawlIcon('trophy', 13)}</button>
               <button type="button" class="kl-set-btn" id="kl-t-xp">+500 XP</button>
             </div>
-            <button type="button" class="kl-set-btn kl-set-btn-red" style="width:100%;" id="kl-t-reset">${resetArmed ? '⚠️ KLIKNIJ DRUGI RAZ: ZERUJ WSZYSTKO!' : '🗑️ Zresetuj cały progres'}</button>
+            <button type="button" class="kl-set-btn kl-set-btn-red" style="width:100%;" id="kl-t-reset">${resetArmed ? '⚠️ KLIKNIJ DRUGI RAZ: ZERUJ WSZYSTKO!' : 'Zresetuj cały progres'}</button>
           </div>
         </div>`;
     } else {
       bodyHtml = `
         <div class="kl-sp-grid">
-          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>🔬 Diagnostyk Ekranu / FPS</strong></div><button type="button" id="kl-cfg-diag" class="kl-set-btn kl-set-btn-gold">Otwórz</button></div>
-          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>💾 Kopia zapasowa JSON</strong></div><button type="button" id="kl-cfg-export" class="kl-set-btn">Pobierz JSON</button></div>
+          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>${brawlIcon('gear', 14)}<span>Diagnostyk Ekranu / FPS</span></strong></div><button type="button" id="kl-cfg-diag" class="kl-set-btn kl-set-btn-gold">Otwórz</button></div>
+          <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>${brawlIcon('quests', 14)}<span>Kopia zapasowa JSON</span></strong></div><button type="button" id="kl-cfg-export" class="kl-set-btn">Pobierz JSON</button></div>
           <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>Tryb Testowy Rodzica</strong><span>Bez zapisu statystyk Leny</span></div><label class="kl-set-switch"><input id="kl-cfg-testmode" type="checkbox" ${cfg.testMode ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
           <div class="kl-sp-item"><div class="kl-sp-lbl"><strong>Odblokuj 10 poziomów gier</strong></div><label class="kl-set-switch"><input id="kl-cfg-unlock-lvl" type="checkbox" ${cfg.unlockAllLevels ? 'checked' : ''}/><span class="kl-set-track"></span></label></div>
           <div class="kl-sp-item full"><div class="kl-sp-lbl"><strong>Zmiana 4-cyfrowego PIN-u</strong></div><div class="kl-set-ctrl"><input id="kl-cfg-newpin" class="kl-set-input-pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••"/><button type="button" id="kl-cfg-savepin" class="kl-set-btn">Zmień PIN</button></div></div>
@@ -398,14 +399,14 @@ export function renderSettingsView(container, callbacks = {}) {
 
     container.innerHTML = `
       <div class="kl-set-wrap">
-        ${cfg.testMode ? '<div class="kl-set-warn">🧪 <strong>TRYB TESTOWY AKTYWNY</strong></div>' : ''}
+        ${cfg.testMode ? '<div class="kl-set-warn">⚠️ <strong>TRYB TESTOWY AKTYWNY</strong></div>' : ''}
         <div class="kl-sp-tabs">
-          <button type="button" class="kl-sp-tab ${activeSetTab === 'alerts' ? 'active' : ''}" data-stab="alerts">🔔 Alerty & OTA</button>
-          <button type="button" class="kl-sp-tab ${activeSetTab === 'limits' ? 'active' : ''}" data-stab="limits">⏱️ Limity</button>
-          <button type="button" class="kl-sp-tab ${activeSetTab === 'optics' ? 'active' : ''}" data-stab="optics">👓 Optyka</button>
-          <button type="button" class="kl-sp-tab ${activeSetTab === 'cloud' ? 'active' : ''}" data-stab="cloud">☁️ Chmura</button>
-          <button type="button" class="kl-sp-tab god ${activeSetTab === 'tests' ? 'active' : ''}" data-stab="tests">🧪 Testy & Bóg</button>
-          <button type="button" class="kl-sp-tab ${activeSetTab === 'other' ? 'active' : ''}" data-stab="other">🛡️ Inne</button>
+          <button type="button" class="kl-sp-tab ${activeSetTab === 'alerts' ? 'active' : ''}" data-stab="alerts">${brawlIcon('shield', 15)}<span>Alerty & OTA</span></button>
+          <button type="button" class="kl-sp-tab ${activeSetTab === 'limits' ? 'active' : ''}" data-stab="limits">${brawlIcon('quests', 15)}<span>Limity</span></button>
+          <button type="button" class="kl-sp-tab ${activeSetTab === 'optics' ? 'active' : ''}" data-stab="optics">${brawlIcon('glasses', 15)}<span>Optyka</span></button>
+          <button type="button" class="kl-sp-tab ${activeSetTab === 'cloud' ? 'active' : ''}" data-stab="cloud">${brawlIcon('bubble', 15)}<span>Chmura</span></button>
+          <button type="button" class="kl-sp-tab god ${activeSetTab === 'tests' ? 'active' : ''}" data-stab="tests">${brawlIcon('trick', 15)}<span>Testy & Bóg</span></button>
+          <button type="button" class="kl-sp-tab ${activeSetTab === 'other' ? 'active' : ''}" data-stab="other">${brawlIcon('gear', 15)}<span>Inne</span></button>
         </div>
         <section class="kl-set-card">
           ${bodyHtml}
@@ -476,7 +477,7 @@ export function renderSettingsView(container, callbacks = {}) {
     container.querySelector('#kl-cld-logout')?.addEventListener('click', async () => { cloudBusy = true; render(); await signOutParent(); cloudBusy = false; cloudIsErr = false; cloudMsg = 'Wylogowano.'; render(); });
 
     container.querySelector('#kl-god-mode')?.addEventListener('click', () => {
-      hapticChest(); activateGodMode(); feedbackMsg = '⚡ TRYB BOGA AKTYWNY! Wszystko odblokowane!'; notifyChanged(); render();
+      hapticChest(); activateGodMode(); feedbackMsg = 'TRYB BOGA AKTYWNY! Wszystko odblokowane!'; notifyChanged(); render();
     });
     container.querySelector('#kl-t-win')?.addEventListener('click', () => { hapticTap(); previewVictoryOverlay('round'); });
     container.querySelector('#kl-t-duel')?.addEventListener('click', () => { hapticTap(); previewVictoryOverlay('duel'); });
@@ -498,12 +499,12 @@ export function renderSettingsView(container, callbacks = {}) {
     });
     container.querySelector('#kl-t-cur')?.addEventListener('click', () => {
       hapticChest(); const p = loadPetState(); p.coins += 500; p.powerPoints += 200; p.emeralds += 50; savePetState(p, true);
-      feedbackMsg = 'Dodano +500🪙 +200⚡ +50💎!'; notifyChanged(); render();
+      feedbackMsg = 'Dodano +500 Monet, +200 Mocy i +50 Emeraldów!'; notifyChanged(); render();
     });
     container.querySelector('#kl-t-trp')?.addEventListener('click', () => {
       hapticChest(); const p = loadPetState(); const id = p.roster.activeHero || 'lena';
       if (p.roster.heroes[id]) { p.roster.heroes[id].trophies += 100; p.roster.heroes[id].bestTrophies = Math.max(p.roster.heroes[id].bestTrophies || 0, p.roster.heroes[id].trophies); }
-      savePetState(p, true); feedbackMsg = 'Dodano +100🏆!'; notifyChanged(); render();
+      savePetState(p, true); feedbackMsg = 'Dodano +100 Pucharków!'; notifyChanged(); render();
     });
     container.querySelector('#kl-t-xp')?.addEventListener('click', () => {
       hapticChest(); const p = loadPetState(); p.seasonPass.xp += 500; savePetState(p, true);
