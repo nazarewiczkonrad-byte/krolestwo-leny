@@ -29,7 +29,7 @@ jobs:
             curl -fsSL "https://raw.githubusercontent.com/google/fonts/main/ofl/baloo2/Baloo2%5Bwght%5D.ttf" -o lib/baloo2.ttf
           fi
 
-      - name: Pobierz brakujące karty Pokémon HD + prawdziwe wersje V / ex (100% offline!)
+      - name: Pobierz brakujące karty Pokémon HD + napraw Flying Pikachu V & Mewtwo V Alt Art
         run: |
           mkdir -p assets/cards
           python3 - <<'PYEOF'
@@ -49,9 +49,9 @@ jobs:
             forced_id = (m.group(7) or "").strip()
             cards.append((cid, qname, rarity, forced_id))
 
-          UA = {"User-Agent": "KrolestwoLeny-OTA/3.0"}
-          # Jednorazowo pobieramy prawdziwe karty V / ex dla zakładki V / ex (zamiast zwykłych!)
-          UPGRADE_EX_V = {"charizard", "lucario", "gengar", "snorlax", "lapras", "dragonite", "umbreon", "sylveon", "espeon", "ceruledge", "cinderace", "inteleon", "scizor", "kingler", "sirfetchd"}
+          UA = {"User-Agent": "KrolestwoLeny-OTA/4.0"}
+          # Jednorazowe nadpisanie błędnych kart z poprzednich wersji
+          FORCE_FIX_V17 = {"captain_pikachu", "armored_mewtwo"}
 
           def fetch_json(url):
             req = urllib.request.Request(url, headers=UA)
@@ -76,9 +76,9 @@ jobs:
           missed = []
           for cid, qname, rarity, forced_id in cards:
             dest = f"assets/cards/{cid}.webp"
-            marker = f"assets/cards/.exv_{cid}"
-            need_upgrade = cid in UPGRADE_EX_V and not os.path.exists(marker)
-            if not need_upgrade and os.path.exists(dest) and os.path.getsize(dest) > 2000:
+            marker = f"assets/cards/.fixv17_{cid}"
+            need_fix = cid in FORCE_FIX_V17 and not os.path.exists(marker)
+            if not need_fix and os.path.exists(dest) and os.path.getsize(dest) > 2000:
               ok += 1
               continue
             try:
@@ -87,7 +87,7 @@ jobs:
                 obj = fetch_json(f"https://api.tcgdex.net/v2/en/cards/{urllib.parse.quote(forced_id)}")
                 img_base = obj.get("image")
 
-              if not img_base and rarity == "ex_v" and cid != "captain_pikachu":
+              if not img_base and rarity == "ex_v":
                 for suffix in (" ex", " V", " VMAX", " GX"):
                   arr = fetch_json(f"https://api.tcgdex.net/v2/en/cards?name=eq:{urllib.parse.quote(qname + suffix)}")
                   with_img = [x for x in (arr or []) if x.get("image")]
@@ -104,12 +104,11 @@ jobs:
                 if with_img:
                   modern = [x for x in with_img if str(x.get("id", "")).startswith(("sv", "swsh", "sm"))]
                   pool = modern if modern else with_img
-                  pick = pool[-1] if (cid == "captain_pikachu" and len(pool) > 1) else pool[0]
-                  img_base = pick.get("image")
+                  img_base = pool[0].get("image")
 
               if img_base and download_img(img_base, dest):
                 ok += 1
-                if cid in UPGRADE_EX_V:
+                if cid in FORCE_FIX_V17:
                   with open(marker, "w") as mf:
                     mf.write("1")
                 print(f"OK: {cid}")
@@ -125,7 +124,7 @@ jobs:
             print("Brakujące:", ", ".join(missed))
           PYEOF
 
-      - name: Spakuj ostrą paczkę ULTRA-HD (bez stratnego pngquant!) i wypchnij bezpiecznie
+      - name: Spakuj ostrą paczkę ULTRA-HD i wypchnij bezpiecznie
         run: |
           mkdir -p ota /tmp/www-clean
           rm -f ota/bundle*.zip
@@ -138,7 +137,7 @@ jobs:
           done
           find /tmp/www-clean -name ".*" -delete
 
-          VER="16.0.${{ github.run_number }}"
+          VER="17.0.${{ github.run_number }}"
           NOW=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           MSG=$(git log -1 --pretty=%s | tr '"' "'" | head -c 80)
 
