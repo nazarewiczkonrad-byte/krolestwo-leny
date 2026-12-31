@@ -1,7 +1,7 @@
 {
-  "version": "14.0.52",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-14.0.52.zip",
-  "checksum": "fe63e8decadd7d7920d3a4418635b25d551b178447e4b7ba0da887b25f998885",
-  "updatedAt": "2026-12-31T08:52:07Z",
-  "notes": "Update index.html"
+  "version": "14.0.55",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-14.0.55.zip",
+  "checksum": "cbdb8c0940382d00d134997685f4630b253a20a89fb4925ad44001173148e610",
+  "updatedAt": "2026-12-31T08:54:34Z",
+  "notes": "Update pokemon_binder.js"
 }
