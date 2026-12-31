@@ -1,7 +1,7 @@
 {
-  "version": "16.0.63",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-16.0.63.zip",
-  "checksum": "b8533b115cddb2a5fd4baa62c40f1b52182fab4e631a959722e5fbd2b85d8f0e",
-  "updatedAt": "2026-12-31T09:17:23Z",
-  "notes": "Update pou.js"
+  "version": "16.0.64",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-16.0.64.zip",
+  "checksum": "9fd89eb5725d1430bace7ee365cdfbe1664b0cc040a4f5c2a0fbd445ced2b96b",
+  "updatedAt": "2026-12-31T09:32:31Z",
+  "notes": "update"
 }
