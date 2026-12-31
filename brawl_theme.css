@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Królestwo Leny v12.7 — SUPERCELL PREMIUM THEME (Baloo 2 ExtraBold — 100% Polskie Znaki!)
-   Lokalny variable font lib/baloo2.ttf (wagi 400..800, pełne ĄĆĘŁŃÓŚŹŻ) | Precyzyjny obrys
+   Królestwo Leny v16.0 — ULTRA-HD SUPERCELL THEME (paint-order: stroke fill!)
+   Żyletowate polskie litery Baloo 2 ExtraBold | Twarde ranty 3D bez szarej mgły!
    ZERO wpływu na wnętrze 33 gier (#game-stage) i czysty druk PDF A4!
    ========================================================================== */
 
@@ -22,75 +22,73 @@
   --sc-mag-2: #d61fa4;
   --sc-org-1: #e0610d;
   --sc-org-2: #ffad26;
-  --sc-panel: #16265c;
-  --sc-panel-2: #0f1940;
+  --sc-panel: #182b66;
+  --sc-panel-2: #101d4a;
   --sc-gold-t: #fff05c;
   --sc-gold-m: #ffbd1a;
   --sc-gold-b: #e67608;
   --sc-gold-sh: #873e03;
-  --sc-green-t: #63f56e;
+  --sc-green-t: #5ef27c;
   --sc-green-b: #16a335;
   --sc-green-sh: #0a591c;
-  --sc-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='%23090d1f' opacity='0.11'%3E%3Cpath d='M28 10l4 8.5 9 1.3-6.5 6.3 1.5 9-8-4.3-8 4.3 1.5-9L15 19.8l9-1.3z'/%3E%3Cpath d='M82 62l-3-10 8 4 5-8 5 8 8-4-3 10z'/%3E%3Ccircle cx='34' cy='86' r='8'/%3E%3Ccircle cx='25' cy='76' r='3.6'/%3E%3Ccircle cx='34' cy='73' r='3.6'/%3E%3Ccircle cx='43' cy='76' r='3.6'/%3E%3Cpath d='M86 12l9 9-9 12-9-12z'/%3E%3C/g%3E%3C/svg%3E");
+  --sc-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 128 128'%3E%3Cg fill='%23090d1f' opacity='0.075'%3E%3Cpath d='M28 12l4 8.5 9 1.3-6.5 6.3 1.5 9-8-4.3-8 4.3 1.5-9L15 21.8l9-1.3z'/%3E%3Cpath d='M86 68l-3-10 8 4 5-8 5 8 8-4-3 10z'/%3E%3Ccircle cx='34' cy='90' r='8'/%3E%3Ccircle cx='25' cy='80' r='3.5'/%3E%3Ccircle cx='34' cy='77' r='3.5'/%3E%3Ccircle cx='43' cy='80' r='3.5'/%3E%3Cpath d='M90 14l9 9-9 12-9-12z'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 @keyframes scPatternDrift {
   0%   { background-position: 0 0, 0 0; }
-  100% { background-position: 120px 120px, 0 0; }
+  100% { background-position: 128px 128px, 0 0; }
 }
 
 @keyframes scRibbonWiggle {
-  0%, 100% { transform: rotate(4deg) scale(1); }
-  50%      { transform: rotate(2deg) scale(1.04); }
+  0%, 100% { transform: rotate(3deg) scale(1); }
+  50%      { transform: rotate(1deg) scale(1.03); }
 }
 
-/* === Żywe wzorzyste tła Supercell (poza Lobby pełnoekranowym) === */
+/* === Nasycone, czyste tła Supercell === */
 html, body {
   font-family: var(--sc-font-ui);
   font-weight: 600;
   font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
   background-color: var(--sc-blue-1) !important;
   background-image: var(--sc-pattern), radial-gradient(circle at 50% 24%, #2ca0ff 0%, #0d63f5 52%, #0738a8 100%) !important;
-  background-size: 120px 120px, 100% 100% !important;
+  background-size: 128px 128px, 100% 100% !important;
   background-attachment: fixed !important;
-  animation: scPatternDrift 18s linear infinite;
+  animation: scPatternDrift 22s linear infinite;
 }
 
 .sc-bg-magenta {
   background-color: var(--sc-mag-1) !important;
   background-image: var(--sc-pattern), radial-gradient(circle at 50% 35%, #ff47c2 0%, #b515a8 52%, #4a0870 100%) !important;
-  background-size: 120px 120px, 100% 100% !important;
-  animation: scPatternDrift 20s linear infinite;
+  background-size: 128px 128px, 100% 100% !important;
+  animation: scPatternDrift 22s linear infinite;
 }
 
 .sc-bg-orange {
   background-color: var(--sc-org-1) !important;
   background-image: var(--sc-pattern), radial-gradient(circle at 50% 35%, #ffbe3b 0%, #f27c14 55%, #b53f06 100%) !important;
-  background-size: 120px 120px, 100% 100% !important;
-  animation: scPatternDrift 20s linear infinite;
+  background-size: 128px 128px, 100% 100% !important;
+  animation: scPatternDrift 22s linear infinite;
 }
 
 .sc-bg-victory-split {
   background-color: #0b6bff !important;
-  background-image: var(--sc-pattern), linear-gradient(108deg, #0b6bff 0 49.4%, #090d1f 49.4% 50.6%, #e6233d 50.6% 100%) !important;
-  background-size: 120px 120px, 100% 100% !important;
-  animation: scPatternDrift 16s linear infinite;
+  background-image: var(--sc-pattern), linear-gradient(108deg, #0b6bff 0 49.5%, #090d1f 49.5% 50.5%, #e6233d 50.5% 100%) !important;
+  background-size: 128px 128px, 100% 100% !important;
+  animation: scPatternDrift 18s linear infinite;
 }
 
-/* === Typografia Brawl-Like (Baloo 2 ExtraBold 800 — grubiutka, ostra, 100% polska!) === */
+/* === Żyletowata typografia wektorowa (paint-order: stroke fill — obrys ZAWSZE pod literą!) === */
 .sc-txt, .bs-txt {
   font-family: var(--sc-font) !important;
   font-weight: 800 !important;
   font-synthesis: none;
   text-transform: uppercase;
   color: #ffffff;
-  letter-spacing: 0.45px;
-  text-shadow:
-    -1.2px -1.2px 0 rgba(9, 13, 31, 0.94),
-     1.2px -1.2px 0 rgba(9, 13, 31, 0.94),
-    -1.2px  1.2px 0 rgba(9, 13, 31, 0.94),
-     1.2px  1.2px 0 rgba(9, 13, 31, 0.94),
-     0    2.2px 0 rgba(9, 13, 31, 0.94);
+  letter-spacing: 0.35px;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.2px var(--sc-ink);
+  text-shadow: 0 2px 0 var(--sc-ink);
 }
 
 .sc-title-xl {
@@ -100,42 +98,32 @@ html, body {
   text-transform: uppercase;
   color: #ffffff;
   letter-spacing: 0.8px;
-  text-shadow:
-    -2px -2px 0 var(--sc-ink), 2px -2px 0 var(--sc-ink),
-    -2px  2px 0 var(--sc-ink), 2px  2px 0 var(--sc-ink),
-    0 4px 0 var(--sc-ink);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 5px var(--sc-ink);
+  text-shadow: 0 4px 0 var(--sc-ink);
 }
 
-/* === Panele 3D z elegancką, odchudzoną ramką === */
+/* === Kryjące, ostre panele 3D (zero szarej rozmytej mgły!) === */
 .sc-panel, .card, .kl-hub-banner, .kl-goal-card, .kl-wcal-card, .kl-rw-card, .kl-rw-hero, .kl-coop-card, .kl-set-card, .kl-lock-card {
-  background: linear-gradient(180deg, #1b3478 0%, #101f4d 100%) !important;
+  background: linear-gradient(180deg, #1b3680 0%, #112257 100%) !important;
   border: 2.5px solid var(--sc-ink) !important;
-  border-radius: 16px !important;
-  box-shadow: 0 5px 0 rgba(9, 13, 31, 0.85), inset 0 2px 0 rgba(255, 255, 255, 0.20) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 4px 0 var(--sc-ink), inset 0 2px 0 rgba(255, 255, 255, 0.24) !important;
   backdrop-filter: none !important;
 }
 
 .topbar {
-  background: linear-gradient(180deg, #122866 0%, #0b1842 100%) !important;
+  background: linear-gradient(180deg, #142c70 0%, #0d1d4d 100%) !important;
   border-bottom: 2.5px solid var(--sc-ink) !important;
-  box-shadow: 0 4px 0 rgba(9, 13, 31, 0.45) !important;
+  box-shadow: 0 3px 0 rgba(9, 13, 31, 0.72) !important;
   backdrop-filter: none !important;
-}
-
-.topbar h1 {
-  font-family: var(--sc-font) !important;
-  font-weight: 800 !important;
-  font-size: 1.08rem !important;
-  text-transform: uppercase;
-  color: #ffffff !important;
-  text-shadow: 0 2px 0 var(--sc-ink) !important;
 }
 
 .ntab {
   border: 2px solid var(--sc-ink) !important;
   border-radius: 10px !important;
-  background: linear-gradient(180deg, #2b54b8 0%, #1a3378 100%) !important;
-  box-shadow: 0 3px 0 var(--sc-ink), inset 0 2px 0 rgba(255, 255, 255, 0.25) !important;
+  background: linear-gradient(180deg, #2e59c7 0%, #1b3680 100%) !important;
+  box-shadow: 0 3px 0 var(--sc-ink), inset 0 2px 0 rgba(255, 255, 255, 0.30) !important;
   font-family: var(--sc-font) !important;
   font-weight: 800 !important;
   text-transform: uppercase;
@@ -146,22 +134,18 @@ html, body {
   background: linear-gradient(180deg, var(--sc-gold-t) 0%, var(--sc-gold-m) 56%, var(--sc-gold-b) 100%) !important;
   color: #1f1102 !important;
   border: 2px solid var(--sc-ink) !important;
-  box-shadow: 0 3px 0 var(--sc-gold-sh), inset 0 2px 0 rgba(255, 255, 255, 0.6) !important;
+  box-shadow: 0 3px 0 var(--sc-gold-sh), inset 0 2px 0 rgba(255, 255, 255, 0.65) !important;
 }
 
-/* === Karty przedmiotów === */
+/* === Karty przedmiotów / gier === */
 .kl-gcard {
   position: relative;
-  background: linear-gradient(180deg, #1b4299 0%, #112966 100%) !important;
+  background: linear-gradient(180deg, #1d48a8 0%, #122d6e 100%) !important;
   border: 2.5px solid var(--sc-ink) !important;
-  border-radius: 15px !important;
-  box-shadow: 0 5px 0 rgba(9, 13, 31, 0.85), inset 0 2px 0 rgba(255, 255, 255, 0.24) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 4px 0 var(--sc-ink), inset 0 2px 0 rgba(255, 255, 255, 0.28) !important;
 }
-
-.kl-gcard.patch-card {
-  background: linear-gradient(180deg, #0b6fa6 0%, #093e69 100%) !important;
-}
-
+.kl-gcard.patch-card { background: linear-gradient(180deg, #0b78b3 0%, #094270 100%) !important; }
 .kl-gcard-title {
   font-family: var(--sc-font) !important;
   font-weight: 800 !important;
@@ -169,27 +153,19 @@ html, body {
   color: #ffffff !important;
   text-shadow: 0 1.5px 0 var(--sc-ink) !important;
 }
+.kl-prev-box { border: 2px solid var(--sc-ink) !important; border-radius: 10px !important; box-shadow: 0 3px 0 var(--sc-ink); }
 
-.kl-prev-box {
-  border: 2.5px solid var(--sc-ink) !important;
-  border-radius: 11px !important;
-  box-shadow: 0 3px 0 rgba(9, 13, 31, 0.55);
-}
-
-/* === Wstążki NOWE / HOT === */
+/* === Wstążki NOWE / DARMO === */
 .sc-ribbon-new {
-  position: absolute; top: -6px; right: -7px; z-index: 6;
-  background: linear-gradient(180deg, #63f56e, #16a335);
-  color: #ffffff; border: 2px solid var(--sc-ink); border-radius: 7px;
-  padding: 1px 6px; font-family: var(--sc-font); font-size: 0.62rem; font-weight: 800;
-  text-transform: uppercase; box-shadow: 0 2px 0 rgba(9, 13, 31, 0.85);
+  position: absolute; top: -7px; right: -7px; z-index: 6;
+  background: linear-gradient(180deg, #5ef27c, #16a335);
+  color: #ffffff; border: 2px solid var(--sc-ink); border-radius: 6px;
+  padding: 1px 6px; font-family: var(--sc-font); font-size: 0.58rem; font-weight: 800;
+  text-transform: uppercase; box-shadow: 0 2px 0 var(--sc-ink);
   text-shadow: 0 1px 0 var(--sc-ink);
   animation: scRibbonWiggle 2.2s ease-in-out infinite;
 }
-
-.sc-ribbon-hot {
-  background: linear-gradient(180deg, #ff5e7e, #e11d48); color: #fff;
-}
+.sc-ribbon-hot { background: linear-gradient(180deg, #ff5e7e, #e11d48); color: #fff; }
 
 /* === Tła rzadkości === */
 .sc-rar-common    { background: linear-gradient(180deg, #32d672 0%, #118a43 100%) !important; }
@@ -200,36 +176,33 @@ html, body {
 
 /* === Segmentowe paski statystyk === */
 .sc-stat-row { display: flex; align-items: center; gap: 7px; width: 100%; }
-.sc-stat-lbl { font-family: var(--sc-font); font-size: 0.70rem; font-weight: 800; color: #fff; text-transform: uppercase; text-shadow: 0 1.5px 0 var(--sc-ink); width: 72px; text-align: left; }
+.sc-stat-lbl { font-family: var(--sc-font); font-size: 0.68rem; font-weight: 800; color: #fff; text-transform: uppercase; text-shadow: 0 1.5px 0 var(--sc-ink); width: 72px; text-align: left; }
 .sc-stat-segs { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
-.sc-stat-seg { height: 11px; border-radius: 3px; border: 1.5px solid var(--sc-ink); background: #0f172a; transform: skewX(-14deg); }
+.sc-stat-seg { height: 11px; border-radius: 3px; border: 1.5px solid var(--sc-ink); background: #0d152e; transform: skewX(-14deg); }
 .sc-stat-seg.on.red   { background: linear-gradient(180deg, #ff6b81, #e11d48); }
-.sc-stat-seg.on.green { background: linear-gradient(180deg, #63f56e, #16a335); }
+.sc-stat-seg.on.green { background: linear-gradient(180deg, #5ef27c, #16a335); }
 .sc-stat-seg.on.blue  { background: linear-gradient(180deg, #5ce1ff, #0284c7); }
 .sc-stat-seg.on.gold  { background: linear-gradient(180deg, #ffe84d, #ea580c); }
 
-/* === Przyciski akcji 3D === */
+/* === Przyciski akcji 3D Supercell === */
 .kl-play-btn, .sc-btn-green {
   border: 2.5px solid var(--sc-ink) !important; border-radius: 12px !important;
   background: linear-gradient(180deg, var(--sc-green-t) 0%, var(--sc-green-b) 100%) !important;
   color: #ffffff !important; font-family: var(--sc-font) !important; font-weight: 800 !important; text-transform: uppercase;
-  text-shadow: 0 1.5px 0 var(--sc-ink) !important;
-  box-shadow: 0 4px 0 var(--sc-green-sh), inset 0 2px 0 rgba(255, 255, 255, 0.42) !important;
+  paint-order: stroke fill; -webkit-text-stroke: 2px var(--sc-ink); text-shadow: 0 2px 0 var(--sc-ink) !important;
+  box-shadow: 0 4px 0 var(--sc-green-sh), inset 0 2.5px 0 rgba(255, 255, 255, 0.48) !important;
 }
-
 .kl-play-btn.patch-btn, .sc-btn-blue {
   background: linear-gradient(180deg, #52d4ff 0%, #1d64e8 100%) !important;
-  box-shadow: 0 4px 0 #0c3178, inset 0 2px 0 rgba(255, 255, 255, 0.45) !important;
+  box-shadow: 0 4px 0 #0c3178, inset 0 2.5px 0 rgba(255, 255, 255, 0.48) !important;
 }
-
 .sc-btn-yellow {
   border: 2.5px solid var(--sc-ink) !important; border-radius: 12px !important;
   background: linear-gradient(180deg, var(--sc-gold-t) 0%, var(--sc-gold-m) 56%, var(--sc-gold-b) 100%) !important;
   color: #ffffff !important; font-family: var(--sc-font) !important; font-weight: 800 !important; text-transform: uppercase;
-  text-shadow: 0 2px 0 var(--sc-ink) !important;
-  box-shadow: 0 4px 0 var(--sc-gold-sh), inset 0 2.5px 0 rgba(255, 255, 255, 0.6) !important;
+  paint-order: stroke fill; -webkit-text-stroke: 2.2px var(--sc-ink); text-shadow: 0 2px 0 var(--sc-ink) !important;
+  box-shadow: 0 4px 0 var(--sc-gold-sh), inset 0 2.5px 0 rgba(255, 255, 255, 0.65) !important;
 }
-
 .sc-btn-yellow:active, .sc-btn-green:active, .sc-btn-blue:active { transform: translateY(2px) !important; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -237,5 +210,5 @@ html, body {
 }
 @media print {
   html, body { background: #fff !important; animation: none !important; }
-  .card, .kl-gcard, .sc-panel, .topbar, .ntab { background: #fff !important; color: #000 !important; box-shadow: none !important; border: 1px solid #999 !important; text-shadow: none !important; }
+  .card, .kl-gcard, .sc-panel, .topbar, .ntab { background: #fff !important; color: #000 !important; box-shadow: none !important; border: 1px solid #999 !important; text-shadow: none !important; -webkit-text-stroke: 0 !important; }
 }
