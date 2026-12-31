@@ -1,7 +1,7 @@
 {
-  "version": "15.2.58",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-15.2.58.zip",
-  "checksum": "97e5a17e66c02b6157b2be95bd22c9349588d682212a91fd86bb1f9c4a4f5e06",
-  "updatedAt": "2026-12-31T09:03:59Z",
-  "notes": "Update stage_25d.js"
+  "version": "16.0.60",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-16.0.60.zip",
+  "checksum": "f07248ce044126f45fea455f4a537b1285ee302fbb8a9b61fcef556ea36fd542",
+  "updatedAt": "2026-12-31T09:11:09Z",
+  "notes": "Update ota.yml"
 }
