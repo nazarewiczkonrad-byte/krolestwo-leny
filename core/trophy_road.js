@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v14.0 — Pozioma Aleja Pucharów (1:1 jak „Miasto Melodii” Brawl Stars!)
- * 0 -> 10 000 🏆 | 7 Krain na dolnym pasku | Odbiór: 🪙, ⚡, 💎, Dropy, ☄️ Chaos Dropy, 🃏 Paczki
+ * Królestwo Leny v17.1 — Pozioma Aleja Pucharów (1:1 jak „Miasto Melodii” Brawl Stars!)
+ * Bezpośrednie otwieranie Chaos Dropu, Gwiezdnego Dropu i Paczek Kart Pokémon po odbiorze!
  */
 
 import {
@@ -9,13 +9,26 @@ import {
 } from './petstate.js';
 import { TROPHY_ROAD_MILESTONES } from './economy.js';
 import { pauseAllThreeViewports, resumeAllThreeViewports } from './three_engine.js';
+import { openChaosDropModal } from './chaos_drop.js';
+import { openPokemonPackModal } from './pokemon_binder.js';
 import { brawlIcon } from './brawl_icons.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { hapticTap, hapticChest } from './haptics.js';
-import { openRewardRevealModal } from './drops.js';
+import { openRewardRevealModal, openStarDropModal, fmtEmeralds } from './drops.js';
 
 function escapeHtml(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function openPacksSequentially(count, onAllDone) {
+  let left = Math.max(0, Math.round(Number(count) || 0));
+  const next = () => {
+    if (left <= 0) { onAllDone?.(); return; }
+    left -= 1;
+    const opened = openPokemonPackModal({ consumeInventory: true, onDone: next });
+    if (!opened) onAllDone?.();
+  };
+  next();
 }
 
 function getWorldsList() {
@@ -53,10 +66,10 @@ export function claimTrophyRoadMilestone(trophiesTarget) {
   const lines = [];
   if (m.coins) lines.push(`🪙 +${m.coins} Monet`);
   if (m.pp) lines.push(`⚡ +${m.pp} Punktów Mocy`);
-  if (m.emeralds) lines.push(`💎 +${m.emeralds} Emeraldów`);
+  if (m.emeralds) lines.push(`💎 +${m.emeralds} ${fmtEmeralds(m.emeralds)}`);
   if (m.drop) lines.push('🌟 +1 Gwiezdny Drop!');
   if (m.chaos) lines.push('☄️ +1 CHAOS DROP!');
-  if (m.pack) lines.push(`🃏 +${m.pack} ${m.pack === 1 ? 'Paczka Kart Pokémon!' : 'Paczki Kart Pokémon!'}`);
+  if (m.pack) lines.push(`📦 +${m.pack} ${m.pack === 1 ? 'Paczka Kart Pokémon!' : 'Paczki Kart Pokémon!'}`);
   return { milestone: m, lines, pet: loadPetState() };
 }
 
@@ -67,6 +80,10 @@ function getMilestoneVisual(m) {
   if (m.emeralds) return { ico: '💎', label: `${m.emeralds}`, cls: 'gem' };
   if (m.coins) return { ico: '🪙', label: `${m.coins}`, cls: 'coin' };
   return { ico: '⚡', label: `${m.pp}`, cls: 'pp' };
+}
+
+function hasExtraCurrencies(m) {
+  return Boolean(m.coins || m.pp || m.emeralds);
 }
 
 function ensureTrophyRoadStyles() {
@@ -192,11 +209,38 @@ export function openTrophyRoad({ onChanged = null, onClose = null } = {}) {
       hapticChest();
       if (isCloudConfigured()) syncPetState().catch(() => {});
       onChanged?.();
+
+      const m = res.milestone;
+      const extras = hasExtraCurrencies(m);
+      // Czysta Paczka / Drop / Chaos -> OD RAZU ekran otwierania jak w Brawl Stars!
+      if (m.chaos && !extras && !m.pack && !m.drop) {
+        const opened = openChaosDropModal({ onComplete: () => { onChanged?.(); render(targetIdx); } });
+        if (opened) return;
+      }
+      if (m.pack && !extras && !m.chaos && !m.drop) {
+        openPacksSequentially(m.pack, () => { onChanged?.(); render(targetIdx); });
+        return;
+      }
+      if (m.drop && !extras && !m.chaos && !m.pack) {
+        openStarDropModal({ onComplete: () => { onChanged?.(); render(targetIdx); } });
+        return;
+      }
+
       openRewardRevealModal({
         title: `ALEJA PUCHARÓW: 🏆 ${val}!`,
-        icon: res.milestone.chaos ? '☄️' : (res.milestone.pack ? '🃏' : '🏆'),
+        icon: m.chaos ? '☄️' : (m.pack ? '📦' : '🏆'),
         lines: res.lines,
-        onClose: () => render(targetIdx)
+        dropReady: Boolean(m.drop),
+        packReady: Boolean(m.pack),
+        onOpenDrop: () => openStarDropModal({ onComplete: () => { onChanged?.(); render(targetIdx); } }),
+        onOpenPack: () => openPacksSequentially(m.pack, () => { onChanged?.(); render(targetIdx); }),
+        onClose: () => {
+          if (m.chaos) {
+            const opened = openChaosDropModal({ onComplete: () => { onChanged?.(); render(targetIdx); } });
+            if (opened) return;
+          }
+          render(targetIdx);
+        }
       });
     }));
   }
