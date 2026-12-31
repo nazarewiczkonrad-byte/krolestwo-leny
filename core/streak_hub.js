@@ -1,7 +1,7 @@
 /**
- * Królestwo Leny v15.0 — 🔥 SERIA DNI + NIESPODZIANKA DNIA „?” (ściśle 1× dziennie!)
- * Losowa nagroda dnia o malejących szansach: 🪙 -> ⚡ -> 💎 -> Odłamki -> Drop -> 🃏 Karta Pokémon -> ☄️ Chaos Drop!
- * Zapis w pet.daily.welcomeClaimedDate (reset o północy) + kamienie milowe serii w pet.badges (zero zmian SQL!).
+ * Królestwo Leny v17.1 — 🔥 SERIA DNI + NIESPODZIANKA DNIA „?” (ściśle 1× dziennie!)
+ * Bezpośrednie otwieranie Dropu, Chaos Dropu i Paczki Pokémon + poprawna odmiana Emeraldów!
+ * Zapis w pet.daily.welcomeClaimedDate (reset o północy) + kamienie milowe serii w pet.badges.
  */
 
 import { getTodayKey, loadUiState, saveUiState } from './storage.js';
@@ -10,11 +10,13 @@ import {
 } from './petstate.js';
 import { rollWeighted } from './economy.js';
 import { rollOnePokemonCard, grantRolledPokemonCard } from './pokemon_cards.js';
+import { openChaosDropModal } from './chaos_drop.js';
+import { openPokemonPackModal } from './pokemon_binder.js';
 import { pauseAllThreeViewports, resumeAllThreeViewports } from './three_engine.js';
 import { brawlIcon } from './brawl_icons.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { hapticTap, hapticChest, hapticPou } from './haptics.js';
-import { openRewardRevealModal } from './drops.js';
+import { openRewardRevealModal, openStarDropModal, fmtEmeralds } from './drops.js';
 
 // Szanse Niespodzianki Dnia „?” (im lepsza, tym znacznie rzadsza!)
 export const DAILY_MYSTERY_ODDS = Object.freeze([
@@ -52,7 +54,7 @@ export function claimDailyMysteryBox() {
   const lines = [];
   if (pick.coins) { pet.coins = (pet.coins || 0) + pick.coins; lines.push(`🪙 +${pick.coins} Monet`); }
   if (pick.pp) { pet.powerPoints = (pet.powerPoints || 0) + pick.pp; lines.push(`⚡ +${pick.pp} Punktów Mocy`); }
-  if (pick.emeralds) { pet.emeralds = (pet.emeralds || 0) + pick.emeralds; lines.push(`💎 +${pick.emeralds} Emeraldów`); }
+  if (pick.emeralds) { pet.emeralds = (pet.emeralds || 0) + pick.emeralds; lines.push(`💎 +${pick.emeralds} ${fmtEmeralds(pick.emeralds)}`); }
   savePetState(pet, true);
 
   let sh = { shardsAfter: pet.dropShards, dropsForged: 0 };
@@ -71,13 +73,19 @@ export function claimDailyMysteryBox() {
   if (pick.pokeCard) {
     const pulled = grantRolledPokemonCard(rollOnePokemonCard('common'));
     if (pulled) {
-      lines.unshift(pulled.isNew
-        ? `🃏 NOWA KARTA POKÉMON: ${pulled.card.name}!`
-        : `🃏 ${pulled.card.name} (×${pulled.count} → +${pulled.dupCoins}🪙 +${pulled.dupPp}⚡)`);
+      if (pulled.jackpot) lines.unshift('👑 Pełny Klaser 120/120 → +250🪙 +120⚡!');
+      else if (pulled.isNew) lines.unshift(`🃏 NOWA KARTA POKÉMON: ${pulled.card.name}!`);
+      else lines.unshift(`🃏 ${pulled.card.name} → +${pulled.dupCoins || 0}🪙 +${pulled.dupPp || 0}⚡`);
     }
   }
   if (isCloudConfigured()) syncPetState().catch(() => {});
-  return { pick, lines, shardsAfter: sh.shardsAfter, dropReady: sh.dropsForged > 0, pet: loadPetState() };
+  return {
+    pick, lines,
+    shardsAfter: sh.shardsAfter,
+    dropReady: sh.dropsForged > 0,
+    chaosReady: Boolean(pick.chaos),
+    pet: loadPetState()
+  };
 }
 
 function claimStreakMilestone(daysTarget) {
@@ -91,10 +99,10 @@ function claimStreakMilestone(daysTarget) {
   const lines = [];
   if (m.coins) { pet.coins = (pet.coins || 0) + m.coins; lines.push(`🪙 +${m.coins} Monet`); }
   if (m.pp) { pet.powerPoints = (pet.powerPoints || 0) + m.pp; lines.push(`⚡ +${m.pp} Punktów Mocy`); }
-  if (m.emeralds) { pet.emeralds = (pet.emeralds || 0) + m.emeralds; lines.push(`💎 +${m.emeralds} Emeraldów`); }
+  if (m.emeralds) { pet.emeralds = (pet.emeralds || 0) + m.emeralds; lines.push(`💎 +${m.emeralds} ${fmtEmeralds(m.emeralds)}`); }
   savePetState(pet, true);
   if (m.drop) { addDropShards(DROP_SHARDS_NEEDED, { level: 7, stars: 3 }); lines.unshift('🌟 +1 Gwiezdny Drop!'); }
-  if (m.pack) { addPokemonPack(m.pack); lines.unshift(`🃏 +${m.pack} Paczka Kart Pokémon!`); }
+  if (m.pack) { addPokemonPack(m.pack); lines.unshift(`📦 +${m.pack} ${m.pack === 1 ? 'Paczka Kart Pokémon!' : 'Paczki Kart Pokémon!'}`); }
   if (m.chaos) { addChaosDrop(`streak_${m.days}`); lines.unshift('☄️ +1 CHAOS DROP!'); }
   if (isCloudConfigured()) syncPetState().catch(() => {});
   return { milestone: m, lines };
@@ -197,10 +205,23 @@ export function openStreakHub({ onChanged = null, onClose = null } = {}) {
       const res = claimDailyMysteryBox();
       if (!res) return;
       hapticChest(); onChanged?.();
+
+      // Bezpośrednie otwieranie Dropu / Chaos Dropu jak w Brawl Stars!
+      if (res.chaosReady) {
+        const opened = openChaosDropModal({ onComplete: () => { onChanged?.(); render(); } });
+        if (opened) return;
+      }
+      if (res.pick.drop) {
+        openStarDropModal({ onComplete: () => { onChanged?.(); render(); } });
+        return;
+      }
+
       openRewardRevealModal({
         title: `NIESPODZIANKA: ${res.pick.label}`,
         icon: res.pick.ico, lines: res.lines,
-        shardsAfter: res.shardsAfter, dropReady: res.dropReady,
+        shardsAfter: res.pick.shards ? res.shardsAfter : null,
+        dropReady: res.dropReady,
+        onOpenDrop: () => openStarDropModal({ onComplete: () => { onChanged?.(); render(); } }),
         onClose: () => render()
       });
     });
@@ -208,10 +229,25 @@ export function openStreakHub({ onChanged = null, onClose = null } = {}) {
       const res = claimStreakMilestone(Number(b.dataset.stClaim));
       if (!res) return;
       hapticChest(); onChanged?.();
+      const m = res.milestone;
       openRewardRevealModal({
-        title: `SERIA ${res.milestone.days} DNI!`,
-        icon: res.milestone.ico, lines: res.lines,
-        onClose: () => render()
+        title: `SERIA ${m.days} DNI!`,
+        icon: m.ico,
+        lines: res.lines,
+        dropReady: Boolean(m.drop),
+        packReady: Boolean(m.pack),
+        onOpenDrop: () => openStarDropModal({ onComplete: () => { onChanged?.(); render(); } }),
+        onOpenPack: () => {
+          const opened = openPokemonPackModal({ consumeInventory: true, onDone: () => { onChanged?.(); render(); } });
+          if (!opened) render();
+        },
+        onClose: () => {
+          if (m.chaos) {
+            const opened = openChaosDropModal({ onComplete: () => { onChanged?.(); render(); } });
+            if (opened) return;
+          }
+          render();
+        }
       });
     }));
   }

@@ -1,11 +1,12 @@
 /**
- * Królestwo Leny v14.0 — Pełnoekranowe MISJE 1:1 jak Brawl Stars 2026
- * Lewa: MEGAMISJA (tygodniowa -> Chaos Drop + 1200 XP) | Środek: DZIENNE (200 XP)
- * Prawa: SEZONOWE (400-500 XP) | 1 darmowe ODŚWIEŻ MISJĘ dziennie!
+ * Królestwo Leny v17.1 — Pełnoekranowe MISJE 1:1 jak Brawl Stars 2026
+ * Lewa: MEGAMISJA (tygodniowa -> automatyczny Chaos Drop!) | Środek: DZIENNE | Prawa: SEZONOWE
+ * Ostre wektory SVG Brawl Stars + płynne przejście do otwarcia Chaos Dropu!
  */
 
 import { loadPetState, savePetState, getTotalTrophies, addChaosDrop } from './petstate.js';
 import { pauseAllThreeViewports, resumeAllThreeViewports } from './three_engine.js';
+import { openChaosDropModal } from './chaos_drop.js';
 import { brawlIcon } from './brawl_icons.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { hapticTap, hapticChest } from './haptics.js';
@@ -77,7 +78,7 @@ export function getUnclaimedQuestsCount(petRaw = loadPetState()) {
 }
 
 function claimQuest(questId) {
-  let pet = ensureQuestBaselines(loadPetState());
+  const pet = ensureQuestBaselines(loadPetState());
   const { mega, daily, seasonal } = buildQuestsList(pet);
   const q = [mega, ...daily, ...seasonal].find((x) => x.id === questId);
   if (!q) return null;
@@ -93,7 +94,7 @@ function claimQuest(questId) {
   if (q.pp) lines.push(`⚡ +${q.pp} Punktów Mocy`);
   if (q.chaos) lines.unshift('☄️ +1 CHAOS DROP!');
   if (isCloudConfigured()) syncPetState().catch(() => {});
-  return { quest: q, lines };
+  return { quest: q, lines, chaosReady: Boolean(q.chaos) };
 }
 
 function ensureQuestsStyles() {
@@ -103,7 +104,7 @@ function ensureQuestsStyles() {
     .qh-ov { position:fixed; inset:0; z-index:10040; display:flex; flex-direction:column; color:#fff; background:radial-gradient(circle at 24% 30%, #4c1d95 0%, #2e1065 55%, #170933 100%); overflow:hidden; }
     .qh-top { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left)); background:rgba(10,14,38,.92); border-bottom:3px solid #090d1f; }
     .qh-navbtn { appearance:none; width:40px; height:36px; border-radius:10px; border:2px solid #090d1f; background:linear-gradient(180deg,#3b66d4,#1d3b91); box-shadow:0 3px 0 #090d1f; display:flex; align-items:center; justify-content:center; cursor:pointer; }
-    .qh-title { font-family:var(--sc-font,system-ui); font-weight:800; font-size:1.08rem; text-transform:uppercase; color:#fff; text-shadow:0 2px 0 #090d1f; }
+    .qh-title { font-family:var(--sc-font,system-ui); font-weight:800; font-size:1.08rem; text-transform:uppercase; color:#fff; text-shadow:0 2px 0 #090d1f; display:inline-flex; align-items:center; gap:7px; }
     .qh-reroll { appearance:none; border:2px solid #090d1f; border-radius:9px; padding:6px 11px; background:linear-gradient(180deg,#ffe84d,#e88d12); color:#1a1002; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.74rem; cursor:pointer; box-shadow:0 3px 0 #7c3b04; }
     .qh-reroll:disabled { opacity:.48; cursor:default; }
     .qh-body { flex:1 1 0%; overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch; display:flex; align-items:stretch; gap:14px; padding:12px max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left)); touch-action:pan-x; }
@@ -159,22 +160,22 @@ export function openQuestsHub({ onChanged = null, onClose = null } = {}) {
     const claimed = new Set(pet.quests?.claimed || []);
     const mDone = claimed.has(mega.id);
     const mReady = !mDone && mega.cur >= mega.target;
-    const mPct = Math.min(100, Math.round((Math.min(mega.cur, mega.target) / mega.target) * 100));
+    const mPct = Math.min(100, Math.round((Math.min(mega.cur, mega.target) / Math.max(1, mega.target)) * 100));
     const rerolls = pet.daily?.questRerollsLeft ?? 0;
 
     overlay.innerHTML = `
       <div class="qh-top">
         <button type="button" class="qh-navbtn" id="qh-back" aria-label="Wstecz">${brawlIcon('back', 20)}</button>
-        <div class="qh-title">📋 MISJE</div>
+        <div class="qh-title">${brawlIcon('quests', 22)} MISJE</div>
         <button type="button" class="qh-reroll" id="qh-reroll" ${rerolls <= 0 ? 'disabled' : ''}>🔄 ODŚWIEŻ (${rerolls})</button>
       </div>
       <div class="qh-body">
         <div class="qh-mega ${mDone ? 'done' : (mReady ? 'ready' : '')}">
-          <div style="font-family:var(--sc-font,system-ui);font-weight:800;font-size:0.8rem;background:#090d1f;padding:3px 10px;border-radius:999px;color:#34d399;">☄️ MEGAMISJA</div>
-          <div style="font-size:3rem;line-height:1;">${mega.ico}</div>
+          <div style="font-family:var(--sc-font,system-ui);font-weight:800;font-size:0.8rem;background:#090d1f;padding:3px 10px;border-radius:999px;color:#34d399;display:inline-flex;align-items:center;gap:4px;">${brawlIcon('chaos', 14)} MEGAMISJA</div>
+          <div style="display:flex;align-items:center;justify-content:center;height:56px;">${brawlIcon('chaos', 52)}</div>
           <div style="font-family:var(--sc-font,system-ui);font-weight:800;font-size:0.84rem;">${mega.title}</div>
           <div class="qh-bar" style="width:100%;height:15px;"><div class="qh-fill" style="width:${mPct}%;"></div><div class="qh-bartxt">${Math.min(mega.cur, mega.target)}/${mega.target}</div></div>
-          <div style="font-family:var(--sc-font,system-ui);font-weight:800;font-size:0.74rem;color:#fef08a;">⚡+${mega.pp} &bull; 🎟️+${mega.xp} XP<br/>+ ☄️ CHAOS DROP!</div>
+          <div style="font-family:var(--sc-font,system-ui);font-weight:800;font-size:0.74rem;color:#fef08a;">⚡+${mega.pp} &bull; 🎟️+${mega.xp} XP<br/>+ CHAOS DROP!</div>
           ${mDone ? '<span style="color:#4ade80;font-weight:900;">✓ ODEBRANO</span>'
             : (mReady ? `<button type="button" class="qh-claim" style="width:100%;padding:8px;" data-qclaim="${mega.id}">ODBIERZ NAGRODĘ!</button>` : '')}
         </div>
@@ -201,8 +202,16 @@ export function openQuestsHub({ onChanged = null, onClose = null } = {}) {
       if (!res) return;
       hapticChest(); onChanged?.();
       openRewardRevealModal({
-        title: `MISJA UKOŃCZONA!`, icon: res.quest.ico, lines: res.lines,
-        onClose: () => render()
+        title: 'MISJA UKOŃCZONA!',
+        icon: res.quest.ico,
+        lines: res.lines,
+        onClose: () => {
+          if (res.chaosReady) {
+            const opened = openChaosDropModal({ onComplete: () => { onChanged?.(); render(); } });
+            if (opened) return;
+          }
+          render();
+        }
       });
     }));
   }
