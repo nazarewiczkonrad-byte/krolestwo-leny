@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny Silnik Gier 60fps (v19.1: Precyzja Fizyczna logicPxPerMm + Screen WakeLock)
- * ZERO dźwięku | ZERO banera Fullscreen | 9 gier PL sterylnych psychofizycznie
+ * Królestwo Leny — Główny Silnik Gier 60fps (v19.2: Stereo 3D ", Wergencja Δ, logicPxPerMm, WakeLock)
+ * ZERO dźwięku | ZERO banera Fullscreen | 9 gier PL sterylnych psychofizycznie + 27 gier R/G
  */
 
 import {
@@ -55,6 +55,9 @@ const GAME_STORIES = Object.freeze({
   keylock: 'Dopasuj każdy klucz do jego zaczarowanego zamka!',
   constellations: 'Połącz gwiazdy na niebie w błyszczące konstelacje!',
   tictactoe: 'Ułóż linię kółek i przechytrz strażnika planszy!',
+  stereo_rds: 'Patrz w głąb magicznych kropek i odkryj ukryty kształt 3D!',
+  vergence: 'Połącz oba kółka w jedno super-oko!',
+  reading_rg: 'Połącz zieloną i czerwoną wskazówkę i odkryj hasło!',
   gabor: 'Dekoder Tajnych Znaków: odczytaj kierunek fal w mgle!',
   flankers: 'Wskaż ukryty znak schowany między strażnikami!',
   crowding: 'Odszyfruj środkową literkę E w ciasnym tłumie!',
@@ -67,8 +70,28 @@ const GAME_STORIES = Object.freeze({
 });
 
 function escapeHtml(str) { return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-function formatPlMetric(metricName, value) { if (!Number.isFinite(Number(value))) return '—'; const v = Number(value); if (metricName === 'vernierMm') return `${v.toFixed(2)} mm`; if (metricName === 'spacingRatio') return `${v.toFixed(2)}×`; return `${Math.round(v)}%`; }
-function plMetricTitle(metricName) { if (metricName === 'vernierMm') return 'Przesunięcie Vernier'; if (metricName === 'spacingRatio') return 'Najciaśniejszy odstęp'; if (metricName === 'flankerContrastPct') return 'Próg kontrastu (Flankery)'; if (metricName === 'huntContrastPct') return 'Próg kontrastu (Landolt C)'; if (metricName === 'coherencePct') return 'Próg spójności ruchu'; return 'Próg kontrastu (Gabor)'; }
+
+function formatPlMetric(metricName, value) {
+  if (!Number.isFinite(Number(value))) return '—';
+  const v = Number(value);
+  if (metricName === 'vernierMm') return `${v.toFixed(2)} mm`;
+  if (metricName === 'spacingRatio') return `${v.toFixed(2)}×`;
+  if (metricName === 'stereoArcsec') return `${Math.round(v)}"`;
+  if (metricName === 'vergencePd') return `${Math.round(v)} Δ`;
+  return `${v < 5 ? v.toFixed(1) : Math.round(v)}%`;
+}
+
+function plMetricTitle(metricName) {
+  if (metricName === 'vernierMm') return 'Przesunięcie Vernier';
+  if (metricName === 'spacingRatio') return 'Najciaśniejszy odstęp';
+  if (metricName === 'stereoArcsec') return 'Próg stereopsji 3D (DRDS)';
+  if (metricName === 'vergencePd') return 'Zakres wergencji fuzyjnej';
+  if (metricName === 'flankerContrastPct') return 'Próg kontrastu (Flankery)';
+  if (metricName === 'huntContrastPct') return 'Próg kontrastu (Landolt C)';
+  if (metricName === 'coherencePct') return 'Próg spójności ruchu';
+  return 'Próg kontrastu (Gabor)';
+}
+
 function renderLocksStr(attempts) { const open = Math.min(5, Math.floor(Math.max(0, attempts) / 4)); return '🔓'.repeat(open) + '🔒'.repeat(5 - open); }
 
 function ensureEngineStyles() {
@@ -162,7 +185,6 @@ function startStage({
   document.body.appendChild(stage);
   try { window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ }
 
-  // Blokada przygaszania ekranu (WakeLock) + opcjonalny natywny bridge jasności dla .apk
   let wakeLockSentinel = null;
   const acquireWakeAndBrightness = () => {
     try {

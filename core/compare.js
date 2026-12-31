@@ -1,10 +1,8 @@
 /**
- * Królestwo Leny v19.0 — Kliniczne Centrum Postępów Terapii Oka Lewego (R/G + 9 PL Taśma + Karta Wizyty A4)
- * - Stosunek kontrastów C_P/C_L (Hess/Levi Balance Point) + Siła Dwuoczna (ESI)
- * - 11 Gier Wymuszonej Fuzji Obuocznej | Porównanie w TYCH SAMYCH grach (Start vs Teraz — 0 szumu z 33 gier!)
- * - Wytrzymałość (lateDropPct), Stabilność (reactionStdMs), Symetria Pola |L - P|
- * - Radar 9 Badań PL w 3 ścieżkach korowych + Konsolidacyjny Auto-Balans
- * Zero NaN w SVG | Zero zmian SQL | Pełna responsywność mobilna
+ * Królestwo Leny v19.4 — Kliniczne Centrum Postępów Terapii Oka Lewego
+ * - R/G: C_P/C_L (Hess/Levi Balance Point) + ESI + 14 Gier Wymuszonej Fuzji (w tym Stereo 3D DRDS, Wergencja Δ, Czytanie R/G)
+ * - Taśma PL: 9 progów (w tym subpikselowy Vernier do 0.10 mm i Gabor do 1.5%) w 3 ścieżkach + Radar świeżości
+ * - Eksport samodzielnego pliku Karta Wizyty HTML/A4 (Share API na Android .apk + druk PDF na PC)
  */
 
 import {
@@ -31,25 +29,33 @@ import {
 } from './cloud.js';
 import { ISLANDS, GAMES_CATALOG, getPatchActionGames } from '../games/registry.js';
 
-// 11 gier R/G wymuszających jednoczesną współpracę Oka Lewego i Prawego (nie da się wygrać jednym okiem!)
+// 14 gier R/G wymuszających jednoczesną współpracę Oka Lewego i Prawego
 const FORCED_FUSION_IDS = new Set([
   'jumper', 'hockey', 'memory', 'pairs', 'sorter',
-  'maze', 'tetris', 'bridge', 'keylock', 'constellations', 'tictactoe'
+  'maze', 'tetris', 'bridge', 'keylock', 'constellations', 'tictactoe',
+  'stereo_rds', 'vergence', 'reading_rg'
 ]);
 
 const GAME_META_MAP = new Map(GAMES_CATALOG.map((g) => [g.id, g]));
 
 const PL_DEFS = Object.freeze([
-  { key: 'gabor',    pathway: 'v1',       label: '🌊 Gabor',       unit: '%',   digits: 0, title: 'Łatki Gabora (kontrast)' },
-  { key: 'flankers', pathway: 'v1',       label: '🔍 Flankery',    unit: '%',   digits: 0, title: 'Ukryty Prążek (kontrast)' },
-  { key: 'hunt',     pathway: 'v1',       label: '🔎 Landolt C',   unit: '%',   digits: 0, title: 'Tropienie Kontrastu' },
-  { key: 'vernier',  pathway: 'v1',       label: '📏 Vernier',     unit: ' mm', digits: 1, title: 'Równe Linie (mm)' },
+  { key: 'gabor',    pathway: 'v1',       label: '🌊 Gabor',       unit: '%',   digits: 1, title: 'Łatki Gabora (kontrast)' },
+  { key: 'flankers', pathway: 'v1',       label: '🔍 Flankery',    unit: '%',   digits: 1, title: 'Ukryty Prążek (kontrast)' },
+  { key: 'hunt',     pathway: 'v1',       label: '🔎 Landolt C',   unit: '%',   digits: 1, title: 'Tropienie Kontrastu' },
+  { key: 'vernier',  pathway: 'v1',       label: '📏 Vernier',     unit: ' mm', digits: 2, title: 'Równe Linie (mm)' },
   { key: 'crowding', pathway: 'crowding', label: '🧱 Crowding E',  unit: '×',   digits: 2, title: 'E w Ścisku (odstęp)' },
   { key: 'reading',  pathway: 'crowding', label: '📖 Wykreślanka', unit: '×',   digits: 2, title: 'Czytanie w Ścisku (odstęp)' },
   { key: 'contour',  pathway: 'crowding', label: '🌀 Pierścień',   unit: '%',   digits: 0, title: 'Integracja Konturów' },
   { key: 'mot',      pathway: 'motion',   label: '✨ Świetliki',   unit: ' mm', digits: 1, title: 'Uwaga MOT (dystans mm)' },
   { key: 'motion',   pathway: 'motion',   label: '🌬️ Wiatr RDK',   unit: '%',   digits: 0, title: 'Ruch Globalny (spójność)' }
 ]);
+
+const BINOC_THRESHOLD_DEFS = Object.freeze([
+  { key: 'stereo_rds', label: '🧊 Stereopsja 3D (DRDS)', unit: '"',  digits: 0, lowerBetter: true,  title: 'Stereopsja 3D DRDS (sek. łuku)' },
+  { key: 'vergence',   label: '🔭 Zakres Wergencji (Δ)', unit: ' Δ', digits: 0, lowerBetter: false, title: 'Wergencja Fuzyjna (dioptrie pryzm. Δ)' }
+]);
+
+const ALL_THRESHOLD_DEFS = Object.freeze([...PL_DEFS, ...BINOC_THRESHOLD_DEFS]);
 
 const PL_PATHWAYS = Object.freeze([
   { id: 'v1',       label: 'V1 • Kontrast i fiksacja' },
@@ -117,8 +123,10 @@ function splitEarlyLate(chronoList) {
 
 function formatPlVal(val, plKey) {
   if (!Number.isFinite(Number(val)) || Number(val) <= 0) return '—';
-  const def = PL_DEFS.find((d) => d.key === plKey) || PL_DEFS[0];
-  return `${Number(val).toFixed(def.digits)}${def.unit}`;
+  const n = Number(val);
+  const def = ALL_THRESHOLD_DEFS.find((d) => d.key === plKey) || PL_DEFS[0];
+  if (def.unit === '%' && n >= 5) return `${Math.round(n)}%`;
+  return `${n.toFixed(def.digits)}${def.unit}`;
 }
 
 function formatTotalTime(sec) {
@@ -151,7 +159,7 @@ function deltaBadgeHtml(val, unit = '', invert = false, digits = 0) {
   return `<span class="${cls}">${val > 0 ? '+' : ''}${val.toFixed(digits)}${unit}</span>`;
 }
 
-function summarizePlByDevice(allSessions, plKey, deviceType = null) {
+function summarizeThresholdByDevice(allSessions, plKey, deviceType = null, lowerBetter = true) {
   const chrono = allSessions
     .filter((s) => validForPl(s) && s.plKey === plKey && (!deviceType || (s.deviceType || 'PC') === deviceType))
     .sort((a, b) => String(a.timestamp || '').localeCompare(String(b.timestamp || '')));
@@ -161,12 +169,14 @@ function summarizePlByDevice(allSessions, plKey, deviceType = null) {
   const vals = chrono.map((s) => Number(s.plThresholdValue));
   const first = vals[0];
   const latest = vals[vals.length - 1];
-  const improvePct = vals.length >= 2 && first > 0 ? Math.round(((first - latest) / first) * 100) : null;
+  const improvePct = vals.length >= 2 && first > 0
+    ? Math.round(((lowerBetter ? (first - latest) : (latest - first)) / first) * 100)
+    : null;
   return {
     count: vals.length,
     first,
     latest,
-    best: Math.min(...vals),
+    best: lowerBetter ? Math.min(...vals) : Math.max(...vals),
     delta: vals.length >= 2 ? Number((latest - first).toFixed(2)) : null,
     improvePct,
     lastDate: sessionDateKey(chrono[chrono.length - 1])
@@ -248,7 +258,6 @@ function computeClinicalSummary(allSessions) {
     .sort((a, b) => String(a.timestamp || '').localeCompare(String(b.timestamp || '')));
   const cleanSplit = splitEarlyLate(allCleanChrono);
 
-  // 1. Przełamywanie tłumienia (R/G)
   const bcpStart = masteredContrastOf(rgSplit.early);
   const bcpNow = masteredContrastOf(rgSplit.late);
   const ratioStart = safeAvgFloat(rgSplit.early.map(contrastRatioOf), 2);
@@ -256,13 +265,11 @@ function computeClinicalSummary(allSessions) {
   const esiStart = safeAvg(rgSplit.early.map(esiOf));
   const esiNow = safeAvg(rgSplit.late.map(esiOf));
 
-  // 2. Wymuszona Fuzja Obuoczna (11 gier)
   const fusAccStart = safeAvg(fusionSplit.early.map((s) => Number(s.accuracyPct)));
   const fusAccNow = safeAvg(fusionSplit.late.map((s) => Number(s.accuracyPct)));
   const fusRatioNow = safeAvgFloat(fusionSplit.late.map(contrastRatioOf), 2);
   const fusCatchNow = safeAvg(fusionSplit.late.map((s) => Number(s.fusionCatchPct)));
 
-  // 3. Wytrzymałość (lateDropPct), Stabilność (reactionStdMs) i Komfort oczu
   const dropStart = safeAvg(cleanSplit.early.map((s) => Number(s.lateDropPct)));
   const dropNow = safeAvg(cleanSplit.late.map((s) => Number(s.lateDropPct)));
   const stdStart = safeAvg(cleanSplit.early.map((s) => Number(s.reactionStdMs)));
@@ -274,10 +281,9 @@ function computeClinicalSummary(allSessions) {
     : null;
   const diplopiaCount14 = recent14.filter((s) => (Number(s.fatigue) || 1) >= 5).length;
 
-  // 4. 9 Badań PL w Taśmie + Radar świeżości
   const plItems = PL_DEFS.map((d) => {
-    const pc = summarizePlByDevice(allSessions, d.key, 'PC');
-    const tch = summarizePlByDevice(allSessions, d.key, 'Dotyk');
+    const pc = summarizeThresholdByDevice(allSessions, d.key, 'PC', true);
+    const tch = summarizeThresholdByDevice(allSessions, d.key, 'Dotyk', true);
     const lastDate = [pc.lastDate, tch.lastDate].filter(Boolean).sort().pop() || null;
     const daysSince = lastDate ? daysBetweenDateKeys(lastDate, today) : null;
     const bestImprovePct = [pc.improvePct, tch.improvePct].filter((v) => v !== null);
@@ -293,7 +299,13 @@ function computeClinicalSummary(allSessions) {
   const plTestedCount = plItems.filter((i) => i.totalCount > 0).length;
   const plStaleItems = plItems.filter((i) => i.daysSince === null || i.daysSince >= 7);
 
-  // 5. 4 Filary R/G (Wyspy 1–4)
+  const binocThresholds = BINOC_THRESHOLD_DEFS.map((d) => {
+    const pc = summarizeThresholdByDevice(allSessions, d.key, 'PC', d.lowerBetter);
+    const tch = summarizeThresholdByDevice(allSessions, d.key, 'Dotyk', d.lowerBetter);
+    const all = summarizeThresholdByDevice(allSessions, d.key, null, d.lowerBetter);
+    return { ...d, pc, tch, all };
+  });
+
   const rgPillars = ISLANDS.filter((isl) => isl.mode === 'dichoptic').map((isl) => {
     const list = rgChrono.filter((s) => GAME_META_MAP.get(s.gameId)?.island === isl.id);
     const sp = splitEarlyLate(list);
@@ -314,7 +326,6 @@ function computeClinicalSummary(allSessions) {
     };
   });
 
-  // 6. Symetria pola widzenia |L - P| (kiedyś vs teraz)
   const asymOf = (list) => {
     const l = safeAvg(list.map((s) => Number(s.leftFieldAcc)));
     const c = safeAvg(list.map((s) => Number(s.centerFieldAcc)));
@@ -325,7 +336,6 @@ function computeClinicalSummary(allSessions) {
   const fieldStart = asymOf(cleanSplit.early);
   const fieldNow = asymOf(cleanSplit.late);
 
-  // 7. Porównanie w tych samych grach
   const pairedRg = computePairedGameProgress(allSessions, 'dichoptic');
   const pairedPatch = computePairedGameProgress(allSessions, 'patch');
 
@@ -341,6 +351,7 @@ function computeClinicalSummary(allSessions) {
     stdStart, stdNow, dStd: (stdStart !== null && stdNow !== null) ? stdNow - stdStart : null,
     comfortablePct, diplopiaCount14,
     plItems, avgPlImprovePct, plTestedCount, plStaleItems,
+    binocThresholds,
     rgPillars, fieldStart, fieldNow,
     pairedRg, pairedPatch
   };
@@ -419,13 +430,6 @@ function ensureCompareStyles() {
   `;
 }
 
-/**
- * Kliniczny Auto-Balans Kontrastu Oka Prawego (v19.0):
- * - Ignoruje rundy low_attention oraz tryb Matowej Taśmy
- * - Natychmiastowa ochrona wzroku przy zgłoszeniu podwójnego widzenia (fatigue 5) lub zmęczenia + spadku celności
- * - Chroni przed fałszywym spadkiem po JEDNEJ nieznanej, trudnej grze (wymaga 2 słabszych rund lub znanej gry)
- * - Konsolidacja nocna: max +4% automatycznego wzrostu na dzień kalendarzowy po 3 świetnych rundach (>=85%, <=1 kol.)
- */
 export function evaluateAutoBalance(sessionsList, currentContrast = 60) {
   const curr = Math.round(clamp(currentContrast, 20, 100, 60));
   const sorted = [...(Array.isArray(sessionsList) ? sessionsList : [])]
@@ -442,7 +446,6 @@ export function evaluateAutoBalance(sessionsList, currentContrast = 60) {
   const prevSameGame = sorted.slice(1).some((s) => s.gameId === latest.gameId);
   const prevWeak = sorted.length >= 2 && Number(sorted[1].accuracyPct) < 58;
 
-  // 1. Natychmiastowa ochrona oczu (podwójne widzenie lub wyraźne zmęczenie)
   if (latestFat >= 5 || (latestFat >= 4 && latestAcc < 72)) {
     const nextVal = Math.round(clamp(curr - 5, 20, 100, curr));
     const delta = nextVal - curr;
@@ -452,11 +455,10 @@ export function evaluateAutoBalance(sessionsList, currentContrast = 60) {
       recommendedContrast: nextVal,
       reason: delta < 0
         ? `Zgłoszono ${latestFat >= 5 ? 'podwójne widzenie' : 'zmęczenie oczu'} (${latestAcc}%). Obniż kontrast Oka P o 5% (do ${nextVal}%).`
-        : `Zgłoszono zmęczenie oczu (kontrast już na minimum 20% — zrób przerwę).`
+        : 'Zgłoszono zmęczenie oczu (kontrast na minimum 20% — zrób przerwę).'
     };
   }
 
-  // 2. Spadek celności (z ochroną przed fałszywym obniżeniem po 1. próbie w nowej, trudnej grze)
   if ((latestAcc < 55 && (prevWeak || prevSameGame)) || latestAcc < 42) {
     const nextVal = Math.round(clamp(curr - 5, 20, 100, curr));
     const delta = nextVal - curr;
@@ -478,7 +480,6 @@ export function evaluateAutoBalance(sessionsList, currentContrast = 60) {
     };
   }
 
-  // 3. Bezpieczny wzrost (+4%) po 3 świetnych rundach, max 1 skok na dzień (konsolidacja w czasie snu!)
   if (sorted.length >= 3) {
     const last3 = sorted.slice(0, 3);
     const strong3 = last3.every((s) =>
@@ -540,7 +541,7 @@ function buildLineChartSvg({ items, series, minY = null, maxY = null, unit = '%'
 
   const gridSvg = [lo, (lo + hi) / 2, hi].map((tv) => {
     const y = yFor(tv).toFixed(1);
-    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.12)" stroke-width="1"/><text x="${padL - 6}" y="${Number(y) + 4}" text-anchor="end" fill="#9fb0d8" font-size="9.5">${fmtTick(tv)}${escapeHtml(unit)}</text>`;
+    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(148,163,184,0.28)" stroke-width="1"/><text x="${padL - 6}" y="${Number(y) + 4}" text-anchor="end" fill="#9fb0d8" font-size="9.5">${fmtTick(tv)}${escapeHtml(unit)}</text>`;
   }).join('');
 
   let zeroLineSvg = '';
@@ -562,7 +563,7 @@ function buildLineChartSvg({ items, series, minY = null, maxY = null, unit = '%'
       if (usedX.some((ux) => Math.abs(ux - vx) < 28)) continue;
       usedX.push(vx);
       const ico = EVENT_KIND_ICONS[ev.kind] || '📌';
-      eventsSvg += `<line x1="${vx.toFixed(1)}" y1="${padT}" x2="${vx.toFixed(1)}" y2="${padT + plotH}" stroke="#ffd978" stroke-width="1.5" stroke-dasharray="3 3"/><text x="${vx.toFixed(1)}" y="${padT - 5}" text-anchor="middle" fill="#ffe599" font-size="9">${ico} ${escapeHtml(ev.label.slice(0, 12))}</text>`;
+      eventsSvg += `<line x1="${vx.toFixed(1)}" y1="${padT}" x2="${vx.toFixed(1)}" y2="${padT + plotH}" stroke="#d97706" stroke-width="1.5" stroke-dasharray="3 3"/><text x="${vx.toFixed(1)}" y="${padT - 5}" text-anchor="middle" fill="#f59e0b" font-size="9">${ico} ${escapeHtml(ev.label.slice(0, 12))}</text>`;
     }
   }
 
@@ -577,7 +578,7 @@ function buildLineChartSvg({ items, series, minY = null, maxY = null, unit = '%'
     return poly + pts.map((c) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.4" fill="${s.color}"/>`).join('');
   }).join('');
 
-  const legend = series.map((s) => `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:10px;font-size:0.73rem;color:#ccd8f2;"><span style="width:9px;height:9px;border-radius:50%;background:${s.color};display:inline-block;"></span>${escapeHtml(s.label)}</span>`).join('');
+  const legend = series.map((s) => `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:10px;font-size:0.73rem;color:#94a3b8;"><span style="width:9px;height:9px;border-radius:50%;background:${s.color};display:inline-block;"></span>${escapeHtml(s.label)}</span>`).join('');
   return `<svg class="kl-cmp-svg" viewBox="0 0 ${W} ${H}">${gridSvg}${zeroLineSvg}${eventsSvg}${seriesSvg}<text x="${padL}" y="${H - 6}" fill="#8f9fc4" font-size="9">Starsze (${items.length})</text><text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="#8f9fc4" font-size="9">${escapeHtml(note || 'Najnowsze')}</text></svg><div style="margin-top:4px;">${legend}</div>`;
 }
 
@@ -660,8 +661,7 @@ function parsePastedSessions(rawText) {
   return out;
 }
 
-export function printOptometristReport(sessions) {
-  ensureCompareStyles();
+function buildOptometristReportBodyHtml(sessions) {
   const cfg = loadParentConfig(); const cal = loadDeviceCalibration(); const prof = getActiveProfile(); const pet = loadPetState();
   const sorted = [...sessions].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
   const rgList = sorted.filter((s) => modeOf(s) === 'dichoptic');
@@ -671,6 +671,13 @@ export function printOptometristReport(sessions) {
   const totalSec = sorted.reduce((acc, s) => acc + (Number(s.durationSec) || 0), 0);
   const events = pet.clinicalEvents || [];
 
+  const binocRowsHtml = clin.binocThresholds.map((d) => {
+    const fmtDev = (st) => st.count
+      ? `${formatPlVal(st.first, d.key)} → ${formatPlVal(st.latest, d.key)} (najl. ${formatPlVal(st.best, d.key)}${st.improvePct !== null ? `, ${st.improvePct >= 0 ? '+' : ''}${st.improvePct}%` : ''})`
+      : '—';
+    return `<tr><td><strong>${escapeHtml(d.title)}</strong></td><td>${fmtDev(d.pc)}</td><td>${fmtDev(d.tch)}</td></tr>`;
+  }).join('');
+
   const plRowsHtml = clin.plItems.map((d) => {
     const fmtDev = (st) => st.count
       ? `${formatPlVal(st.first, d.key)} → ${formatPlVal(st.latest, d.key)} (najl. ${formatPlVal(st.best, d.key)}${st.improvePct !== null ? `, ${st.improvePct >= 0 ? '+' : ''}${st.improvePct}%` : ''})`
@@ -678,39 +685,104 @@ export function printOptometristReport(sessions) {
     return `<tr><td>${escapeHtml(d.title)}</td><td>${fmtDev(d.pc)}</td><td>${fmtDev(d.tch)}</td></tr>`;
   }).join('');
 
-  const pairedRowsHtml = clin.pairedRg.rows.slice(0, 10).map((r) =>
+  const pairedRowsHtml = clin.pairedRg.rows.slice(0, 12).map((r) =>
     `<tr><td>${escapeHtml(r.name)}${r.isForcedFusion ? ' [Fuzja]' : ''}</td><td>${r.count}</td><td>${r.accFirst ?? '—'}% → ${r.accLast ?? '—'}%</td><td>${r.rtFirst ?? '—'} → ${r.rtLast ?? '—'} ms</td><td>${r.ratioFirst ?? '—'} → ${r.ratioLast ?? '—'}</td><td>Poz. ${r.lvlFirst ?? 1} → ${r.lvlLast ?? 1}</td></tr>`
   ).join('');
 
-  document.getElementById('kl-print-report')?.remove();
-  const div = document.createElement('div');
-  div.id = 'kl-print-report';
-  div.innerHTML = `
-    <h1>Karta Wizyty Optometrycznej — Trening Widzenia (R/G + Matowa Taśma PL)</h1>
-    <div>Profil: <strong>corka_8</strong> | Data: <strong>${escapeHtml(getTodayKey())}</strong> | Sesje: <strong>${sorted.length}</strong> (R/G: ${rgList.length}, Taśma: ${patchList.length}) • Łączny czas: <strong>${formatTotalTime(totalSec)}</strong></div>
-    <div style="margin-top:2pt;font-size:8.6pt;">Kanały R/G: Oko Lewe = Zielony / Oko Prawe = Czerwony (${cfg.rightEyeContrast}%) • Kalibracja: ${escapeHtml(prof.name)} (${cal.pxPerMm.toFixed(2)} px/mm, γ=${cal.gamma})</div>
+  const stereoSvg = buildLineChartSvg({
+    items: buildPlThresholdRows(sorted, 'stereo_rds'),
+    minY: 0, maxY: null, unit: '"', height: 155, note: 'niżej = dokładniejsze 3D!', events,
+    series: [{ key: 'touchVal', label: 'Dotyk (~38 cm)', color: '#0284c7' }, { key: 'pcVal', label: 'PC (~55 cm)', color: '#d97706' }]
+  });
+  const vergSvg = buildLineChartSvg({
+    items: buildPlThresholdRows(sorted, 'vergence'),
+    minY: 0, maxY: null, unit: ' Δ', height: 155, note: 'wyżej = szerszy zakres fuzji!', events,
+    series: [{ key: 'touchVal', label: 'Dotyk (~38 cm)', color: '#059669' }, { key: 'pcVal', label: 'PC (~55 cm)', color: '#7c3aed' }]
+  });
+
+  return `
+    <h1>Karta Wizyty Optometrycznej — Trening Widzenia (R/G + Stereo 3D + Taśma PL)</h1>
+    <div>Data raportu: <strong>${escapeHtml(getTodayKey())}</strong> | Sesje: <strong>${sorted.length}</strong> (R/G: ${rgList.length}, Taśma: ${patchList.length}) • Łączny czas: <strong>${formatTotalTime(totalSec)}</strong></div>
+    <div style="margin-top:2pt;font-size:8.6pt;">Kanały R/G: Oko Lewe = Zielony / Oko Prawe = Czerwony (${cfg.rightEyeContrast}%) • Urządzenie eksportu: ${escapeHtml(prof.name)} (${cal.pxPerMm.toFixed(2)} px/mm, γ=${cal.gamma})</div>
     ${events.length ? `<h2>Zdarzenia Kliniczne</h2><div>${events.map((e) => `${escapeHtml(e.date)}: <strong>${escapeHtml(e.label)}</strong>`).join(' &nbsp;|&nbsp; ')}</div>` : ''}
     <h2>1. Kluczowe Wskaźniki Terapii Oka Lewego (Start → Ostatnie sesje)</h2>
     <div class="pr-grid">
       <div class="pr-box"><strong>Przełamywanie tłumienia (C_P/C_L):</strong><br/>${clin.ratioStart ?? '—'} → <strong>${clin.ratioNow ?? '—'}</strong><br/>Opanow. Oko P (≥80%): ${clin.bcpStart ? `${clin.bcpStart}%` : '—'} → <strong>${clin.bcpNow ? `${clin.bcpNow}%` : '—'}</strong><br/>Siła ESI: ${clin.esiStart ?? '—'} → <strong>${clin.esiNow ?? '—'}</strong></div>
-      <div class="pr-box"><strong>Wymuszona Fuzja (11 gier):</strong><br/>Sesje: ${clin.fusionCount}<br/>Celność: ${clin.fusAccStart ?? '—'}% → <strong>${clin.fusAccNow ?? '—'}%</strong><br/>C_P/C_L teraz: <strong>${clin.fusRatioNow ?? '—'}</strong></div>
-      <div class="pr-box"><strong>Wytrzymałość & Stabilność Oka L:</strong><br/>Spadek 2. poł. (lateDrop): ${clin.dropStart !== null ? `${clin.dropStart}%` : '—'} → <strong>${clin.dropNow !== null ? `${clin.dropNow}%` : '—'}</strong><br/>Rozrzut RT (SD): ${clin.stdStart ?? '—'} → <strong>${clin.stdNow ?? '—'} ms</strong><br/>Komfort (14d): ${clin.comfortablePct ?? '—'}% • Podw.: ${clin.diplopiaCount14}×</div>
-      <div class="pr-box"><strong>Ostrość PL & Symetria pola:</strong><br/>Śr. poprawa PL: <strong>${clin.avgPlImprovePct !== null ? `${clin.avgPlImprovePct >= 0 ? '+' : ''}${clin.avgPlImprovePct}%` : '—'}</strong><br/>Asymetria |L−P|: ${clin.fieldStart.asym !== null ? `${clin.fieldStart.asym}%` : '—'} → <strong>${clin.fieldNow.asym !== null ? `${clin.fieldNow.asym}%` : '—'}</strong><br/>Auto-Balans: <strong>${advisor.recommendedContrast}%</strong></div>
+      <div class="pr-box"><strong>Wymuszona Fuzja (14 gier):</strong><br/>Sesje: ${clin.fusionCount}<br/>Celność: ${clin.fusAccStart ?? '—'}% → <strong>${clin.fusAccNow ?? '—'}%</strong><br/>C_P/C_L teraz: <strong>${clin.fusRatioNow ?? '—'}</strong></div>
+      <div class="pr-box"><strong>Wytrzymałość &amp; Stabilność Oka L:</strong><br/>Spadek 2. poł. (lateDrop): ${clin.dropStart !== null ? `${clin.dropStart}%` : '—'} → <strong>${clin.dropNow !== null ? `${clin.dropNow}%` : '—'}</strong><br/>Rozrzut RT (SD): ${clin.stdStart ?? '—'} → <strong>${clin.stdNow ?? '—'} ms</strong><br/>Komfort (14d): ${clin.comfortablePct ?? '—'}% • Podw.: ${clin.diplopiaCount14}×</div>
+      <div class="pr-box"><strong>Ostrość PL &amp; Symetria pola:</strong><br/>Śr. poprawa PL: <strong>${clin.avgPlImprovePct !== null ? `${clin.avgPlImprovePct >= 0 ? '+' : ''}${clin.avgPlImprovePct}%` : '—'}</strong><br/>Asymetria |L−P|: ${clin.fieldStart.asym !== null ? `${clin.fieldStart.asym}%` : '—'} → <strong>${clin.fieldNow.asym !== null ? `${clin.fieldNow.asym}%` : '—'}</strong><br/>Auto-Balans: <strong>${advisor.recommendedContrast}%</strong></div>
     </div>
-    ${pairedRowsHtml ? `<h2>2. Porównanie w TYCH SAMYCH grach R/G (bez szumu 33 gier)</h2><table><thead><tr><th>Gra</th><th>Sesje</th><th>Celność</th><th>RT med.</th><th>C_P/C_L</th><th>Poziom</th></tr></thead><tbody>${pairedRowsHtml}</tbody></table>` : ''}
-    <h2>3. Progi Perceptual Learning — Matowa Taśma (niżej = ostrzej!)</h2>
+    <h2>2. Stereopsja 3D (DRDS) i Wergencja Fuzyjna (Okulary R/G)</h2>
+    <table><thead><tr><th>Badanie obuoczne</th><th>PC ~55 cm</th><th>Smartfon ~38 cm</th></tr></thead><tbody>${binocRowsHtml}</tbody></table>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8pt;margin-top:5pt;">
+      <div class="pr-box"><strong>Krzywa Stereopsji 3D ("):</strong>${stereoSvg}</div>
+      <div class="pr-box"><strong>Krzywa Zakresu Wergencji (Δ):</strong>${vergSvg}</div>
+    </div>
+    ${pairedRowsHtml ? `<h2>3. Porównanie w TYCH SAMYCH grach R/G (bez szumu 36 gier)</h2><table><thead><tr><th>Gra</th><th>Sesje</th><th>Celność</th><th>RT med.</th><th>C_P/C_L</th><th>Poziom</th></tr></thead><tbody>${pairedRowsHtml}</tbody></table>` : ''}
+    <h2>4. Progi Perceptual Learning — Matowa Taśma (niżej = ostrzej!)</h2>
     <table><thead><tr><th>Ćwiczenie PL</th><th>PC ~55 cm (pierwszy → ostatni)</th><th>Smartfon/Tablet ~38 cm (pierwszy → ostatni)</th></tr></thead><tbody>${plRowsHtml}</tbody></table>
-    <h2>4. Ostatnie sesje (max 18)</h2>
+    <h2>5. Ostatnie sesje (max 16)</h2>
     <table>
       <thead><tr><th>Data</th><th>Tryb</th><th>Gra</th><th>Poz.</th><th>Skut.</th><th>C_P/C_L / Próg</th><th>RT / SD</th><th>Drop</th><th>Oczy</th></tr></thead>
-      <tbody>${sorted.slice(0, 18).map((s) => `<tr><td>${escapeHtml(s.dateTimeLocal || '')}</td><td>${modeOf(s) === 'patch' ? 'Taśma' : 'R/G'}</td><td>${escapeHtml(s.gameName || s.gameId)}</td><td>${s.level || 1}</td><td>${s.accuracyPct ?? 0}%</td><td>${s.isPlGame ? formatPlVal(s.plThresholdValue, s.plKey) : (contrastRatioOf(s) ?? '—')}</td><td>${s.medianReactionMs ? `${s.medianReactionMs}/${s.reactionStdMs ?? '—'} ms` : '—'}</td><td>${Number.isFinite(Number(s.lateDropPct)) ? `${s.lateDropPct}%` : '—'}</td><td>${s.fatigue ?? 1}/5</td></tr>`).join('') || '<tr><td colspan="9">Brak sesji.</td></tr>'}</tbody>
+      <tbody>${sorted.slice(0, 16).map((s) => `<tr><td>${escapeHtml(s.dateTimeLocal || '')}</td><td>${modeOf(s) === 'patch' ? 'Taśma' : 'R/G'}</td><td>${escapeHtml(s.gameName || s.gameId)}</td><td>${s.level || 1}</td><td>${s.accuracyPct ?? 0}%</td><td>${s.isPlGame ? formatPlVal(s.plThresholdValue, s.plKey) : (contrastRatioOf(s) ?? '—')}</td><td>${s.medianReactionMs ? `${s.medianReactionMs}/${s.reactionStdMs ?? '—'} ms` : '—'}</td><td>${Number.isFinite(Number(s.lateDropPct)) ? `${s.lateDropPct}%` : '—'}</td><td>${s.fatigue ?? 1}/5</td></tr>`).join('') || '<tr><td colspan="9">Brak sesji.</td></tr>'}</tbody>
     </table>
     <div class="pr-med"><strong>Uwaga:</strong> Aplikacja stanowi domowe wsparcie terapii widzenia prowadzonej pod opieką optometrysty/okulisty i nie zastępuje pełnej korekcji okularowej ani badań klinicznych.</div>`;
+}
+
+export function printOptometristReport(sessions) {
+  ensureCompareStyles();
+  document.getElementById('kl-print-report')?.remove();
+  const div = document.createElement('div');
+  div.id = 'kl-print-report';
+  div.innerHTML = buildOptometristReportBodyHtml(sessions);
   document.body.appendChild(div);
   const cleanupPrint = () => { div.remove(); window.removeEventListener('afterprint', cleanupPrint); };
   window.addEventListener('afterprint', cleanupPrint);
   window.print();
   setTimeout(cleanupPrint, 2500);
+}
+
+export async function exportOptometristReportHtml(sessions) {
+  const filename = `karta-wizyty-${getTodayKey()}.html`;
+  const htmlDoc = `<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Karta Wizyty Optometrycznej — ${escapeHtml(getTodayKey())}</title>
+<style>
+  body { font-family: system-ui, -apple-system, Arial, sans-serif; color: #0f172a; background: #f1f5f9; margin: 0; padding: 16px; font-size: 10pt; line-height: 1.38; }
+  .bar { max-width: 210mm; margin: 0 auto 12px; display: flex; justify-content: flex-end; gap: 8px; }
+  .btn { background: #0f4c81; color: #fff; border: none; border-radius: 7px; padding: 8px 14px; font-weight: 700; cursor: pointer; }
+  .page { max-width: 210mm; margin: 0 auto; background: #fff; padding: 12mm; border-radius: 8px; box-shadow: 0 8px 28px rgba(0,0,0,.1); }
+  h1 { font-size: 14.5pt; margin: 0 0 4pt; color: #0f4c81; }
+  h2 { font-size: 10.8pt; margin: 11pt 0 5pt; border-bottom: 1.5px solid #cbd5e1; padding-bottom: 2pt; color: #0f4c81; }
+  table { width: 100%; border-collapse: collapse; font-size: 8.2pt; margin-top: 4pt; }
+  th, td { border: 1px solid #cbd5e1; padding: 3pt 4pt; text-align: left; }
+  th { background: #f1f5f9; }
+  .pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6pt; margin-top: 5pt; }
+  .pr-box { border: 1px solid #cbd5e1; border-radius: 5pt; padding: 5pt 6pt; font-size: 8.5pt; background: #fafcff; }
+  .kl-cmp-svg { width: 100%; height: auto; display: block; }
+  .pr-med { margin-top: 11pt; font-size: 7.8pt; color: #475569; border-top: 1px solid #cbd5e1; padding-top: 5pt; }
+  @page { size: A4; margin: 11mm; }
+  @media print { body { background: #fff; padding: 0; } .bar { display: none; } .page { box-shadow: none; padding: 0; max-width: none; } }
+</style>
+</head>
+<body>
+  <div class="bar"><button class="btn" onclick="window.print()">🖨️ Drukuj / Zapisz PDF (A4)</button></div>
+  <div class="page">${buildOptometristReportBodyHtml(sessions)}</div>
+</body>
+</html>`;
+
+  try {
+    const file = new File([htmlDoc], filename, { type: 'text/html' });
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: `Karta Wizyty ${getTodayKey()}` });
+      return 'shared';
+    }
+  } catch { /* fallback do pobrania pliku */ }
+  downloadBlob(htmlDoc, 'text/html;charset=utf-8', filename);
+  return 'downloaded';
 }
 
 export function renderProgressView(container, callbacks = {}) {
@@ -741,7 +813,6 @@ export function renderProgressView(container, callbacks = {}) {
     const hasCloud = isCloudConfigured();
     const clin = computeClinicalSummary(allSorted);
 
-    // Raport Tygodnia (ostatnie 7 dni kalendarzowych)
     const nowDate = new Date();
     const cutoff7 = getTodayKey(new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - 6, 12, 0, 0));
     const weekSessions = allSorted.filter((s) => sessionDateKey(s) >= cutoff7);
@@ -761,7 +832,6 @@ export function renderProgressView(container, callbacks = {}) {
     const centerAcc = safeAvg(sliced.map((s) => Number(s.centerFieldAcc)));
     const rightAcc = safeAvg(sliced.map((s) => Number(s.rightFieldAcc)));
 
-    // Wykresy kliniczne
     const rgChronoSliced = chrono.filter((s) => modeOf(s) === 'dichoptic' && isCleanSession(s));
     const esiChart = buildLineChartSvg({
       items: rgChronoSliced, minY: 0, maxY: 110, unit: '', note: 'wyżej = silniejsze Oko L!', events,
@@ -787,7 +857,17 @@ export function renderProgressView(container, callbacks = {}) {
       series: [{ key: 'lateDropPct', label: 'Spadek 2. połowy rundy (lateDrop%)', color: '#fb923c' }]
     });
 
-    // Wykres i Radar 9 Badań PL w 3 ścieżkach korowych
+    const stereoChart = buildLineChartSvg({
+      items: buildPlThresholdRows(allSorted, 'stereo_rds'),
+      minY: 0, maxY: null, unit: '"', note: 'niżej = dokładniejsze 3D!', events,
+      series: [{ key: 'touchVal', label: 'Dotyk (~38 cm)', color: '#38bdf8' }, { key: 'pcVal', label: 'PC (~55 cm)', color: '#f5c965' }]
+    });
+    const vergenceChart = buildLineChartSvg({
+      items: buildPlThresholdRows(allSorted, 'vergence'),
+      minY: 0, maxY: null, unit: ' Δ', note: 'wyżej = szerszy zakres wergencji!', events,
+      series: [{ key: 'touchVal', label: 'Dotyk (~38 cm)', color: '#4ade80' }, { key: 'pcVal', label: 'PC (~55 cm)', color: '#c084fc' }]
+    });
+
     const plDef = PL_DEFS.find((d) => d.key === activePlKey) || PL_DEFS[0];
     const plItemsRows = buildPlThresholdRows(allSorted, activePlKey);
     const plChart = buildLineChartSvg({
@@ -811,7 +891,17 @@ export function renderProgressView(container, callbacks = {}) {
       return `<div class="kl-pl-path">${escapeHtml(pw.label)}</div><div class="kl-cmp-kpis">${cards}</div>`;
     }).join('');
 
-    // Porównanie w TYCH SAMYCH grach (Start vs Teraz)
+    const binocCardsHtml = clin.binocThresholds.map((b) => {
+      const mainStat = b.tch.count ? b.tch : b.pc;
+      const bestStr = mainStat.best !== null ? formatPlVal(mainStat.best, b.key) : '—';
+      const impStr = mainStat.improvePct !== null ? deltaBadgeHtml(mainStat.improvePct, '% poprawy') : '<span class="kl-delta-neu">min. 2 sesje</span>';
+      return `<div class="kl-cmp-kpi clin">
+        <div class="kl-cmp-kpi-k">${b.label}</div>
+        <div class="kl-cmp-kpi-v">${bestStr} <span style="font-size:0.74rem;">${impStr}</span></div>
+        <div class="kl-cmp-kpi-s">Dotyk: ${b.tch.count ? `${formatPlVal(b.tch.first, b.key)} → ${formatPlVal(b.tch.latest, b.key)} (${b.tch.count})` : '—'} &bull; PC: ${b.pc.count ? `${formatPlVal(b.pc.first, b.key)} → ${formatPlVal(b.pc.latest, b.key)} (${b.pc.count})` : '—'}</div>
+      </div>`;
+    }).join('');
+
     const activePaired = pairedTab === 'patch' ? clin.pairedPatch : clin.pairedRg;
     const pairedSummaryText = activePaired.gamesCount > 0
       ? `Na bazie <strong>${activePaired.gamesCount} powtórzonych gier</strong> (${pairedTab === 'patch' ? 'Matowa Taśma' : 'Okulary R/G'}): średnia zmiana w obrębie tej samej gry to celność ${deltaBadgeHtml(activePaired.avgDAcc, '%', false, 1)}, reakcja ${deltaBadgeHtml(activePaired.avgDRt, ' ms', true, 0)}${pairedTab === 'dichoptic' ? `, stosunek kontrastu C_P/C_L ${deltaBadgeHtml(activePaired.avgDRatio, '', false, 2)}, Siła ESI ${deltaBadgeHtml(activePaired.avgDEsi, '', false, 1)}` : ''}, poziom ${deltaBadgeHtml(activePaired.avgDLvl, '', false, 1)}, spadek pod koniec rundy ${deltaBadgeHtml(activePaired.avgDDrop, '%', true, 1)}.`
@@ -828,7 +918,6 @@ export function renderProgressView(container, callbacks = {}) {
         <td>${r.dropFirst !== null ? `${r.dropFirst}%` : '—'} → ${r.dropLast !== null ? `${r.dropLast}%` : '—'} (${deltaBadgeHtml(r.dDrop, '%', true)})</td>
       </tr>`).join('');
 
-    // 4 Filary R/G
     const pillarsHtml = clin.rgPillars.map((pl) => `
       <div class="kl-cmp-kpi">
         <div class="kl-cmp-kpi-k">${pl.icon} ${escapeHtml(pl.shortName)} (${pl.count} rund)</div>
@@ -864,12 +953,13 @@ export function renderProgressView(container, callbacks = {}) {
           <div class="kl-cmp-head">
             <div>
               <h3 class="kl-cmp-title" style="color:#9cf5be;">👁️ Kliniczny Bilans Terapii Oka Lewego (Start → Teraz)</h3>
-              <p class="kl-cmp-sub">Niezależny od tego, w którą z 33 gier Lena dziś grała • 4 twarde markery rehabilitacji wzroku.</p>
+              <p class="kl-cmp-sub">Niezależny od tego, w którą z 36 gier Lena dziś grała • 4 twarde markery rehabilitacji wzroku.</p>
             </div>
             <div class="kl-cmp-row">
               <span class="kl-cmp-pill active" style="cursor:default;">🔥 Seria: ${pet.streakDays} dni</span>
               <span class="kl-cmp-pill" style="cursor:default;">7d: ${weekActiveDays}/7 dni • ${formatTotalTime(weekTotalSec)}</span>
-              <button type="button" class="kl-cmp-btn kl-cmp-btn-gold" id="kl-top-pdf">🖨️ Karta dla Optometrysty (A4)</button>
+              <button type="button" class="kl-cmp-btn kl-cmp-btn-gold" id="kl-top-share">📤 Wyślij Kartę (Android / HTML)</button>
+              <button type="button" class="kl-cmp-btn" id="kl-top-pdf">🖨️ Drukuj PDF</button>
             </div>
           </div>
           <div class="kl-cmp-kpis four" style="margin-bottom:10px;">
@@ -883,7 +973,7 @@ export function renderProgressView(container, callbacks = {}) {
               </div>
             </div>
             <div class="kl-cmp-kpi clin">
-              <div class="kl-cmp-kpi-k">2. Wymuszona Fuzja (11 gier L+P)</div>
+              <div class="kl-cmp-kpi-k">2. Wymuszona Fuzja (14 gier L+P)</div>
               <div class="kl-cmp-kpi-v">${clin.fusAccNow !== null ? `${clin.fusAccNow}%` : '—'} <span style="font-size:0.76rem;">${deltaBadgeHtml(clin.dFusAcc, '%')}</span></div>
               <div class="kl-cmp-kpi-s">
                 Gry bez możliwości oszukania 1 okiem (${clin.fusionCount} sesji)<br/>
@@ -892,7 +982,7 @@ export function renderProgressView(container, callbacks = {}) {
               </div>
             </div>
             <div class="kl-cmp-kpi clin">
-              <div class="kl-cmp-kpi-k">3. Wytrzymałość & Stabilność Oka L</div>
+              <div class="kl-cmp-kpi-k">3. Wytrzymałość &amp; Stabilność Oka L</div>
               <div class="kl-cmp-kpi-v">Spadek: ${clin.dropNow !== null ? `${clin.dropNow > 0 ? '+' : ''}${clin.dropNow}%` : '—'} <span style="font-size:0.76rem;">${deltaBadgeHtml(clin.dDrop, '%', true)}</span></div>
               <div class="kl-cmp-kpi-s">
                 Gaśnięcie w 2. poł. rundy (bliżej 0% = lepiej; Start: ${clin.dropStart !== null ? `${clin.dropStart}%` : '—'})<br/>
@@ -905,7 +995,7 @@ export function renderProgressView(container, callbacks = {}) {
               <div class="kl-cmp-kpi-v">${clin.avgPlImprovePct !== null ? `${clin.avgPlImprovePct >= 0 ? '+' : ''}${clin.avgPlImprovePct}% ostrzej` : '—'}</div>
               <div class="kl-cmp-kpi-s">
                 Przebadanych ćwiczeń: <strong>${clin.plTestedCount} / 9</strong><br/>
-                Do odświeżenia (>7d): <strong>${clin.plStaleItems.length}</strong>${clin.plStaleItems.length ? ` (${clin.plStaleItems.slice(0, 2).map((x) => x.label.replace(/^[^\s]+\s/, '')).join(', ')})` : ''}<br/>
+                Do odświeżenia (&gt;7d): <strong>${clin.plStaleItems.length}</strong>${clin.plStaleItems.length ? ` (${clin.plStaleItems.slice(0, 2).map((x) => x.label.replace(/^[^\s]+\s/, '')).join(', ')})` : ''}<br/>
                 Ost. 7d: 👓 ${Math.round(weekRgSec / 60)}m • 🩹 ${Math.round(weekPatchSec / 60)}m • Celność: ${weekAvgAcc ?? '—'}%
               </div>
             </div>
@@ -919,11 +1009,26 @@ export function renderProgressView(container, callbacks = {}) {
           </div>
         </section>
 
+        ${modeFilter !== 'patch' ? `
+          <section class="kl-cmp-card">
+            <div class="kl-cmp-head">
+              <div>
+                <h3 class="kl-cmp-title">🧊 Stereopsja 3D (DRDS) &amp; Zakres Wergencji Fuzyjnej (Okulary R/G)</h3>
+                <p class="kl-cmp-sub">Prawdziwa głębia w sekundach łuku (<code>"</code>, niżej = dokładniej) oraz zakres konwergencji/dywergencji (<code>Δ</code>, wyżej = szerzej).</p>
+              </div>
+            </div>
+            <div class="kl-cmp-kpis" style="margin-bottom:10px;">${binocCardsHtml}</div>
+            <div class="kl-cmp-charts">
+              <div class="kl-cmp-chart-box"><h4>🧊 Próg Stereopsji 3D (arcsec ")</h4>${stereoChart}</div>
+              <div class="kl-cmp-chart-box"><h4>🔭 Zakres Wergencji Fuzyjnej (Δ)</h4>${vergenceChart}</div>
+            </div>
+          </section>` : ''}
+
         <section class="kl-cmp-card">
           <div class="kl-cmp-head">
             <div>
               <h3 class="kl-cmp-title">🎯 Postęp w TYCH SAMYCH Grach (Start → Teraz)</h3>
-              <p class="kl-cmp-sub">Porównuje wyłącznie tę samą grę z jej własnym początkiem — usuwa w 100% szum z 33 różnych gier!</p>
+              <p class="kl-cmp-sub">Porównuje wyłącznie tę samą grę z jej własnym początkiem — usuwa w 100% szum z 36 różnych gier!</p>
             </div>
             <div class="kl-cmp-row">
               <button type="button" class="kl-cmp-pill ${pairedTab === 'dichoptic' ? 'active' : ''}" data-ptab="dichoptic">👓 Okulary R/G (${clin.pairedRg.gamesCount})</button>
@@ -943,8 +1048,8 @@ export function renderProgressView(container, callbacks = {}) {
         <section class="kl-cmp-card">
           <div class="kl-cmp-head">
             <div>
-              <h3 class="kl-cmp-title">🧩 4 Funkcje Wzroku R/G & Symetria Pola Widzenia</h3>
-              <p class="kl-cmp-sub">Osobny trend dla Śledzenia, Sakkad, Koordynacji Oko–Ręka oraz Fuzji — bez wrzucania wszystkiego do jednego worka.</p>
+              <h3 class="kl-cmp-title">🧩 4 Funkcje Wzroku R/G &amp; Symetria Pola Widzenia</h3>
+              <p class="kl-cmp-sub">Osobny trend dla Śledzenia, Sakkad, Koordynacji Oko–Ręka oraz Fuzji 3D.</p>
             </div>
           </div>
           <div class="kl-cmp-kpis four" style="margin-bottom:10px;">${pillarsHtml}</div>
@@ -982,9 +1087,9 @@ export function renderProgressView(container, callbacks = {}) {
             <span style="font-size:0.76rem;color:#b7c8eb;margin-left:auto;">Czas: <b>${formatTotalTime(totalSec)}</b> • Celność: <b>${avgAcc ?? '—'}%</b> • RT: <b>${avgRt ?? '—'} ms</b> (SD ${avgStd ?? '—'}) • Drop: <b>${avgDrop !== null ? `${avgDrop}%` : '—'}</b></span>
           </div>
           <div class="kl-cmp-charts">
-            ${modeFilter !== 'patch' ? `<div class="kl-cmp-chart-box"><h4>💪 Siła Dwuoczna ESI & Stosunek C_P/C_L (R/G)</h4>${esiChart}</div>` : ''}
-            <div class="kl-cmp-chart-box"><h4>📊 Skuteczność & Kontrast Oka P</h4>${accChart}</div>
-            <div class="kl-cmp-chart-box"><h4>⚡ Mediana RT & Stabilność (SD ms)</h4>${rtChart}</div>
+            ${modeFilter !== 'patch' ? `<div class="kl-cmp-chart-box"><h4>💪 Siła Dwuoczna ESI &amp; Stosunek C_P/C_L (R/G)</h4>${esiChart}</div>` : ''}
+            <div class="kl-cmp-chart-box"><h4>📊 Skuteczność &amp; Kontrast Oka P</h4>${accChart}</div>
+            <div class="kl-cmp-chart-box"><h4>⚡ Mediana RT &amp; Stabilność (SD ms)</h4>${rtChart}</div>
             <div class="kl-cmp-chart-box"><h4>🔋 Wytrzymałość Oka L (Spadek 2. połowy rundy)</h4>${dropChart}</div>
           </div>
         </section>
@@ -1012,7 +1117,8 @@ export function renderProgressView(container, callbacks = {}) {
             <div class="kl-cmp-row">
               <button type="button" class="kl-cmp-btn" id="kl-exp-csv">📊 CSV</button>
               <button type="button" class="kl-cmp-btn" id="kl-exp-json">💾 JSON</button>
-              <button type="button" class="kl-cmp-btn kl-cmp-btn-gold" id="kl-exp-pdf">🖨️ Karta Wizyty PDF (A4)</button>
+              <button type="button" class="kl-cmp-btn kl-cmp-btn-gold" id="kl-exp-share">📤 Karta (HTML / Android)</button>
+              <button type="button" class="kl-cmp-btn" id="kl-exp-pdf">🖨️ Drukuj A4</button>
             </div>
           </div>
           <div class="kl-cmp-table-wrap">
@@ -1062,6 +1168,8 @@ export function renderProgressView(container, callbacks = {}) {
     }));
     container.querySelector('#kl-exp-csv')?.addEventListener('click', () => exportSessionsCsv(sliced));
     container.querySelector('#kl-exp-json')?.addEventListener('click', () => exportSessionsJson(sliced));
+    container.querySelector('#kl-exp-share')?.addEventListener('click', () => exportOptometristReportHtml(allSorted));
+    container.querySelector('#kl-top-share')?.addEventListener('click', () => exportOptometristReportHtml(allSorted));
     container.querySelector('#kl-exp-pdf')?.addEventListener('click', () => printOptometristReport(sliced));
     container.querySelector('#kl-top-pdf')?.addEventListener('click', () => printOptometristReport(allSorted));
   }
@@ -1137,8 +1245,8 @@ export function renderCompareView(container, callbacks = {}) {
     }).filter(Boolean).join('');
 
     const plCompRows = PL_DEFS.map((d) => {
-      const pc = summarizePlByDevice(windowed, d.key, 'PC');
-      const tch = summarizePlByDevice(windowed, d.key, 'Dotyk');
+      const pc = summarizeThresholdByDevice(windowed, d.key, 'PC', true);
+      const tch = summarizeThresholdByDevice(windowed, d.key, 'Dotyk', true);
       return `<tr><td><strong>${escapeHtml(d.label)}</strong></td><td>${pc.count ? `${formatPlVal(pc.first, d.key)} → ${formatPlVal(pc.latest, d.key)} (${deltaBadgeHtml(pc.delta, d.unit, true, d.digits)})` : '—'}</td><td>${tch.count ? `${formatPlVal(tch.first, d.key)} → ${formatPlVal(tch.latest, d.key)} (${deltaBadgeHtml(tch.delta, d.unit, true, d.digits)})` : '—'}</td></tr>`;
     }).join('');
 
@@ -1158,18 +1266,19 @@ export function renderCompareView(container, callbacks = {}) {
         ${alerts.length ? `<section class="kl-cmp-card"><h3 class="kl-cmp-title" style="margin-bottom:8px;">🔔 Ciche Alerty Rodzica (${alerts.length})</h3>${alerts.map((a) => `<div class="${a.level === 'warn' ? 'kl-cmp-alert-w' : 'kl-cmp-alert-i'}">${escapeHtml(a.text)}</div>`).join('')}</section>` : ''}
         <section class="kl-cmp-card">
           <div class="kl-cmp-head">
-            <div><h3 class="kl-cmp-title">🔎 Porównywarka Kliniczna (R/G vs Fuzja vs Matowa Taśma)</h3><p class="kl-cmp-sub">Porównuj tryby, gry wymuszonej fuzji, 8 wspólnych gier akcji i 9 progów PL.</p></div>
+            <div><h3 class="kl-cmp-title">🔎 Porównywarka Kliniczna (R/G vs Fuzja vs Matowa Taśma)</h3><p class="kl-cmp-sub">Porównuj tryby, 14 gier wymuszonej fuzji, 8 wspólnych gier akcji i 9 progów PL.</p></div>
             <div class="kl-cmp-row">
               <button type="button" class="kl-cmp-pill ${sourceMode === 'local' ? 'active' : ''}" data-src="local">💻 Lokalne (${loadSessions().length})</button>
               <button type="button" class="kl-cmp-pill ${sourceMode === 'cloud' ? 'active' : ''}" data-src="cloud">☁️ Chmura (${cloudSessions.length})</button>
               <button type="button" class="kl-cmp-pill ${sourceMode === 'pasted' ? 'active' : ''}" data-src="pasted">📋 CSV/JSON</button>
-              <button type="button" class="kl-cmp-btn kl-cmp-btn-gold" id="kl-cmp-pdf">🖨️ Karta PDF (A4)</button>
+              <button type="button" class="kl-cmp-btn kl-cmp-btn-gold" id="kl-cmp-share">📤 Wyślij (HTML)</button>
+              <button type="button" class="kl-cmp-btn" id="kl-cmp-pdf">🖨️ A4</button>
             </div>
           </div>
           ${sourceMode === 'cloud' ? `<div class="kl-cmp-row" style="margin-bottom:10px;"><button type="button" class="kl-cmp-btn kl-cmp-btn-gold" id="kl-cmp-refresh-cloud" ${cloudLoading ? 'disabled' : ''}>${cloudLoading ? '⏳...' : '🔄 Odśwież'}</button><span style="font-size:0.82rem;color:#ffd996;">${escapeHtml(cloudMsg)}</span></div>` : ''}
           ${sourceMode === 'pasted' ? `<div style="margin-bottom:10px;"><textarea id="kl-cmp-paste" class="kl-cmp-textarea" placeholder="Wklej CSV lub JSON..."></textarea><div class="kl-cmp-row" style="margin-top:6px;"><button type="button" class="kl-cmp-btn kl-cmp-btn-gold" id="kl-cmp-parse">Wczytaj</button><span style="font-size:0.82rem;color:#ffd996;">${escapeHtml(pasteMsg)}</span></div></div>` : ''}
           <div class="kl-cmp-row">
-            <select id="kl-f-mode" class="kl-cmp-select"><option value="all" ${filterMode === 'all' ? 'selected' : ''}>Tryb: Wszystkie</option><option value="dichoptic" ${filterMode === 'dichoptic' ? 'selected' : ''}>👓 Tylko Okulary R/G</option><option value="forced_fusion" ${filterMode === 'forced_fusion' ? 'selected' : ''}>🧩 Wymuszona Fuzja (11 gier)</option><option value="patch" ${filterMode === 'patch' ? 'selected' : ''}>🩹 Tylko Matowa Taśma</option><option value="patch_pl" ${filterMode === 'patch_pl' ? 'selected' : ''}>🧠 Tylko PL (Taśma)</option><option value="patch_action" ${filterMode === 'patch_action' ? 'selected' : ''}>⚡ Tylko Akcja (Taśma)</option></select>
+            <select id="kl-f-mode" class="kl-cmp-select"><option value="all" ${filterMode === 'all' ? 'selected' : ''}>Tryb: Wszystkie</option><option value="dichoptic" ${filterMode === 'dichoptic' ? 'selected' : ''}>👓 Tylko Okulary R/G</option><option value="forced_fusion" ${filterMode === 'forced_fusion' ? 'selected' : ''}>🧩 Wymuszona Fuzja (14 gier)</option><option value="patch" ${filterMode === 'patch' ? 'selected' : ''}>🩹 Tylko Matowa Taśma</option><option value="patch_pl" ${filterMode === 'patch_pl' ? 'selected' : ''}>🧠 Tylko PL (Taśma)</option><option value="patch_action" ${filterMode === 'patch_action' ? 'selected' : ''}>⚡ Tylko Akcja (Taśma)</option></select>
             <select id="kl-f-dev" class="kl-cmp-select"><option value="all" ${filterDevice === 'all' ? 'selected' : ''}>Urz.: Wszystkie</option><option value="PC" ${filterDevice === 'PC' ? 'selected' : ''}>PC</option><option value="Dotyk" ${filterDevice === 'Dotyk' ? 'selected' : ''}>Dotyk</option></select>
             <select id="kl-f-time" class="kl-cmp-select"><option value="all" ${filterTime === 'all' ? 'selected' : ''}>Pora: Wszystkie</option><option value="rano" ${filterTime === 'rano' ? 'selected' : ''}>Rano</option><option value="popoludnie" ${filterTime === 'popoludnie' ? 'selected' : ''}>Popołudnie</option><option value="wieczor" ${filterTime === 'wieczor' ? 'selected' : ''}>Wieczór</option><option value="weekday" ${filterTime === 'weekday' ? 'selected' : ''}>Pon–Pt</option><option value="weekend" ${filterTime === 'weekend' ? 'selected' : ''}>Weekend</option></select>
             <select id="kl-f-pace" class="kl-cmp-select"><option value="all" ${filterPace === 'all' ? 'selected' : ''}>Tempo: Wszystkie</option><option value="reflex" ${filterPace === 'reflex' ? 'selected' : ''}>Refleks</option><option value="saccade" ${filterPace === 'saccade' ? 'selected' : ''}>Sakkady</option><option value="tactical" ${filterPace === 'tactical' ? 'selected' : ''}>Taktyczne</option></select>
@@ -1224,6 +1333,7 @@ export function renderCompareView(container, callbacks = {}) {
     container.querySelector('#kl-f-pace')?.addEventListener('change', (e) => { filterPace = e.target.value; render(); });
     container.querySelector('#kl-f-game')?.addEventListener('change', (e) => { filterGame = e.target.value; render(); });
     container.querySelector('#kl-f-win')?.addEventListener('change', (e) => { windowSize = Number(e.target.value) || 100; render(); });
+    container.querySelector('#kl-cmp-share')?.addEventListener('click', () => exportOptometristReportHtml(filtered));
     container.querySelector('#kl-cmp-pdf')?.addEventListener('click', () => printOptometristReport(filtered));
     container.querySelector('#kl-apply-adv')?.addEventListener('click', () => {
       const applyNow = async () => {

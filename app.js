@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v19.1: Płynny Multi-Device Sync Xiaomi 17 <-> Motorola Edge 30 Neo)
- * 33 czyste gry Canvas 2D (60 fps) + Lobby 2.5D HD + Katalog + Panel Rodzica + OTA
+ * Królestwo Leny — Główny router aplikacji (v19.4: 36 Modułów Klinicznych + Multi-Device Sync)
+ * 27 gier dichoptycznych R/G (w tym Stereo 3D DRDS, Wergencja Δ, Czytanie R/G) + 9 sterylnych badań PL
  */
 
 import {
@@ -30,9 +30,13 @@ import {
 } from './core/cloud.js';
 import { GAMES_CATALOG, loadGameModule } from './games/registry.js';
 
-export const APP_VERSION = 'v19.1';
+export const APP_VERSION = 'v19.4';
 const GYM_GAME_IDS = new Set(['catcher', 'starflight', 'hockey', 'breaker', 'fishing', 'racer', 'juggling', 'mole']);
-const FORCED_FUSION_IDS = new Set(['jumper', 'hockey', 'memory', 'pairs', 'sorter', 'maze', 'tetris', 'bridge', 'keylock', 'constellations', 'tictactoe']);
+const FORCED_FUSION_IDS = new Set([
+  'jumper', 'hockey', 'memory', 'pairs', 'sorter',
+  'maze', 'tetris', 'bridge', 'keylock', 'constellations', 'tictactoe',
+  'stereo_rds', 'vergence', 'reading_rg'
+]);
 const $ = (id) => document.getElementById(id);
 
 initOtaUpdater().catch(() => {});
@@ -68,6 +72,7 @@ function pickSystemGame(activeMode, pet, ui, cfg, gymOnly = false) {
       if (g.isPlGame) priority += (count === 0 ? 90 : (daysSince >= 5 ? 65 : 25));
     } else if (activeMode === 'dichoptic' && !gymOnly) {
       if (!playedFusionToday && FORCED_FUSION_IDS.has(g.id)) priority += 48;
+      if ((g.id === 'stereo_rds' || g.id === 'vergence' || g.id === 'reading_rg') && daysSince >= 3) priority += 24;
       if (count === 1 && daysSince >= 1) priority += 26;
       if (count === 0) priority += 12;
     }
