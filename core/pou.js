@@ -1,14 +1,13 @@
 /**
- * Królestwo Leny v14.0 — Ultra-czyste Lobby „Brawl Stars 2026 × Karty Pokémon”
- * Bez ELIKSIR i bez ARENA (klimat zmienia się sam z porą roku!)
- * Lewy bok: POSTACIE | KARTY | NAGRODY • Prawy bok: FOTKA • 6 Codziennych Wygranych • Karnet 50 progów
+ * Królestwo Leny v14.1 — Czyste Lobby „Brawl Stars 2026 × Karty Pokémon × Higiena Wzroku”
+ * Podpięte: 🏆 Aleja Pucharów | 🃏 Klaser 3D Holo | 📋 Misje | Karnet 50 | ☄️ Chaos Drop | 6 Wygranych ≥90%
  */
 
 import {
-  loadPetState, savePetState, openDailyMysteryBox, loadUiState,
+  loadPetState, savePetState, openDailyMysteryBox, loadUiState, loadParentConfig,
   saveRoomDecorPos, claimDailyWinReward, DROP_SHARDS_NEEDED
 } from './storage.js';
-import { getTotalTrophies } from './petstate.js';
+import { getTotalTrophies, getDailyLimitStatus, WIN_ACCURACY_MIN_PCT } from './petstate.js';
 import { DAILY_WIN_REWARDS } from './economy.js';
 import {
   getActiveHeroAndHelper, PAIR_TRICKS_CATALOG, RARITY_INFO,
@@ -16,6 +15,9 @@ import {
 } from './roster.js';
 import { getCardCollectionStats } from './pokemon_cards.js';
 import { openPokemonBinder } from './pokemon_binder.js';
+import { openTrophyRoad, getUnclaimedTrophyRoadCount } from './trophy_road.js';
+import { openQuestsHub, getUnclaimedQuestsCount } from './quests_hub.js';
+import { openChaosDropModal } from './chaos_drop.js';
 import { getMagicTreatById } from './needs.js';
 import { mountStage25D } from './stage_25d.js';
 import { mountWorld3D } from './three_world.js';
@@ -38,26 +40,21 @@ export const LEVEL_MILESTONES = Object.freeze([
   { level: 2, title: '⭐ +3 Odłamki + 25 💎 + 120 🪙', emeralds: 25, coins: 120, shards: 3, grantDrop: false },
   { level: 5, title: '🌟 Gwiezdny Drop + 40 💎 + 180 🪙', emeralds: 40, coins: 180, shards: 0, grantDrop: true },
   { level: 10, title: '🌟 Gwiezdny Drop + 80 💎 + 300 🪙', emeralds: 80, coins: 300, shards: 0, grantDrop: true },
-  { level: 20, title: '🌟 Epicki Drop + 150 💎 + 500 🪙', emeralds: 150, coins: 500, shards: 0, grantDrop: true },
-  { level: 30, title: '👑 Korona + Drop + 220 💎!', emeralds: 220, coins: 800, shards: 0, grantDrop: true, unlockItem: 'hat_crown' },
-  { level: 50, title: '🏆 Legenda Królestwa + 500 💎!', emeralds: 500, coins: 1500, shards: 0, grantDrop: true }
+  { level: 30, title: '👑 Korona + Drop + 220 💎!', emeralds: 220, coins: 800, shards: 0, grantDrop: true, unlockItem: 'hat_crown' }
 ]);
 
 export function getMasterTitle(level) {
   if (level >= 50) return '👑 Legenda Królestwa';
   if (level >= 30) return '💎 Strażniczka Emeraldów';
-  if (level >= 20) return '🏰 Księżniczka Fuzji';
   if (level >= 10) return '✨ Odkrywczyni Wysp';
-  if (level >= 5) return '⭐ Młoda Bohaterka';
   return '🌱 Mała Odkrywczyni';
 }
 
-// Automatyczny klimat areny według kalendarzowej pory roku!
 function getAutoSeasonalArenaTheme() {
-  const m = new Date().getMonth(); // 0=sty .. 11=gru
-  if (m >= 2 && m <= 7) return 'day';     // wiosna i lato
-  if (m >= 8 && m <= 10) return 'sunset'; // jesień
-  return 'night';                         // zima
+  const m = new Date().getMonth();
+  if (m >= 2 && m <= 7) return 'day';
+  if (m >= 8 && m <= 10) return 'sunset';
+  return 'night';
 }
 
 function syncCloudQuiet() { if (isCloudConfigured()) syncPetState().catch(() => {}); }
@@ -70,8 +67,13 @@ function ensureDailyWinsStyles() {
     .sc-dw-slot { appearance:none; width:22px; height:22px; border-radius:6px; border:1.5px solid #090d1f; background:#0d1738; display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0; }
     .sc-dw-slot.ready { background:linear-gradient(180deg,#63f56e,#16a335); animation:bsBobDrop 1.2s ease-in-out infinite; }
     .sc-dw-slot.done { background:#1e293b; opacity:0.65; }
-    .sc-dw-drop { appearance:none; display:inline-flex; align-items:center; gap:2px; height:22px; padding:0 6px; border-radius:6px; border:1.5px solid #090d1f; background:#141e42; color:#ffe866; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.64rem; cursor:pointer; }
+    .sc-dw-drop { appearance:none; display:inline-flex; align-items:center; gap:2px; height:22px; padding:0 6px; border-radius:6px; border:1.5px solid #090d1f; background:#141e42; color:#ffe866; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.64rem; cursor:pointer; white-space:nowrap; }
     .sc-dw-drop.ready { background:linear-gradient(180deg,#ff6ad5,#a818c7); color:#fff; animation:bsBobDrop 1.2s ease-in-out infinite; }
+    .sc-dw-drop.chaos { background:linear-gradient(180deg,#34d399,#047857); color:#fff; animation:bsBobDrop 1.1s ease-in-out infinite; }
+    .sc-dw-cap { font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.6rem; color:#86efac; padding:0 4px; white-space:nowrap; }
+    .bs-quests-mini { appearance:none; position:relative; height:52px; min-width:62px; padding:4px 8px; border-radius:11px; border:2px solid #090d1f; background:linear-gradient(180deg,#3b82f6,#1d4ed8); box-shadow:0 3.5px 0 #0e387a, inset 0 1.5px 0 rgba(255,255,255,.32); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:pointer; }
+    .bs-quests-mini:active { transform:translateY(2px); box-shadow:0 1px 0 #0e387a; }
+    .bs-dot { position:absolute; top:-6px; right:-6px; min-width:17px; height:17px; padding:0 4px; border-radius:999px; border:2px solid #090d1f; background:#22c55e; color:#fff; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.6rem; display:flex; align-items:center; justify-content:center; }
   `;
   document.head.appendChild(s);
 }
@@ -98,7 +100,7 @@ export function renderKingdomView(container, callbacks = {}) {
     window.clearTimeout(toastTimer);
     el.className = `bs-pair-toast show ${tone}`;
     el.textContent = text;
-    toastTimer = window.setTimeout(() => { el.classList.remove('show'); }, 2200);
+    toastTimer = window.setTimeout(() => { el.classList.remove('show'); }, 2400);
   }
 
   function handlePairTrickClick(trickId) {
@@ -110,24 +112,15 @@ export function renderKingdomView(container, callbacks = {}) {
     const dispName = getPairTrickDisplayName(trick, helperMeta);
 
     if (st.unlocked.includes(trickId)) {
-      hapticPou();
-      recordPairTrickPlayed(trickId);
-      tricksOpen = false;
+      hapticPou(); recordPairTrickPlayed(trickId); tricksOpen = false;
       syncCloudQuiet(); callbacks.onStateChanged?.(); renderHud();
       if (worldCtrl?.playPairTrick) worldCtrl.playPairTrick(trickId);
       else worldCtrl?.triggerTrick?.(trickId);
       return;
     }
-
     const res = unlockPairTrick(trickId);
-    if (!res.ok) {
-      hapticTap();
-      showPairToast(`🪙 Potrzeba ${trick.priceCoins} Monet!`, 'warn');
-      return;
-    }
-    hapticChest();
-    recordPairTrickPlayed(trickId);
-    tricksOpen = false;
+    if (!res.ok) { hapticTap(); showPairToast(`🪙 Potrzeba ${trick.priceCoins} Monet!`, 'warn'); return; }
+    hapticChest(); recordPairTrickPlayed(trickId); tricksOpen = false;
     syncCloudQuiet(); callbacks.onStateChanged?.(); renderHud();
     showPairToast(`${trick.ico} ODBLOKOWANO: ${dispName.toUpperCase()}!`, 'gold');
     if (worldCtrl?.playPairTrick) worldCtrl.playPairTrick(trickId);
@@ -148,29 +141,27 @@ export function renderKingdomView(container, callbacks = {}) {
           onGoHome: () => { resumeAllThreeViewports(); renderHud(); worldCtrl?.refreshRoster?.(); if (wardrobeMutated) worldCtrl?.triggerSkinShowcase(); }
         });
       },
-      onClose: ({ mutated }) => {
-        renderHud();
-        worldCtrl?.refreshRoster?.();
-        if (mutated || wardrobeMutated) worldCtrl?.triggerSkinShowcase();
-      }
+      onClose: ({ mutated }) => { renderHud(); worldCtrl?.refreshRoster?.(); if (mutated || wardrobeMutated) worldCtrl?.triggerSkinShowcase(); }
     });
   }
 
   function openCardsBinder() {
     hapticTap();
-    openPokemonBinder({
-      onChanged: () => { callbacks.onStateChanged?.(); renderHud(); },
-      onClose: () => { renderHud(); }
-    });
+    openPokemonBinder({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
   }
 
   function renderHud() {
     const pet = refreshPet();
     const ui = loadUiState();
+    const cfg = loadParentConfig();
     const gMode = ui.glassesMode || 'dichoptic';
+    const therapyMode = gMode === 'patch' ? 'patch' : 'dichoptic';
+    const limitSt = getDailyLimitStatus(pet, cfg, therapyMode);
     const card = getActivePlayerCard(pet);
     const { heroMeta, heroState, helperMeta } = getActiveHeroAndHelper(pet);
     const totalTrophies = getTotalTrophies(pet);
+    const trpReady = getUnclaimedTrophyRoadCount(pet);
+    const questReady = getUnclaimedQuestsCount(pet);
     const cardStats = getCardCollectionStats(pet);
 
     container.querySelector('#bs-profile').style.borderColor = card.frameObj.bd;
@@ -179,13 +170,13 @@ export function renderKingdomView(container, callbacks = {}) {
     container.querySelector('#bs-prof-sub').innerHTML = `${brawlIcon('star', 12)} POZ. ${pet.level} &bull; ${brawlIcon('bolt', 12)} MOC ${heroState.power}`;
 
     const trpEl = container.querySelector('#bs-trophies');
-    if (trpEl) trpEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">🏆 <span>${totalTrophies}</span></span>`;
+    if (trpEl) {
+      trpEl.style.position = 'relative';
+      trpEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">🏆 <span>${totalTrophies}</span></span>${trpReady > 0 ? `<span class="bs-dot">${trpReady}</span>` : ''}`;
+    }
 
     const streakEl = container.querySelector('#bs-streak');
-    if (streakEl) {
-      const days = pet.streakDays || 0;
-      streakEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;">🔥 ${days}</span>`;
-    }
+    if (streakEl) streakEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;">🔥 ${pet.streakDays || 0}</span>`;
 
     const ppNum = container.querySelector('#bs-pp-num');
     if ((pet.powerPoints || 0) !== displayedPp) { animateCountUp(ppNum, displayedPp, pet.powerPoints || 0); displayedPp = pet.powerPoints || 0; }
@@ -212,27 +203,21 @@ export function renderKingdomView(container, callbacks = {}) {
     leftSide.querySelector('#bs-btn-cards')?.addEventListener('click', openCardsBinder);
     leftSide.querySelector('#bs-btn-rewards')?.addEventListener('click', () => goRewards('tasks'));
 
-    // Prawy bok (ultra-czysto, bez ARENA!): tylko FOTKA
+    // Prawy bok (ultra-czysto): tylko FOTKA
     const rightSide = container.querySelector('#bs-side-right');
-    rightSide.innerHTML = `
-      <button type="button" class="bs-tile" id="bs-btn-photo"><span class="bs-tile-ico">${brawlIcon('camera', 26)}</span><span class="bs-tile-lbl bs-txt">FOTKA</span></button>`;
+    rightSide.innerHTML = `<button type="button" class="bs-tile" id="bs-btn-photo"><span class="bs-tile-ico">${brawlIcon('camera', 26)}</span><span class="bs-tile-lbl bs-txt">FOTKA</span></button>`;
     rightSide.querySelector('#bs-btn-photo')?.addEventListener('click', () => {
       hapticTap();
       const pt = getPairTricksState(loadPetState());
       openPhotoBoothModal({
         captureFn: () => worldCtrl?.captureSnapshotDataUrl?.(),
-        triggerPoseFn: () => {
-          if (worldCtrl?.playPairTrick) worldCtrl.playPairTrick(pt.active || 'duo_wave');
-          else worldCtrl?.triggerTrick?.('wink_heart');
-        }
+        triggerPoseFn: () => { if (worldCtrl?.playPairTrick) worldCtrl.playPairTrick(pt.active || 'duo_wave'); else worldCtrl?.triggerTrick?.('wink_heart'); }
       });
     });
 
-    // Wspólne Sztuczki Bohatera + Pomocnika pod guzikiem ✨
+    // Wspólne Sztuczki ✨
     const pairState = getPairTricksState(pet);
-    const canBuyNewTrick = PAIR_TRICKS_CATALOG.some(
-      (t) => !pairState.unlocked.includes(t.id) && (pet.coins || 0) >= t.priceCoins
-    );
+    const canBuyNewTrick = PAIR_TRICKS_CATALOG.some((t) => !pairState.unlocked.includes(t.id) && (pet.coins || 0) >= t.priceCoins);
     const tricksFab = container.querySelector('#bs-tricks-fab');
     if (tricksFab) {
       const prevTrickScroll = tricksFab.querySelector('.bs-tricks-fan')?.scrollLeft || 0;
@@ -241,47 +226,47 @@ export function renderKingdomView(container, callbacks = {}) {
         const isActive = owned && pairState.active === t.id;
         const canAfford = !owned && (pet.coins || 0) >= t.priceCoins;
         const rar = RARITY_INFO[t.rarity] || RARITY_INFO.starter;
-        const title = getPairTrickDisplayName(t, helperMeta);
-        return `
-          <button type="button" class="bs-ptrick-btn ${owned ? 'owned' : 'locked'} ${isActive ? 'active' : ''} ${canAfford ? 'afford' : ''}" data-pair-trick="${t.id}" style="--pt-col:${rar.col};" title="${title}">
-            ${!owned ? '<span class="bs-ptrick-lock">🔒</span>' : (isActive ? '<span class="bs-ptrick-dot">★</span>' : '')}
-            <span class="bs-ptrick-ico">${t.ico}</span>
-            ${owned
-              ? `<span class="bs-ptrick-lbl bs-txt">${t.useHelperAcc ? helperMeta.accName : t.shortName}</span>`
-              : `<span class="bs-ptrick-price">${brawlIcon('coin', 12)}<span>${t.priceCoins}</span></span>`}
-          </button>`;
+        return `<button type="button" class="bs-ptrick-btn ${owned ? 'owned' : 'locked'} ${isActive ? 'active' : ''} ${canAfford ? 'afford' : ''}" data-pair-trick="${t.id}" style="--pt-col:${rar.col};" title="${getPairTrickDisplayName(t, helperMeta)}">
+          ${!owned ? '<span class="bs-ptrick-lock">🔒</span>' : (isActive ? '<span class="bs-ptrick-dot">★</span>' : '')}
+          <span class="bs-ptrick-ico">${t.ico}</span>
+          ${owned ? `<span class="bs-ptrick-lbl bs-txt">${t.useHelperAcc ? helperMeta.accName : t.shortName}</span>` : `<span class="bs-ptrick-price">${brawlIcon('coin', 12)}<span>${t.priceCoins}</span></span>`}
+        </button>`;
       }).join('');
-
-      tricksFab.innerHTML = `
-        <button type="button" class="bs-trick-toggle ${tricksOpen ? 'open' : ''}" id="bs-trick-toggle" aria-label="Wspólne Sztuczki">
-          ${canBuyNewTrick && !tricksOpen ? '<span class="bs-trick-badge">+🪙</span>' : ''}
-          ${brawlIcon('trick', 22)}
-        </button>
-        <div class="bs-tricks-fan ${tricksOpen ? 'open' : ''}" id="bs-tricks-fan">${cardsHtml}</div>`;
-
-      const fanEl = tricksFab.querySelector('#bs-tricks-fan');
-      if (fanEl) fanEl.scrollLeft = prevTrickScroll;
+      tricksFab.innerHTML = `<button type="button" class="bs-trick-toggle ${tricksOpen ? 'open' : ''}" id="bs-trick-toggle" aria-label="Wspólne Sztuczki">${canBuyNewTrick && !tricksOpen ? '<span class="bs-trick-badge">+🪙</span>' : ''}${brawlIcon('trick', 22)}</button><div class="bs-tricks-fan ${tricksOpen ? 'open' : ''}" id="bs-tricks-fan">${cardsHtml}</div>`;
+      const fanEl = tricksFab.querySelector('#bs-tricks-fan'); if (fanEl) fanEl.scrollLeft = prevTrickScroll;
       tricksFab.querySelector('#bs-trick-toggle')?.addEventListener('click', () => { hapticTap(); tricksOpen = !tricksOpen; renderHud(); });
       tricksFab.querySelectorAll('[data-pair-trick]').forEach((b) => b.addEventListener('click', () => handlePairTrickClick(b.dataset.pairTrick)));
     }
 
-    // Dół lewo: Złoty Karnet Sezonowy (50 progów)
+    // Dół lewo: Złoty Karnet 50 + guzik MISJE (1:1 jak Brawl Stars!)
     const botLeft = container.querySelector('#bs-bot-left');
     const seaProg = getSeasonProgress(pet);
     const maxT = seaProg.maxTier || 50;
     botLeft.innerHTML = `
       <button type="button" class="bs-pass-card" id="bs-season-pass">
+        ${seaProg.unclaimedCount > 0 ? `<span class="bs-dot">${seaProg.unclaimedCount}</span>` : ''}
         <span class="bs-pass-ico">${brawlIcon('ticket', 34)}</span>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
           <span class="bs-txt" style="font-size:0.78rem;">KARNET ${seaProg.tier}/${maxT}</span>
-          <span class="bs-txt" style="font-size:0.74rem;color:${seaProg.unclaimedCount > 0 ? '#63f56e' : '#ffe84d'};">${seaProg.unclaimedCount > 0 ? `×${seaProg.unclaimedCount}!` : `${seaProg.pct}%`}</span>
+          <span class="bs-txt" style="font-size:0.74rem;color:${seaProg.unclaimedCount > 0 ? '#63f56e' : '#ffe84d'};">${seaProg.pct}%</span>
         </div>
         <div class="bs-pass-bar"><div class="bs-pass-fill" style="width:${seaProg.pct}%;"></div></div>
+      </button>
+      <button type="button" class="bs-quests-mini" id="bs-quests-btn">
+        ${questReady > 0 ? `<span class="bs-dot">${questReady}</span>` : ''}
+        <span style="font-size:1.1rem;line-height:1;">📋</span>
+        <span class="bs-txt" style="font-size:0.6rem;">MISJE</span>
       </button>`;
     botLeft.querySelector('#bs-season-pass')?.addEventListener('click', () => goRewards('season'));
+    botLeft.querySelector('#bs-quests-btn')?.addEventListener('click', () => {
+      hapticTap();
+      openQuestsHub({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
+    });
 
-    // 6 Codziennych Wygranych nad przyciskiem GRAJ + Drop
-    const nDrops = (pet.pendingDrops?.length || 0) + (pet.pendingChaosDrops?.length || 0);
+    // Nad GRAJ: 6 Wygranych (≥90%) + kolejka Drop/Chaos Drop + dzienny bezpiecznik czasu!
+    const nChaos = pet.pendingChaosDrops?.length || 0;
+    const nRegDrops = pet.pendingDrops?.length || 0;
+    const nAllDrops = nChaos + nRegDrops;
     const shards = pet.dropShards || 0;
     const winsToday = pet.daily?.winsToday || 0;
     const claimedWins = pet.daily?.winRewardsClaimed || [];
@@ -291,31 +276,34 @@ export function renderKingdomView(container, callbacks = {}) {
         const done = claimedWins.includes(rw.win);
         const ready = !done && winsToday >= rw.win;
         const ico = done ? '✓' : brawlIcon(rw.drop ? 'drop' : (rw.powerPoints && !rw.shards ? 'bolt' : 'coin'), 13);
-        return `<button type="button" class="sc-dw-slot ${done ? 'done' : (ready ? 'ready' : '')}" data-claim-dw="${rw.win}" title="Wygrana ${rw.win}/6: ${rw.label}">${done ? '<span style="color:#63f56e;font-weight:900;font-size:0.72rem;">✓</span>' : ico}</button>`;
+        return `<button type="button" class="sc-dw-slot ${done ? 'done' : (ready ? 'ready' : '')}" data-claim-dw="${rw.win}" title="Wygrana ${rw.win}/6 (≥${WIN_ACCURACY_MIN_PCT}%): ${rw.label}">${done ? '<span style="color:#63f56e;font-weight:900;font-size:0.72rem;">✓</span>' : ico}</button>`;
       }).join('');
-      dwStrip.innerHTML = `${slotsHtml}<button type="button" class="sc-dw-drop ${nDrops > 0 ? 'ready' : ''}" id="bs-drop-perch" aria-label="Gwiezdny Drop">${brawlIcon('drop', 13)}<span>${nDrops > 0 ? `×${nDrops}` : `${shards}/${DROP_SHARDS_NEEDED}`}</span></button>`;
+      const dropBtnHtml = nChaos > 0
+        ? `<button type="button" class="sc-dw-drop chaos" id="bs-drop-perch" title="Otwórz Chaos Drop!">☄️ ×${nChaos}</button>`
+        : `<button type="button" class="sc-dw-drop ${nRegDrops > 0 ? 'ready' : ''}" id="bs-drop-perch" aria-label="Gwiezdny Drop">${brawlIcon('drop', 13)}<span>${nRegDrops > 0 ? `×${nRegDrops}` : `${shards}/${DROP_SHARDS_NEEDED}`}</span></button>`;
+      const capTag = (gMode !== 'normal' && limitSt.reached)
+        ? `<span class="sc-dw-cap" title="Dzisiejszy limit ćwiczeń osiągnięty!">✅ ${Math.floor(limitSt.playedSec / 60)}m</span>`
+        : (gMode !== 'normal' ? `<span class="sc-dw-cap" style="color:#bae6fd;" title="Wygrane liczą się od ${WIN_ACCURACY_MIN_PCT}%">${Math.floor(limitSt.playedSec / 60)}/${limitSt.totalLimitMin}m</span>` : '');
+      dwStrip.innerHTML = `${slotsHtml}${dropBtnHtml}${capTag}`;
+
       dwStrip.querySelectorAll('[data-claim-dw]').forEach((btn) => btn.addEventListener('click', () => {
         const wNum = Number(btn.dataset.claimDw);
         const res = claimDailyWinReward(wNum);
-        if (!res) { hapticTap(); goRewards('tasks'); return; }
+        if (!res) { hapticTap(); showPairToast(`🎯 Wygrane liczą się od ≥${WIN_ACCURACY_MIN_PCT}% skuteczności!`, 'gold'); return; }
         hapticChest(); syncCloudQuiet(); callbacks.onStateChanged?.();
         const lines = [];
         if (res.reward.coins) lines.push(`🪙 +${res.reward.coins} Monet`);
         if (res.reward.powerPoints) lines.push(`⚡ +${res.reward.powerPoints} Punktów Mocy`);
         if (res.reward.seasonXp) lines.push(`🎟️ +${res.reward.seasonXp} XP Karnetu`);
-        if (res.dropReady) lines.unshift('🌟 WYKUTO GWIEZDNY DROP!');
+        if (res.dropReady) lines.unshift('🌟 +1 GWIEZDNY DROP!');
         else if (res.reward.shards) lines.push(`⭐ +${res.reward.shards} Odłamek Dropu`);
-        openRewardRevealModal({
-          title: `WYGRANA DNIA ${wNum}/6!`,
-          icon: res.reward.drop ? '🌟' : '🪙',
-          lines, shardsAfter: res.shardsAfter, dropReady: res.dropReady,
-          onClose: () => renderHud()
-        });
+        openRewardRevealModal({ title: `WYGRANA DNIA ${wNum}/6!`, icon: res.reward.drop ? '🌟' : '🪙', lines, shardsAfter: res.shardsAfter, dropReady: res.dropReady, onClose: () => renderHud() });
       }));
       dwStrip.querySelector('#bs-drop-perch')?.addEventListener('click', () => {
         hapticTap(); const p = loadPetState();
-        if ((p.pendingDrops?.length || 0) > 0) openStarDropModal({ onComplete: () => { callbacks.onStateChanged?.(); renderHud(); } });
-        else goRewards('tasks');
+        if ((p.pendingChaosDrops?.length || 0) > 0) openChaosDropModal({ onComplete: () => { callbacks.onStateChanged?.(); renderHud(); } });
+        else if ((p.pendingDrops?.length || 0) > 0) openStarDropModal({ onComplete: () => { callbacks.onStateChanged?.(); renderHud(); } });
+        else openQuestsHub({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
       });
     }
 
@@ -331,7 +319,7 @@ export function renderKingdomView(container, callbacks = {}) {
       <div class="bs-top">
         <div class="bs-top-l">
           <button type="button" class="bs-profile" id="bs-profile"><div class="bs-prof-av" id="bs-prof-av">👧</div><div class="bs-prof-meta"><span class="bs-prof-name bs-txt" id="bs-prof-name">LENA • PIORUN</span><span class="bs-prof-sub" id="bs-prof-sub" style="display:inline-flex;align-items:center;gap:4px;"></span></div></button>
-          <button type="button" class="bs-res" id="bs-trophies" title="Łączne pucharki" style="color:#ffe84d;">🏆 0</button>
+          <button type="button" class="bs-res" id="bs-trophies" title="Aleja Pucharów" style="color:#ffe84d;">🏆 0</button>
           <button type="button" class="bs-res" id="bs-streak" title="Seria dni">🔥 0</button>
         </div>
         <div class="bs-top-r">
@@ -389,8 +377,14 @@ export function renderKingdomView(container, callbacks = {}) {
 
   const openGlasses = () => { hapticTap(); openModeChoiceModal({ showCancel: true, onSelect: () => { callbacks.onStateChanged?.(); renderHud(); } }); };
   container.querySelector('#bs-profile')?.addEventListener('click', () => { hapticTap(); openPlayerCardEditor({ onSaved: () => { callbacks.onStateChanged?.(); renderHud(); } }); });
-  container.querySelector('#bs-trophies')?.addEventListener('click', () => goRewards('tasks'));
-  container.querySelector('#bs-streak')?.addEventListener('click', () => goRewards('tasks'));
+  container.querySelector('#bs-trophies')?.addEventListener('click', () => {
+    hapticTap();
+    openTrophyRoad({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
+  });
+  container.querySelector('#bs-streak')?.addEventListener('click', () => {
+    hapticTap();
+    openQuestsHub({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
+  });
   container.querySelector('#bs-glasses')?.addEventListener('click', openGlasses);
   container.querySelector('#bs-parent-btn')?.addEventListener('click', () => { hapticTap(); callbacks.onGoToParent?.(); });
   container.querySelector('#bs-play-btn')?.addEventListener('click', () => { hapticTap(); callbacks.onGoToGames?.(); });
