@@ -1,7 +1,7 @@
 {
-  "version": "14.0.46",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-14.0.46.zip",
-  "checksum": "2fa20157b95c39570db1736584af1218323a2952c42012bbf7ad0ec362f0a8e6",
-  "updatedAt": "2026-12-31T08:31:29Z",
-  "notes": "Update playercard.js"
+  "version": "14.0.48",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-14.0.48.zip",
+  "checksum": "0af4e2c77d1a196d59a8ae7a34d0dc6acc7692990089b8528dc81af5e3da1cc0",
+  "updatedAt": "2026-12-31T08:34:09Z",
+  "notes": "Update app.js"
 }
