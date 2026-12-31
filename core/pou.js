@@ -1,7 +1,7 @@
 /**
- * Królestwo Leny v15.0 — Ultra-czyste Lobby (1:1 Brawl Stars!)
- * Lewy: SKLEP | POSTACIE | KARTY • Prawy: PUSTY! • Góra: Profil (4 zakładki) | 🏆 Aleja | 🔥 Seria „?”
- * Dół: pełnoekranowy zimowy KARNET 50 + 📋 MISJE | 6 Wygranych ≥90% + Drop/Chaos + GRAJ
+ * Królestwo Leny v16.0 — ULTRA-HD Lobby (ZERO systemowych emoji — 100% wektory SVG Brawl Stars!)
+ * Lewy: SKLEP | POSTACIE | KARTY • Prawy: PUSTY • Góra: Profil | 🏆 Aleja | 🔥 Seria „?”
+ * Dół: pełnoekranowy zimowy KARNET 50 + MISJE | 6 Wygranych ≥90% + Drop/Chaos + GRAJ
  */
 
 import {
@@ -67,15 +67,15 @@ function ensureDailyWinsStyles() {
   s.textContent = `
     .sc-dw-strip { display:inline-flex; align-items:center; gap:3px; margin-bottom:-5px; margin-right:3px; z-index:8; padding:3px 5px; border-radius:9px; border:2px solid #090d1f; background:linear-gradient(180deg,#1d56d8,#0c2978); box-shadow:0 3px 0 #090d1f; }
     .sc-dw-slot { appearance:none; width:22px; height:22px; border-radius:6px; border:1.5px solid #090d1f; background:#0d1738; display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0; }
-    .sc-dw-slot.ready { background:linear-gradient(180deg,#63f56e,#16a335); animation:bsBobDrop 1.2s ease-in-out infinite; }
+    .sc-dw-slot.ready { background:linear-gradient(180deg,#5ef27c,#16a335); animation:bsBobDrop 1.2s ease-in-out infinite; }
     .sc-dw-slot.done { background:#1e293b; opacity:0.65; }
-    .sc-dw-drop { appearance:none; display:inline-flex; align-items:center; gap:2px; height:22px; padding:0 6px; border-radius:6px; border:1.5px solid #090d1f; background:#141e42; color:#ffe866; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.64rem; cursor:pointer; white-space:nowrap; }
+    .sc-dw-drop { appearance:none; display:inline-flex; align-items:center; gap:3px; height:22px; padding:0 6px; border-radius:6px; border:1.5px solid #090d1f; background:#141e42; color:#ffe866; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.64rem; cursor:pointer; white-space:nowrap; }
     .sc-dw-drop.ready { background:linear-gradient(180deg,#ff6ad5,#a818c7); color:#fff; animation:bsBobDrop 1.2s ease-in-out infinite; }
     .sc-dw-drop.chaos { background:linear-gradient(180deg,#34d399,#047857); color:#fff; animation:bsBobDrop 1.1s ease-in-out infinite; }
     .sc-dw-cap { font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.6rem; color:#86efac; padding:0 4px; white-space:nowrap; }
-    .bs-quests-mini { appearance:none; position:relative; height:52px; min-width:62px; padding:4px 8px; border-radius:11px; border:2px solid #090d1f; background:linear-gradient(180deg,#3b82f6,#1d4ed8); box-shadow:0 3.5px 0 #0e387a, inset 0 1.5px 0 rgba(255,255,255,.32); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:pointer; }
+    .bs-quests-mini { appearance:none; position:relative; height:52px; min-width:62px; padding:4px 8px; border-radius:11px; border:2px solid #090d1f; background:linear-gradient(180deg,#3b82f6,#1d4ed8); box-shadow:0 3.5px 0 #0e387a, inset 0 2px 0 rgba(255,255,255,.36); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; cursor:pointer; }
     .bs-quests-mini:active { transform:translateY(2px); box-shadow:0 1px 0 #0e387a; }
-    .bs-dot { position:absolute; top:-6px; right:-6px; min-width:17px; height:17px; padding:0 4px; border-radius:999px; border:2px solid #090d1f; background:#22c55e; color:#fff; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.6rem; display:flex; align-items:center; justify-content:center; }
+    .bs-dot { position:absolute; top:-6px; right:-6px; min-width:17px; height:17px; padding:0 4px; border-radius:999px; border:2px solid #090d1f; background:#22c55e; color:#fff; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.6rem; display:flex; align-items:center; justify-content:center; box-shadow:0 1.5px 0 #090d1f; }
   `;
   document.head.appendChild(s);
 }
@@ -119,10 +119,10 @@ export function renderKingdomView(container, callbacks = {}) {
       return;
     }
     const res = unlockPairTrick(trickId);
-    if (!res.ok) { hapticTap(); showPairToast(`🪙 Potrzeba ${trick.priceCoins} Monet!`, 'warn'); return; }
+    if (!res.ok) { hapticTap(); showPairToast(`Potrzeba ${trick.priceCoins} Monet!`, 'warn'); return; }
     hapticChest(); recordPairTrickPlayed(trickId); tricksOpen = false;
     syncCloudQuiet(); callbacks.onStateChanged?.(); renderHud();
-    showPairToast(`${trick.ico} ODBLOKOWANO: ${dispName.toUpperCase()}!`, 'gold');
+    showPairToast(`ODBLOKOWANO: ${dispName.toUpperCase()}!`, 'gold');
     if (worldCtrl?.playPairTrick) worldCtrl.playPairTrick(trickId);
     else worldCtrl?.triggerTrick?.(trickId);
   }
@@ -178,13 +178,13 @@ export function renderKingdomView(container, callbacks = {}) {
     const trpEl = container.querySelector('#bs-trophies');
     if (trpEl) {
       trpEl.style.position = 'relative';
-      trpEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">🏆 <span>${totalTrophies}</span></span>${trpReady > 0 ? `<span class="bs-dot">${trpReady}</span>` : ''}`;
+      trpEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${brawlIcon('trophy', 17)} <span>${totalTrophies}</span></span>${trpReady > 0 ? `<span class="bs-dot">${trpReady}</span>` : ''}`;
     }
 
     const streakEl = container.querySelector('#bs-streak');
     if (streakEl) {
       streakEl.style.position = 'relative';
-      streakEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;">🔥 ${pet.streakDays || 0}</span>${streakReady > 0 ? `<span class="bs-dot">${streakReady}</span>` : ''}`;
+      streakEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;">${brawlIcon('flame', 17)} <span>${pet.streakDays || 0}</span></span>${streakReady > 0 ? `<span class="bs-dot">${streakReady}</span>` : ''}`;
     }
 
     const ppNum = container.querySelector('#bs-pp-num');
@@ -202,12 +202,12 @@ export function renderKingdomView(container, callbacks = {}) {
     const glName = gMode === 'patch' ? 'patch' : (gMode === 'normal' ? 'glasses_normal' : 'glasses');
     container.querySelector('#bs-glasses span').innerHTML = brawlIcon(glName, 24);
 
-    // Lewy bok (tylko 3 kafelki): SKLEP | POSTACIE | KARTY
+    // Lewy bok (100% wektorowe ikony SVG Supercell, ZERO emoji!): SKLEP | POSTACIE | KARTY
     const leftSide = container.querySelector('#bs-side-left');
     leftSide.innerHTML = `
-      <button type="button" class="bs-tile" id="bs-btn-dailyshop">${freeShop ? '<span class="sc-ribbon-new">DARMO</span>' : ''}<span class="bs-tile-ico" style="font-size:1.35rem;line-height:1;">🛍️</span><span class="bs-tile-lbl bs-txt">SKLEP</span></button>
-      <button type="button" class="bs-tile accent-gold" id="bs-btn-shop"><span class="bs-tile-ico">${brawlIcon('card', 26)}</span><span class="bs-tile-lbl bs-txt">POSTACIE</span></button>
-      <button type="button" class="bs-tile" id="bs-btn-cards">${cardStats.unopenedPacks > 0 ? `<span class="sc-ribbon-new">${cardStats.unopenedPacks}</span>` : ''}<span class="bs-tile-ico" style="font-size:1.35rem;line-height:1;">🃏</span><span class="bs-tile-lbl bs-txt">KARTY</span></button>`;
+      <button type="button" class="bs-tile" id="bs-btn-dailyshop">${freeShop ? '<span class="sc-ribbon-new">DARMO</span>' : ''}<span class="bs-tile-ico">${brawlIcon('shop', 28)}</span><span class="bs-tile-lbl bs-txt">SKLEP</span></button>
+      <button type="button" class="bs-tile accent-gold" id="bs-btn-shop"><span class="bs-tile-ico">${brawlIcon('card', 28)}</span><span class="bs-tile-lbl bs-txt">POSTACIE</span></button>
+      <button type="button" class="bs-tile" id="bs-btn-cards">${cardStats.unopenedPacks > 0 ? `<span class="sc-ribbon-new">${cardStats.unopenedPacks}</span>` : ''}<span class="bs-tile-ico">${brawlIcon('pokecard', 28)}</span><span class="bs-tile-lbl bs-txt">KARTY</span></button>`;
     leftSide.querySelector('#bs-btn-dailyshop')?.addEventListener('click', () => {
       hapticTap();
       openDailyShop({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
@@ -215,7 +215,7 @@ export function renderKingdomView(container, callbacks = {}) {
     leftSide.querySelector('#bs-btn-shop')?.addEventListener('click', openFullWardrobe);
     leftSide.querySelector('#bs-btn-cards')?.addEventListener('click', openCardsBinder);
 
-    // Prawy bok całkowicie czysty (Fotka i Dyplom schowane w Profilu Gracza!)
+    // Prawy bok całkowicie czysty
     const rightSide = container.querySelector('#bs-side-right');
     if (rightSide) rightSide.innerHTML = '';
 
@@ -231,18 +231,18 @@ export function renderKingdomView(container, callbacks = {}) {
         const canAfford = !owned && (pet.coins || 0) >= t.priceCoins;
         const rar = RARITY_INFO[t.rarity] || RARITY_INFO.starter;
         return `<button type="button" class="bs-ptrick-btn ${owned ? 'owned' : 'locked'} ${isActive ? 'active' : ''} ${canAfford ? 'afford' : ''}" data-pair-trick="${t.id}" style="--pt-col:${rar.col};" title="${getPairTrickDisplayName(t, helperMeta)}">
-          ${!owned ? '<span class="bs-ptrick-lock">🔒</span>' : (isActive ? '<span class="bs-ptrick-dot">★</span>' : '')}
+          ${!owned ? `<span class="bs-ptrick-lock">${brawlIcon('lock', 12)}</span>` : (isActive ? '<span class="bs-ptrick-dot">★</span>' : '')}
           <span class="bs-ptrick-ico">${t.ico}</span>
           ${owned ? `<span class="bs-ptrick-lbl bs-txt">${t.useHelperAcc ? helperMeta.accName : t.shortName}</span>` : `<span class="bs-ptrick-price">${brawlIcon('coin', 12)}<span>${t.priceCoins}</span></span>`}
         </button>`;
       }).join('');
-      tricksFab.innerHTML = `<button type="button" class="bs-trick-toggle ${tricksOpen ? 'open' : ''}" id="bs-trick-toggle" aria-label="Wspólne Sztuczki">${canBuyNewTrick && !tricksOpen ? '<span class="bs-trick-badge">+🪙</span>' : ''}${brawlIcon('trick', 22)}</button><div class="bs-tricks-fan ${tricksOpen ? 'open' : ''}" id="bs-tricks-fan">${cardsHtml}</div>`;
+      tricksFab.innerHTML = `<button type="button" class="bs-trick-toggle ${tricksOpen ? 'open' : ''}" id="bs-trick-toggle" aria-label="Wspólne Sztuczki">${canBuyNewTrick && !tricksOpen ? '<span class="bs-trick-badge">+1</span>' : ''}${brawlIcon('trick', 22)}</button><div class="bs-tricks-fan ${tricksOpen ? 'open' : ''}" id="bs-tricks-fan">${cardsHtml}</div>`;
       const fanEl = tricksFab.querySelector('#bs-tricks-fan'); if (fanEl) fanEl.scrollLeft = prevTrickScroll;
       tricksFab.querySelector('#bs-trick-toggle')?.addEventListener('click', () => { hapticTap(); tricksOpen = !tricksOpen; renderHud(); });
       tricksFab.querySelectorAll('[data-pair-trick]').forEach((b) => b.addEventListener('click', () => handlePairTrickClick(b.dataset.pairTrick)));
     }
 
-    // Dół lewo: pełnoekranowy zimowy KARNET 50 + guzik MISJE
+    // Dół lewo: pełnoekranowy zimowy KARNET 50 + guzik MISJE (wektorowy SVG!)
     const botLeft = container.querySelector('#bs-bot-left');
     const seaProg = getSeasonProgress(pet);
     const maxT = seaProg.maxTier || 50;
@@ -252,14 +252,14 @@ export function renderKingdomView(container, callbacks = {}) {
         <span class="bs-pass-ico">${brawlIcon('ticket', 34)}</span>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
           <span class="bs-txt" style="font-size:0.78rem;">KARNET ${seaProg.tier}/${maxT}</span>
-          <span class="bs-txt" style="font-size:0.74rem;color:${seaProg.unclaimedCount > 0 ? '#63f56e' : '#ffe84d'};">${seaProg.pct}%</span>
+          <span class="bs-txt" style="font-size:0.74rem;color:${seaProg.unclaimedCount > 0 ? '#5ef27c' : '#ffe84d'};">${seaProg.pct}%</span>
         </div>
         <div class="bs-pass-bar"><div class="bs-pass-fill" style="width:${seaProg.pct}%;"></div></div>
       </button>
       <button type="button" class="bs-quests-mini" id="bs-quests-btn">
         ${questReady > 0 ? `<span class="bs-dot">${questReady}</span>` : ''}
-        <span style="font-size:1.1rem;line-height:1;">📋</span>
-        <span class="bs-txt" style="font-size:0.6rem;">MISJE</span>
+        ${brawlIcon('quests', 24)}
+        <span class="bs-txt" style="font-size:0.58rem;-webkit-text-stroke:0;">MISJE</span>
       </button>`;
     botLeft.querySelector('#bs-season-pass')?.addEventListener('click', openFullSeasonPass);
     botLeft.querySelector('#bs-quests-btn')?.addEventListener('click', () => {
@@ -267,7 +267,7 @@ export function renderKingdomView(container, callbacks = {}) {
       openQuestsHub({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
     });
 
-    // Nad GRAJ: 6 Wygranych (≥90%) + Drop / Chaos Drop + licznik czasu terapii
+    // Nad GRAJ: 6 Wygranych (≥90%) + wektorowy Drop / Chaos Drop + licznik czasu terapii
     const nChaos = pet.pendingChaosDrops?.length || 0;
     const nRegDrops = pet.pendingDrops?.length || 0;
     const shards = pet.dropShards || 0;
@@ -278,21 +278,21 @@ export function renderKingdomView(container, callbacks = {}) {
       const slotsHtml = DAILY_WIN_REWARDS.map((rw) => {
         const done = claimedWins.includes(rw.win);
         const ready = !done && winsToday >= rw.win;
-        const ico = done ? '✓' : brawlIcon(rw.drop ? 'drop' : (rw.powerPoints && !rw.shards ? 'bolt' : 'coin'), 13);
-        return `<button type="button" class="sc-dw-slot ${done ? 'done' : (ready ? 'ready' : '')}" data-claim-dw="${rw.win}" title="Wygrana ${rw.win}/6 (≥${WIN_ACCURACY_MIN_PCT}%): ${rw.label}">${done ? '<span style="color:#63f56e;font-weight:900;font-size:0.72rem;">✓</span>' : ico}</button>`;
+        const ico = done ? '✓' : brawlIcon(rw.drop ? 'drop' : (rw.powerPoints && !rw.shards ? 'power' : 'coin'), 14);
+        return `<button type="button" class="sc-dw-slot ${done ? 'done' : (ready ? 'ready' : '')}" data-claim-dw="${rw.win}" title="Wygrana ${rw.win}/6 (≥${WIN_ACCURACY_MIN_PCT}%): ${rw.label}">${done ? '<span style="color:#5ef27c;font-weight:900;font-size:0.72rem;">✓</span>' : ico}</button>`;
       }).join('');
       const dropBtnHtml = nChaos > 0
-        ? `<button type="button" class="sc-dw-drop chaos" id="bs-drop-perch" title="Otwórz Chaos Drop!">☄️ ×${nChaos}</button>`
-        : `<button type="button" class="sc-dw-drop ${nRegDrops > 0 ? 'ready' : ''}" id="bs-drop-perch" aria-label="Gwiezdny Drop">${brawlIcon('drop', 13)}<span>${nRegDrops > 0 ? `×${nRegDrops}` : `${shards}/${DROP_SHARDS_NEEDED}`}</span></button>`;
+        ? `<button type="button" class="sc-dw-drop chaos" id="bs-drop-perch" title="Otwórz Chaos Drop!">${brawlIcon('chaos', 15)}<span>×${nChaos}</span></button>`
+        : `<button type="button" class="sc-dw-drop ${nRegDrops > 0 ? 'ready' : ''}" id="bs-drop-perch" aria-label="Gwiezdny Drop">${brawlIcon('drop', 14)}<span>${nRegDrops > 0 ? `×${nRegDrops}` : `${shards}/${DROP_SHARDS_NEEDED}`}</span></button>`;
       const capTag = (gMode !== 'normal' && limitSt.reached)
-        ? `<span class="sc-dw-cap">✅ ${Math.floor(limitSt.playedSec / 60)}m</span>`
+        ? `<span class="sc-dw-cap">✓ ${Math.floor(limitSt.playedSec / 60)}m</span>`
         : (gMode !== 'normal' ? `<span class="sc-dw-cap" style="color:#bae6fd;">${Math.floor(limitSt.playedSec / 60)}/${limitSt.totalLimitMin}m</span>` : '');
       dwStrip.innerHTML = `${slotsHtml}${dropBtnHtml}${capTag}`;
 
       dwStrip.querySelectorAll('[data-claim-dw]').forEach((btn) => btn.addEventListener('click', () => {
         const wNum = Number(btn.dataset.claimDw);
         const res = claimDailyWinReward(wNum);
-        if (!res) { hapticTap(); showPairToast(`🎯 Wygrane liczą się od ≥${WIN_ACCURACY_MIN_PCT}% skuteczności!`, 'gold'); return; }
+        if (!res) { hapticTap(); showPairToast(`Wygrane liczą się od ≥${WIN_ACCURACY_MIN_PCT}% skuteczności!`, 'gold'); return; }
         hapticChest(); syncCloudQuiet(); callbacks.onStateChanged?.();
         const lines = [];
         if (res.reward.coins) lines.push(`🪙 +${res.reward.coins} Monet`);
@@ -322,11 +322,11 @@ export function renderKingdomView(container, callbacks = {}) {
       <div class="bs-top">
         <div class="bs-top-l">
           <button type="button" class="bs-profile" id="bs-profile"><div class="bs-prof-av" id="bs-prof-av">👧</div><div class="bs-prof-meta"><span class="bs-prof-name bs-txt" id="bs-prof-name">LENA • PIORUN</span><span class="bs-prof-sub" id="bs-prof-sub" style="display:inline-flex;align-items:center;gap:4px;"></span></div></button>
-          <button type="button" class="bs-res" id="bs-trophies" title="Aleja Pucharów" style="color:#ffe84d;">🏆 0</button>
-          <button type="button" class="bs-res" id="bs-streak" title="Seria dni i Niespodzianka Dnia">🔥 0</button>
+          <button type="button" class="bs-res" id="bs-trophies" title="Aleja Pucharów" style="color:#ffe84d;">${brawlIcon('trophy', 17)} 0</button>
+          <button type="button" class="bs-res" id="bs-streak" title="Seria dni i Niespodzianka Dnia">${brawlIcon('flame', 17)} 0</button>
         </div>
         <div class="bs-top-r">
-          <div class="bs-res" id="bs-pp" title="Punkty Mocy" style="color:#f0abfc;"><span style="display:inline-flex;align-items:center;gap:3px;">⚡ <span id="bs-pp-num">0</span></span></div>
+          <div class="bs-res" id="bs-pp" title="Punkty Mocy" style="color:#f5a3d4;"><span style="display:inline-flex;align-items:center;gap:3px;">${brawlIcon('power', 17)} <span id="bs-pp-num">0</span></span></div>
           <div class="bs-res" id="bs-coins" title="Monety"><span style="display:inline-flex;align-items:center;gap:4px;">${brawlIcon('coin', 17)} <span id="bs-coin-num">0</span></span></div>
           <div class="bs-res" id="bs-emeralds" title="Emeraldy"><span style="display:inline-flex;align-items:center;gap:4px;">${brawlIcon('gem', 17)} <span id="bs-em-num">0</span></span></div>
           <button type="button" class="bs-ico-sq gold" id="bs-glasses" aria-label="Okulary"><span>${brawlIcon('glasses', 24)}</span></button>
