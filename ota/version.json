@@ -1,7 +1,7 @@
 {
-  "version": "16.0.64",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-16.0.64.zip",
-  "checksum": "9fd89eb5725d1430bace7ee365cdfbe1664b0cc040a4f5c2a0fbd445ced2b96b",
-  "updatedAt": "2026-12-31T09:32:31Z",
-  "notes": "update"
+  "version": "17.0.65",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-17.0.65.zip",
+  "checksum": "2e4350a55ceceff95277e899108e36aa2862eca565c2c83282dbf716ea5f242e",
+  "updatedAt": "2026-12-31T09:35:08Z",
+  "notes": "Merge branch 'main' of https://github.com/nazarewiczkonrad-byte/krolestwo-leny"
 }
