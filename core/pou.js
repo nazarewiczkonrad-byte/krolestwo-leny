@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v14.1 — Czyste Lobby „Brawl Stars 2026 × Karty Pokémon × Higiena Wzroku”
- * Podpięte: 🏆 Aleja Pucharów | 🃏 Klaser 3D Holo | 📋 Misje | Karnet 50 | ☄️ Chaos Drop | 6 Wygranych ≥90%
+ * Królestwo Leny v14.2 — Czyste Lobby „Brawl Stars 2026 × Karty Pokémon × Higiena Wzroku”
+ * Lewy: SKLEP | POSTACIE | KARTY • Prawy: NAGRODY | FOTKA • 🏆 Aleja • 📋 Misje • Karnet 50 • 6 Wygranych ≥90%
  */
 
 import {
@@ -18,6 +18,7 @@ import { openPokemonBinder } from './pokemon_binder.js';
 import { openTrophyRoad, getUnclaimedTrophyRoadCount } from './trophy_road.js';
 import { openQuestsHub, getUnclaimedQuestsCount } from './quests_hub.js';
 import { openChaosDropModal } from './chaos_drop.js';
+import { openDailyShop, hasUnclaimedFreeShopGift } from './shop_daily.js';
 import { getMagicTreatById } from './needs.js';
 import { mountStage25D } from './stage_25d.js';
 import { mountWorld3D } from './three_world.js';
@@ -95,8 +96,7 @@ export function renderKingdomView(container, callbacks = {}) {
   const goRewards = (tab = 'tasks') => { hapticTap(); callbacks.onGoToRewards?.(tab); };
 
   function showPairToast(text, tone = 'gold') {
-    const el = container.querySelector('#bs-pair-toast');
-    if (!el) return;
+    const el = container.querySelector('#bs-pair-toast'); if (!el) return;
     window.clearTimeout(toastTimer);
     el.className = `bs-pair-toast show ${tone}`;
     el.textContent = text;
@@ -128,8 +128,7 @@ export function renderKingdomView(container, callbacks = {}) {
   }
 
   function openFullWardrobe() {
-    hapticTap();
-    let wardrobeMutated = false;
+    hapticTap(); let wardrobeMutated = false;
     openWardrobeGrid({
       room,
       onChanged: () => { wardrobeMutated = true; callbacks.onStateChanged?.(); },
@@ -163,6 +162,7 @@ export function renderKingdomView(container, callbacks = {}) {
     const trpReady = getUnclaimedTrophyRoadCount(pet);
     const questReady = getUnclaimedQuestsCount(pet);
     const cardStats = getCardCollectionStats(pet);
+    const freeShop = hasUnclaimedFreeShopGift(pet);
 
     container.querySelector('#bs-profile').style.borderColor = card.frameObj.bd;
     container.querySelector('#bs-prof-av').textContent = heroMeta.ico || card.avatar;
@@ -193,19 +193,25 @@ export function renderKingdomView(container, callbacks = {}) {
     const glName = gMode === 'patch' ? 'patch' : (gMode === 'normal' ? 'glasses_normal' : 'glasses');
     container.querySelector('#bs-glasses span').innerHTML = brawlIcon(glName, 24);
 
-    // Lewy bok (czysto 3 kafelki): POSTACIE | KARTY | NAGRODY
+    // Lewy bok (3 kafelki): SKLEP | POSTACIE | KARTY
     const leftSide = container.querySelector('#bs-side-left');
     leftSide.innerHTML = `
+      <button type="button" class="bs-tile" id="bs-btn-dailyshop">${freeShop ? '<span class="sc-ribbon-new">DARMO</span>' : ''}<span class="bs-tile-ico" style="font-size:1.35rem;line-height:1;">🛍️</span><span class="bs-tile-lbl bs-txt">SKLEP</span></button>
       <button type="button" class="bs-tile accent-gold" id="bs-btn-shop"><span class="bs-tile-ico">${brawlIcon('card', 26)}</span><span class="bs-tile-lbl bs-txt">POSTACIE</span></button>
-      <button type="button" class="bs-tile" id="bs-btn-cards">${cardStats.unopenedPacks > 0 ? `<span class="sc-ribbon-new">${cardStats.unopenedPacks}</span>` : ''}<span class="bs-tile-ico" style="font-size:1.35rem;line-height:1;">🃏</span><span class="bs-tile-lbl bs-txt">KARTY</span></button>
-      <button type="button" class="bs-tile" id="bs-btn-rewards"><span class="bs-tile-ico">${brawlIcon('quests', 26)}</span><span class="bs-tile-lbl bs-txt">NAGRODY</span></button>`;
+      <button type="button" class="bs-tile" id="bs-btn-cards">${cardStats.unopenedPacks > 0 ? `<span class="sc-ribbon-new">${cardStats.unopenedPacks}</span>` : ''}<span class="bs-tile-ico" style="font-size:1.35rem;line-height:1;">🃏</span><span class="bs-tile-lbl bs-txt">KARTY</span></button>`;
+    leftSide.querySelector('#bs-btn-dailyshop')?.addEventListener('click', () => {
+      hapticTap();
+      openDailyShop({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
+    });
     leftSide.querySelector('#bs-btn-shop')?.addEventListener('click', openFullWardrobe);
     leftSide.querySelector('#bs-btn-cards')?.addEventListener('click', openCardsBinder);
-    leftSide.querySelector('#bs-btn-rewards')?.addEventListener('click', () => goRewards('tasks'));
 
-    // Prawy bok (ultra-czysto): tylko FOTKA
+    // Prawy bok (2 kafelki): NAGRODY | FOTKA
     const rightSide = container.querySelector('#bs-side-right');
-    rightSide.innerHTML = `<button type="button" class="bs-tile" id="bs-btn-photo"><span class="bs-tile-ico">${brawlIcon('camera', 26)}</span><span class="bs-tile-lbl bs-txt">FOTKA</span></button>`;
+    rightSide.innerHTML = `
+      <button type="button" class="bs-tile" id="bs-btn-rewards"><span class="bs-tile-ico">${brawlIcon('quests', 26)}</span><span class="bs-tile-lbl bs-txt">NAGRODY</span></button>
+      <button type="button" class="bs-tile" id="bs-btn-photo"><span class="bs-tile-ico">${brawlIcon('camera', 26)}</span><span class="bs-tile-lbl bs-txt">FOTKA</span></button>`;
+    rightSide.querySelector('#bs-btn-rewards')?.addEventListener('click', () => goRewards('tasks'));
     rightSide.querySelector('#bs-btn-photo')?.addEventListener('click', () => {
       hapticTap();
       const pt = getPairTricksState(loadPetState());
@@ -238,7 +244,7 @@ export function renderKingdomView(container, callbacks = {}) {
       tricksFab.querySelectorAll('[data-pair-trick]').forEach((b) => b.addEventListener('click', () => handlePairTrickClick(b.dataset.pairTrick)));
     }
 
-    // Dół lewo: Złoty Karnet 50 + guzik MISJE (1:1 jak Brawl Stars!)
+    // Dół lewo: Złoty Karnet 50 + guzik MISJE
     const botLeft = container.querySelector('#bs-bot-left');
     const seaProg = getSeasonProgress(pet);
     const maxT = seaProg.maxTier || 50;
@@ -263,10 +269,9 @@ export function renderKingdomView(container, callbacks = {}) {
       openQuestsHub({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
     });
 
-    // Nad GRAJ: 6 Wygranych (≥90%) + kolejka Drop/Chaos Drop + dzienny bezpiecznik czasu!
+    // Nad GRAJ: 6 Wygranych (≥90%) + Drop / Chaos Drop + dzienny bezpiecznik czasu!
     const nChaos = pet.pendingChaosDrops?.length || 0;
     const nRegDrops = pet.pendingDrops?.length || 0;
-    const nAllDrops = nChaos + nRegDrops;
     const shards = pet.dropShards || 0;
     const winsToday = pet.daily?.winsToday || 0;
     const claimedWins = pet.daily?.winRewardsClaimed || [];
@@ -282,8 +287,8 @@ export function renderKingdomView(container, callbacks = {}) {
         ? `<button type="button" class="sc-dw-drop chaos" id="bs-drop-perch" title="Otwórz Chaos Drop!">☄️ ×${nChaos}</button>`
         : `<button type="button" class="sc-dw-drop ${nRegDrops > 0 ? 'ready' : ''}" id="bs-drop-perch" aria-label="Gwiezdny Drop">${brawlIcon('drop', 13)}<span>${nRegDrops > 0 ? `×${nRegDrops}` : `${shards}/${DROP_SHARDS_NEEDED}`}</span></button>`;
       const capTag = (gMode !== 'normal' && limitSt.reached)
-        ? `<span class="sc-dw-cap" title="Dzisiejszy limit ćwiczeń osiągnięty!">✅ ${Math.floor(limitSt.playedSec / 60)}m</span>`
-        : (gMode !== 'normal' ? `<span class="sc-dw-cap" style="color:#bae6fd;" title="Wygrane liczą się od ${WIN_ACCURACY_MIN_PCT}%">${Math.floor(limitSt.playedSec / 60)}/${limitSt.totalLimitMin}m</span>` : '');
+        ? `<span class="sc-dw-cap">✅ ${Math.floor(limitSt.playedSec / 60)}m</span>`
+        : (gMode !== 'normal' ? `<span class="sc-dw-cap" style="color:#bae6fd;">${Math.floor(limitSt.playedSec / 60)}/${limitSt.totalLimitMin}m</span>` : '');
       dwStrip.innerHTML = `${slotsHtml}${dropBtnHtml}${capTag}`;
 
       dwStrip.querySelectorAll('[data-claim-dw]').forEach((btn) => btn.addEventListener('click', () => {
@@ -378,12 +383,10 @@ export function renderKingdomView(container, callbacks = {}) {
   const openGlasses = () => { hapticTap(); openModeChoiceModal({ showCancel: true, onSelect: () => { callbacks.onStateChanged?.(); renderHud(); } }); };
   container.querySelector('#bs-profile')?.addEventListener('click', () => { hapticTap(); openPlayerCardEditor({ onSaved: () => { callbacks.onStateChanged?.(); renderHud(); } }); });
   container.querySelector('#bs-trophies')?.addEventListener('click', () => {
-    hapticTap();
-    openTrophyRoad({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
+    hapticTap(); openTrophyRoad({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
   });
   container.querySelector('#bs-streak')?.addEventListener('click', () => {
-    hapticTap();
-    openQuestsHub({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
+    hapticTap(); openQuestsHub({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
   });
   container.querySelector('#bs-glasses')?.addEventListener('click', openGlasses);
   container.querySelector('#bs-parent-btn')?.addEventListener('click', () => { hapticTap(); callbacks.onGoToParent?.(); });
