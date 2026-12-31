@@ -1,7 +1,7 @@
 {
-  "version": "16.0.60",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-16.0.60.zip",
-  "checksum": "f07248ce044126f45fea455f4a537b1285ee302fbb8a9b61fcef556ea36fd542",
-  "updatedAt": "2026-12-31T09:11:09Z",
-  "notes": "Update ota.yml"
+  "version": "16.0.61",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-16.0.61.zip",
+  "checksum": "a1a5bb44f9a113964ba6bc21b93432a58ad931da92feac0b1dbf950fdf414adf",
+  "updatedAt": "2026-12-31T09:14:14Z",
+  "notes": "Update brawl_ui.css"
 }
