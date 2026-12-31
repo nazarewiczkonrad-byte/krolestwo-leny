@@ -1,7 +1,7 @@
 {
-  "version": "14.0.38",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-14.0.38.zip",
-  "checksum": "b31f65a65dff5964112d5ba10299e21941d40d95e2e8b8332e334ffc51f3712e",
-  "updatedAt": "2026-12-31T00:04:46Z",
-  "notes": "Update pou.js"
+  "version": "14.0.40",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-14.0.40.zip",
+  "checksum": "54e08b6269177d84fa09f8a3cc532d25df6aaaad2d3579ad2566c4d2c54af673",
+  "updatedAt": "2026-12-31T00:07:29Z",
+  "notes": "Update victory_ui.js"
 }
