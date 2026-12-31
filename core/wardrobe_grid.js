@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v14.0 — Kolekcja „BOHATEROWIE & POMOCNICY” 1:1 jak „BRAWLERS”
- * Usunięta zakładka „Pokój & Arena” | Waluty: ⚡ Punkty Mocy + 🪙 Monety + 💎 Emeraldy | 🏆 Pucharki
+ * Królestwo Leny v18.2 — Kolekcja „BOHATEROWIE & POMOCNICY” 1:1 jak „BRAWLERS”
+ * Zero emoji na belkach i kafelkach — 100% ikon HD / wektorów SVG!
  */
 
 import { loadPetState, ROOM_DECOR_IDS } from './storage.js';
@@ -15,7 +15,6 @@ import { brawlIcon } from './brawl_icons.js';
 import { hapticTap } from './haptics.js';
 import { staggerCards } from './ui_juice.js';
 
-// Wsteczna kompatybilność dla starszych importów
 export const DECOR_META = Object.freeze({
   decor_pillow: { ico: '🛋️', name: 'Poduszka', price: 0, reqLvl: 1, rarity: 'common', desc: '' }
 });
@@ -58,6 +57,7 @@ function ensureWardrobeGridStyles() {
     .sc-bcard.eq { border-color:#ffe84d; box-shadow:0 0 0 2px #090d1f, 0 5px 0 #090d1f, 0 0 16px rgba(255,232,77,.6); }
     .sc-bcard.locked { opacity:0.86; }
     .sc-bcard-top { height:24px; background:#141634; border-bottom:2px solid #090d1f; display:flex; align-items:center; justify-content:space-between; padding:0 7px; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.64rem; color:#ffe866; text-transform:uppercase; }
+    .sc-bcard-top span { display:inline-flex; align-items:center; gap:3px; }
     .sc-bcard-art { position:relative; height:102px; display:flex; flex-direction:column; align-items:center; justify-content:center; overflow:hidden; }
     .sc-bcard-art::after { content:''; position:absolute; top:0; left:0; right:0; height:32%; background:rgba(255,255,255,.18); pointer-events:none; }
     .sc-bcard-ico { font-size:3rem; line-height:1; filter:drop-shadow(0 3px 0 rgba(9,13,31,.5)); z-index:1; }
@@ -65,7 +65,7 @@ function ensureWardrobeGridStyles() {
     .sc-bcard-img.ready { display:block; }
     .sc-bcard-name { position:absolute; bottom:3px; left:6px; right:6px; z-index:2; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.8rem; text-transform:uppercase; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-shadow:0 1.5px 0 #090d1f, 0 0 4px #090d1f; }
     .sc-bcard-trp { position:absolute; top:4px; left:6px; z-index:3; display:inline-flex; align-items:center; gap:3px; padding:1px 6px; border-radius:999px; background:rgba(9,13,31,.82); border:1.5px solid #090d1f; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.64rem; color:#ffe84d; }
-    .sc-bcard-foot { position:relative; height:29px; background:#1c1638; border-top:2px solid #090d1f; display:flex; align-items:center; justify-content:center; overflow:hidden; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.7rem; text-transform:uppercase; color:#fff; }
+    .sc-bcard-foot { position:relative; height:29px; background:#1c1638; border-top:2px solid #090d1f; display:flex; align-items:center; justify-content:center; gap:4px; overflow:hidden; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.7rem; text-transform:uppercase; color:#fff; }
     .sc-bcard-foot.green { background:linear-gradient(180deg,#5df25a,#159e33); text-shadow:0 1.5px 0 #090d1f; }
     .sc-bcard-foot.blue  { background:linear-gradient(180deg,#38bdf8,#0284c7); text-shadow:0 1.5px 0 #090d1f; }
     .sc-bcard-foot.gold  { background:linear-gradient(180deg,#ffe84d,#e88d12); color:#090d1f; }
@@ -139,17 +139,17 @@ export function openWardrobeGrid({ room = 'play', initialTab = 'heroes', onChang
       const ribbonTxt = canUnlock ? 'NOWY' : (hasRec ? 'REKORD' : (canUp ? 'ULEPSZ' : ''));
 
       const footHtml = isAct
-        ? `<div class="sc-bcard-foot blue">✓ AKTYWNY • MOC ${st.power}</div>`
+        ? `<div class="sc-bcard-foot blue">✓ AKTYWNY &bull; MOC ${st.power}</div>`
         : (st.unlocked
-          ? (canUp ? `<div class="sc-bcard-foot gold">⬆ ULEPSZ • MOC ${st.power}</div>` : `<div class="sc-bcard-foot green">WYBIERZ • MOC ${st.power}</div>`)
+          ? (canUp ? `<div class="sc-bcard-foot gold">▲ ULEPSZ &bull; MOC ${st.power}</div>` : `<div class="sc-bcard-foot green">WYBIERZ &bull; MOC ${st.power}</div>`)
           : (canUnlock
             ? `<div class="sc-bcard-foot green"><span class="sc-bcard-ptxt">${brawlIcon('gem', 14)} ODBLOKUJ ${c.unlockEmeralds}</span></div>`
             : `<div class="sc-bcard-foot"><div class="sc-bcard-pfill" style="width:${pct}%;"></div><span class="sc-bcard-ptxt">${brawlIcon('gem', 13)} ${pet.emeralds}/${c.unlockEmeralds}</span></div>`));
 
       return `<button type="button" class="sc-bcard ${isAct ? 'eq' : ''} ${st.unlocked ? '' : 'locked'}" data-char-group="${group}" data-char-id="${c.id}">
-        <div class="sc-bcard-top"><span style="color:${rk.rank.col};">${st.prestige ? '👑 PRESTIŻ' : rk.rank.label}</span><span style="color:${rar.col};">${rar.label}</span></div>
+        <div class="sc-bcard-top"><span style="color:${rk.rank.col};">${st.prestige ? `${brawlIcon('crown', 12)} PRESTIŻ` : rk.rank.label}</span><span style="color:${rar.col};">${rar.label}</span></div>
         <div class="sc-bcard-art ${rar.cls}">
-          <span class="sc-bcard-trp">🏆 ${st.trophies || 0}</span>
+          <span class="sc-bcard-trp">${brawlIcon('trophy', 13)} ${st.trophies || 0}</span>
           ${ribbonTxt ? `<span class="sc-bcard-new">${ribbonTxt}</span>` : ''}
           ${activeSkin?.img ? `<img class="sc-bcard-img" data-src-img="${escapeHtml(activeSkin.img)}" alt="${escapeHtml(c.name)}" draggable="false" />` : ''}
           <span class="sc-bcard-ico">${activeSkin?.ico || c.ico}</span>
@@ -171,15 +171,15 @@ export function openWardrobeGrid({ room = 'play', initialTab = 'heroes', onChang
         <button type="button" class="sc-wg-navbtn" id="sc-wg-back" aria-label="Wstecz">${brawlIcon('back', 22)}</button>
         <div class="sc-wg-title">POSTACIE <span>${titleCount}</span></div>
         <div class="sc-wg-currow">
-          <div class="sc-wg-gem pp">⚡ ${pet.powerPoints || 0}</div>
+          <div class="sc-wg-gem pp">${brawlIcon('power', 16)} ${pet.powerPoints || 0}</div>
           <div class="sc-wg-gem">${brawlIcon('coin', 16)} ${pet.coins || 0}</div>
           <div class="sc-wg-gem em">${brawlIcon('gem', 16)} ${pet.emeralds}</div>
           <button type="button" class="sc-wg-navbtn" id="sc-wg-home" aria-label="Wróć do Lobby">${brawlIcon('home', 20)}</button>
         </div>
       </div>
       <div class="sc-wg-tabs">
-        <button type="button" class="sc-wg-tab ${mainTab === 'heroes' ? 'active' : ''}" data-mtab="heroes">🧑 BOHATEROWIE (${hCnt.own}/${hCnt.tot})</button>
-        <button type="button" class="sc-wg-tab ${mainTab === 'helpers' ? 'active' : ''}" data-mtab="helpers">🐾 POMOCNICY (${pCnt.own}/${pCnt.tot})</button>
+        <button type="button" class="sc-wg-tab ${mainTab === 'heroes' ? 'active' : ''}" data-mtab="heroes">${brawlIcon('card', 16)} BOHATEROWIE (${hCnt.own}/${hCnt.tot})</button>
+        <button type="button" class="sc-wg-tab ${mainTab === 'helpers' ? 'active' : ''}" data-mtab="helpers">${brawlIcon('heart', 16)} POMOCNICY (${pCnt.own}/${pCnt.tot})</button>
       </div>
       <div class="sc-wg-body">${renderCharacterCards(pet, mainTab)}</div>`;
 

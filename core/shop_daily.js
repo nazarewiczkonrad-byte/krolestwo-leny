@@ -1,6 +1,7 @@
 /**
- * Królestwo Leny v18.0 — SKLEP DNIA (animowane tło + Booster Pikachu HD + holo Karta Dnia!)
- * 1 darmowy drobiazg dziennie + limitowane oferty 1x/dzień (natychmiastowe otwieranie Paczki!)
+ * Królestwo Leny v18.2 — SKLEP DNIA (animowane tło + Booster Pikachu HD + przesypywanie walut!)
+ * - Przy Monetach / Punktach Mocy: ZERO popupu! Od razu lecą do liczników u góry, a kafelek się wygasza!
+ * - Przy Paczce Kart: otwiera się OD RAZU!
  */
 
 import { loadPetState, savePetState, addPokemonPack } from './petstate.js';
@@ -13,6 +14,7 @@ import { brawlIcon } from './brawl_icons.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { hapticTap, hapticChest } from './haptics.js';
 import { openRewardRevealModal } from './drops.js';
+import { flyCurrencyBurst, animateCountUp } from './ui_juice.js';
 
 function escapeHtml(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -135,6 +137,7 @@ export function buyDailyShopOffer(offerId) {
   if (offer.currency === 'coins' && (pet.coins || 0) < offer.price) return { ok: false, reason: 'no_coins' };
   if (offer.currency === 'emeralds' && (pet.emeralds || 0) < offer.price) return { ok: false, reason: 'no_emeralds' };
 
+  const prev = { coins: pet.coins || 0, pp: pet.powerPoints || 0, emeralds: pet.emeralds || 0 };
   if (offer.currency === 'coins') pet.coins -= offer.price;
   if (offer.currency === 'emeralds') pet.emeralds -= offer.price;
   if (!pet.shopDaily.bought.includes(offer.id)) pet.shopDaily.bought.push(offer.id);
@@ -155,7 +158,7 @@ export function buyDailyShopOffer(offerId) {
     if (pulled) lines.push(`Nowa karta w Klaserze: ${pulled.card.name}!`);
   }
   if (isCloudConfigured()) syncPetState().catch(() => {});
-  return { ok: true, offer, lines, openPackNow, pet: loadPetState() };
+  return { ok: true, offer, lines, openPackNow, prev, pet: loadPetState() };
 }
 
 function buildSparklesHtml() {
@@ -184,7 +187,7 @@ function ensureShopStyles() {
     .sd-pill { display:inline-flex; align-items:center; gap:4px; height:30px; padding:0 9px; border-radius:8px; border:2px solid #090d1f; background:#101736; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.8rem; color:#ffe866; }
     .sd-pill.pp { color:#f5a3d4; } .sd-pill.em { color:#6ee7b7; }
     .sd-body { position:relative; z-index:2; flex:1 1 0%; overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch; display:flex; align-items:center; justify-content:center; gap:12px; padding:12px max(14px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left)); touch-action:pan-x; }
-    .sd-card { flex:0 0 158px; height:min(74vh, 254px); background:linear-gradient(180deg,#1e3a8a,#101d4a); border:2.5px solid var(--sd-col,#ffe84d); border-radius:15px; padding:10px 9px; box-shadow:0 5px 0 #090d1f; display:flex; flex-direction:column; align-items:center; justify-content:space-between; text-align:center; gap:6px; position:relative; }
+    .sd-card { flex:0 0 158px; height:min(74vh, 254px); background:linear-gradient(180deg,#1e3a8a,#101d4a); border:2.5px solid var(--sd-col,#ffe84d); border-radius:15px; padding:10px 9px; box-shadow:0 5px 0 #090d1f; display:flex; flex-direction:column; align-items:center; justify-content:space-between; text-align:center; gap:6px; position:relative; transition:opacity .28s ease, filter .28s ease; }
     .sd-card.free { background:linear-gradient(180deg,#15803d,#052e16); }
     .sd-card.pack { background:linear-gradient(180deg,#6d28d9,#2e1065); box-shadow:0 0 18px rgba(255,232,77,.35), 0 5px 0 #090d1f; }
     .sd-card.bought { opacity:.56; filter:saturate(.5); }
@@ -224,9 +227,9 @@ export function openDailyShop({ onChanged = null, onClose = null } = {}) {
         <button type="button" class="sd-navbtn" id="sd-back" aria-label="Wstecz">${brawlIcon('back', 20)}</button>
         <div class="sd-title">${brawlIcon('shop', 22)} SKLEP DNIA</div>
         <div class="sd-currow">
-          <div class="sd-pill pp">${brawlIcon('power', 15)} ${pet.powerPoints || 0}</div>
-          <div class="sd-pill">${brawlIcon('coin', 15)} ${pet.coins || 0}</div>
-          <div class="sd-pill em">${brawlIcon('gem', 15)} ${pet.emeralds || 0}</div>
+          <div class="sd-pill pp" id="sd-pill-pp">${brawlIcon('power', 15)} <span id="sd-val-pp">${pet.powerPoints || 0}</span></div>
+          <div class="sd-pill" id="sd-pill-coin">${brawlIcon('coin', 15)} <span id="sd-val-coin">${pet.coins || 0}</span></div>
+          <div class="sd-pill em" id="sd-pill-gem">${brawlIcon('gem', 15)} <span id="sd-val-gem">${pet.emeralds || 0}</span></div>
         </div>
       </div>
       <div class="sd-body">
@@ -268,6 +271,35 @@ export function openDailyShop({ onChanged = null, onClose = null } = {}) {
           onDone: () => { busy = false; onChanged?.(); render(); }
         });
         if (opened) return;
+      }
+
+      // Waluty: ZERO popupu! Przesypują się prosto do górnych liczników!
+      if (res.offer.reward.coins || res.offer.reward.pp) {
+        const cardEl = b.closest('.sd-card');
+        cardEl?.classList.add('bought');
+        cardEl?.querySelector('.sd-badge')?.remove();
+        b.disabled = true; b.textContent = '✓ ODEBRANO';
+
+        // Odśwież ewentualny koszt zakupu (np. -70 Monet / -20 Emeraldów)
+        const coinNum = overlay.querySelector('#sd-val-coin');
+        const gemNum = overlay.querySelector('#sd-val-gem');
+        const ppNum = overlay.querySelector('#sd-val-pp');
+        if (res.offer.currency === 'coins' && coinNum) coinNum.textContent = String(res.pet.coins);
+        if (res.offer.currency === 'emeralds' && gemNum) gemNum.textContent = String(res.pet.emeralds);
+
+        const isCoins = Boolean(res.offer.reward.coins);
+        const kind = isCoins ? 'coin' : 'power';
+        const toEl = overlay.querySelector(isCoins ? '#sd-pill-coin' : '#sd-pill-pp');
+        const numEl = isCoins ? coinNum : ppNum;
+        const prevVal = isCoins ? res.prev.coins : res.prev.pp;
+        const nextVal = isCoins ? res.pet.coins : res.pet.powerPoints;
+
+        flyCurrencyBurst({
+          fromEl: cardEl || b, toEl, kind, count: 9,
+          onArrived: () => animateCountUp(numEl, prevVal, nextVal),
+          onDone: () => { busy = false; render(); }
+        });
+        return;
       }
 
       openRewardRevealModal({

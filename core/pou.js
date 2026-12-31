@@ -1,7 +1,7 @@
 /**
- * Królestwo Leny v16.0 — ULTRA-HD Lobby (ZERO systemowych emoji — 100% wektory SVG Brawl Stars!)
- * Lewy: SKLEP | POSTACIE | KARTY • Prawy: PUSTY • Góra: Profil | 🏆 Aleja | 🔥 Seria „?”
- * Dół: pełnoekranowy zimowy KARNET 50 + MISJE | 6 Wygranych ≥90% + Drop/Chaos + GRAJ
+ * Królestwo Leny v18.2 — ULTRA-HD Lobby (ZERO systemowych emoji — 100% grafiki 2.5D HD i wektory!)
+ * - Wygrane Dnia (1..6): Monety/Moc przesypują się od razu do liczników, a Drop otwiera się 1 kliknięciem!
+ * - Złapana gwiazdka na arenie wystrzeliwuje rój Emeraldów do górnego licznika!
  */
 
 import {
@@ -25,7 +25,7 @@ import { getMagicTreatById } from './needs.js';
 import { mountStage25D } from './stage_25d.js';
 import { mountWorld3D } from './three_world.js';
 import { resumeAllThreeViewports } from './three_engine.js';
-import { openStarDropModal, openRewardRevealModal } from './drops.js';
+import { openStarDropModal } from './drops.js';
 import { getActivePlayerCard, openPlayerCardEditor } from './playercard.js';
 import { getSeasonProgress, openSeasonPassOverlay } from './season.js';
 import { openWardrobeGrid, SHOP_CATEGORIES, SHOP_ITEMS } from './wardrobe_grid.js';
@@ -34,7 +34,7 @@ import { brawlIcon } from './brawl_icons.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { openModeChoiceModal } from './modegate.js';
 import { hapticTap, hapticPou, hapticPurr, hapticChest } from './haptics.js';
-import { animateCountUp, flyTokensToTarget } from './ui_juice.js';
+import { animateCountUp, flyTokensToTarget, flyCurrencyBurst } from './ui_juice.js';
 
 export { SHOP_CATEGORIES, SHOP_ITEMS };
 
@@ -202,12 +202,12 @@ export function renderKingdomView(container, callbacks = {}) {
     const glName = gMode === 'patch' ? 'patch' : (gMode === 'normal' ? 'glasses_normal' : 'glasses');
     container.querySelector('#bs-glasses span').innerHTML = brawlIcon(glName, 24);
 
-    // Lewy bok (100% wektorowe ikony SVG Supercell, ZERO emoji!): SKLEP | POSTACIE | KARTY
+    // Lewy bok: SKLEP | POSTACIE | KARTY
     const leftSide = container.querySelector('#bs-side-left');
     leftSide.innerHTML = `
-      <button type="button" class="bs-tile" id="bs-btn-dailyshop">${freeShop ? '<span class="sc-ribbon-new">DARMO</span>' : ''}<span class="bs-tile-ico">${brawlIcon('shop', 28)}</span><span class="bs-tile-lbl bs-txt">SKLEP</span></button>
-      <button type="button" class="bs-tile accent-gold" id="bs-btn-shop"><span class="bs-tile-ico">${brawlIcon('card', 28)}</span><span class="bs-tile-lbl bs-txt">POSTACIE</span></button>
-      <button type="button" class="bs-tile" id="bs-btn-cards">${cardStats.unopenedPacks > 0 ? `<span class="sc-ribbon-new">${cardStats.unopenedPacks}</span>` : ''}<span class="bs-tile-ico">${brawlIcon('pokecard', 28)}</span><span class="bs-tile-lbl bs-txt">KARTY</span></button>`;
+      <button type="button" class="bs-tile" id="bs-btn-dailyshop">${freeShop ? '<span class="sc-ribbon-new">DARMO</span>' : ''}<span class="bs-tile-ico">${brawlIcon('shop', 30)}</span><span class="bs-tile-lbl bs-txt">SKLEP</span></button>
+      <button type="button" class="bs-tile accent-gold" id="bs-btn-shop"><span class="bs-tile-ico">${brawlIcon('card', 30)}</span><span class="bs-tile-lbl bs-txt">POSTACIE</span></button>
+      <button type="button" class="bs-tile" id="bs-btn-cards">${cardStats.unopenedPacks > 0 ? `<span class="sc-ribbon-new">${cardStats.unopenedPacks}</span>` : ''}<span class="bs-tile-ico">${brawlIcon('pokecard', 30)}</span><span class="bs-tile-lbl bs-txt">KARTY</span></button>`;
     leftSide.querySelector('#bs-btn-dailyshop')?.addEventListener('click', () => {
       hapticTap();
       openDailyShop({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
@@ -215,11 +215,10 @@ export function renderKingdomView(container, callbacks = {}) {
     leftSide.querySelector('#bs-btn-shop')?.addEventListener('click', openFullWardrobe);
     leftSide.querySelector('#bs-btn-cards')?.addEventListener('click', openCardsBinder);
 
-    // Prawy bok całkowicie czysty
     const rightSide = container.querySelector('#bs-side-right');
     if (rightSide) rightSide.innerHTML = '';
 
-    // Wspólne Sztuczki ✨
+    // Wspólne Sztuczki
     const pairState = getPairTricksState(pet);
     const canBuyNewTrick = PAIR_TRICKS_CATALOG.some((t) => !pairState.unlocked.includes(t.id) && (pet.coins || 0) >= t.priceCoins);
     const tricksFab = container.querySelector('#bs-tricks-fab');
@@ -242,7 +241,7 @@ export function renderKingdomView(container, callbacks = {}) {
       tricksFab.querySelectorAll('[data-pair-trick]').forEach((b) => b.addEventListener('click', () => handlePairTrickClick(b.dataset.pairTrick)));
     }
 
-    // Dół lewo: pełnoekranowy zimowy KARNET 50 + guzik MISJE (wektorowy SVG!)
+    // Dół lewo: KARNET 50 + MISJE
     const botLeft = container.querySelector('#bs-bot-left');
     const seaProg = getSeasonProgress(pet);
     const maxT = seaProg.maxTier || 50;
@@ -267,7 +266,7 @@ export function renderKingdomView(container, callbacks = {}) {
       openQuestsHub({ onChanged: () => { callbacks.onStateChanged?.(); renderHud(); }, onClose: () => renderHud() });
     });
 
-    // Nad GRAJ: 6 Wygranych (≥90%) + wektorowy Drop / Chaos Drop + licznik czasu terapii
+    // Nad GRAJ: 6 Wygranych (≥90%) + Drop / Chaos Drop + licznik czasu terapii
     const nChaos = pet.pendingChaosDrops?.length || 0;
     const nRegDrops = pet.pendingDrops?.length || 0;
     const shards = pet.dropShards || 0;
@@ -278,12 +277,12 @@ export function renderKingdomView(container, callbacks = {}) {
       const slotsHtml = DAILY_WIN_REWARDS.map((rw) => {
         const done = claimedWins.includes(rw.win);
         const ready = !done && winsToday >= rw.win;
-        const ico = done ? '✓' : brawlIcon(rw.drop ? 'drop' : (rw.powerPoints && !rw.shards ? 'power' : 'coin'), 14);
+        const ico = done ? '✓' : brawlIcon(rw.drop ? 'drop' : (rw.powerPoints ? 'power' : 'coin'), 15);
         return `<button type="button" class="sc-dw-slot ${done ? 'done' : (ready ? 'ready' : '')}" data-claim-dw="${rw.win}" title="Wygrana ${rw.win}/6 (≥${WIN_ACCURACY_MIN_PCT}%): ${rw.label}">${done ? '<span style="color:#5ef27c;font-weight:900;font-size:0.72rem;">✓</span>' : ico}</button>`;
       }).join('');
       const dropBtnHtml = nChaos > 0
-        ? `<button type="button" class="sc-dw-drop chaos" id="bs-drop-perch" title="Otwórz Chaos Drop!">${brawlIcon('chaos', 15)}<span>×${nChaos}</span></button>`
-        : `<button type="button" class="sc-dw-drop ${nRegDrops > 0 ? 'ready' : ''}" id="bs-drop-perch" aria-label="Gwiezdny Drop">${brawlIcon('drop', 14)}<span>${nRegDrops > 0 ? `×${nRegDrops}` : `${shards}/${DROP_SHARDS_NEEDED}`}</span></button>`;
+        ? `<button type="button" class="sc-dw-drop chaos" id="bs-drop-perch" title="Otwórz Chaos Drop!">${brawlIcon('chaos', 16)}<span>×${nChaos}</span></button>`
+        : `<button type="button" class="sc-dw-drop ${nRegDrops > 0 ? 'ready' : ''}" id="bs-drop-perch" aria-label="Gwiezdny Drop">${brawlIcon('drop', 16)}<span>${nRegDrops > 0 ? `×${nRegDrops}` : `${shards}/${DROP_SHARDS_NEEDED}`}</span></button>`;
       const capTag = (gMode !== 'normal' && limitSt.reached)
         ? `<span class="sc-dw-cap">✓ ${Math.floor(limitSt.playedSec / 60)}m</span>`
         : (gMode !== 'normal' ? `<span class="sc-dw-cap" style="color:#bae6fd;">${Math.floor(limitSt.playedSec / 60)}/${limitSt.totalLimitMin}m</span>` : '');
@@ -291,17 +290,25 @@ export function renderKingdomView(container, callbacks = {}) {
 
       dwStrip.querySelectorAll('[data-claim-dw]').forEach((btn) => btn.addEventListener('click', () => {
         const wNum = Number(btn.dataset.claimDw);
+        const rect = btn.getBoundingClientRect();
+        const originStub = { getBoundingClientRect: () => rect };
         const res = claimDailyWinReward(wNum);
         if (!res) { hapticTap(); showPairToast(`Wygrane liczą się od ≥${WIN_ACCURACY_MIN_PCT}% skuteczności!`, 'gold'); return; }
         hapticChest(); syncCloudQuiet(); callbacks.onStateChanged?.();
-        const lines = [];
-        if (res.reward.coins) lines.push(`🪙 +${res.reward.coins} Monet`);
-        if (res.reward.powerPoints) lines.push(`⚡ +${res.reward.powerPoints} Punktów Mocy`);
-        if (res.reward.seasonXp) lines.push(`🎟️ +${res.reward.seasonXp} XP Karnetu`);
-        if (res.dropReady) lines.unshift('🌟 +1 GWIEZDNY DROP!');
-        else if (res.reward.shards) lines.push(`⭐ +${res.reward.shards} Odłamek Dropu`);
-        openRewardRevealModal({ title: `WYGRANA DNIA ${wNum}/6!`, icon: res.reward.drop ? '🌟' : '🪙', lines, shardsAfter: res.shardsAfter, dropReady: res.dropReady, onClose: () => renderHud() });
+
+        if (res.reward.drop) {
+          renderHud();
+          openStarDropModal({ onComplete: () => { callbacks.onStateChanged?.(); renderHud(); } });
+          return;
+        }
+
+        // Waluta z Wygranej Dnia: ZERO popupu! Rój ikon leci prosto do górnego licznika!
+        const kind = res.reward.coins ? 'coin' : 'power';
+        const toEl = container.querySelector(res.reward.coins ? '#bs-coins' : '#bs-pp');
+        flyCurrencyBurst({ fromEl: originStub, toEl, kind, count: 7 });
+        renderHud();
       }));
+
       dwStrip.querySelector('#bs-drop-perch')?.addEventListener('click', () => {
         hapticTap(); const p = loadPetState();
         if ((p.pendingChaosDrops?.length || 0) > 0) openChaosDropModal({ onComplete: () => { callbacks.onStateChanged?.(); renderHud(); } });
@@ -361,11 +368,15 @@ export function renderKingdomView(container, callbacks = {}) {
     onMysteryBoxTap: () => {
       const res = openDailyMysteryBox(); if (!res) return;
       hapticChest(); worldCtrl?.triggerBoxOpen(getMagicTreatById(res.treatId)?.badge || '🧁');
-      flyTokensToTarget({ toEl: container.querySelector('#bs-emeralds'), icon: '💎', count: 5 });
+      flyTokensToTarget({ toEl: container.querySelector('#bs-emeralds'), icon: '💎', count: 6 });
       syncCloudQuiet(); callbacks.onStateChanged?.(); renderHud();
     },
     onOpenCollection: () => openCardsBinder(),
-    onStarCatch: () => { const p = loadPetState(); p.emeralds += 3; savePetState(p, true); hapticChest(); syncCloudQuiet(); callbacks.onStateChanged?.(); renderHud(); },
+    onStarCatch: () => {
+      const p = loadPetState(); p.emeralds += 3; savePetState(p, true); hapticChest();
+      flyCurrencyBurst({ toEl: container.querySelector('#bs-emeralds'), kind: 'gem', count: 5 });
+      syncCloudQuiet(); callbacks.onStateChanged?.(); renderHud();
+    },
     onDecorMoved: (id, rm, xPct, yPct) => { saveRoomDecorPos(id, rm, xPct, yPct); hapticTap(); syncCloudQuiet(); }
   };
 

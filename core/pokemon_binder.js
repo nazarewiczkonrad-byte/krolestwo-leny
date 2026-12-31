@@ -1,8 +1,8 @@
 /**
- * Królestwo Leny v18.2 — Klaser 120 Kart Pokémon + ZESTAWY + Akrylowa Gablotka na 4 Śruby!
- * - Prawdziwy Booster pack_booster.png + obie karty obok siebie jako rewersy card_back.png!
- * - Obrót 3D + holo-ujawnienie + ziarnisty brokat (sparkle foil grain) jak Mega ex!
- * - Nowa zakładka ZESTAWY z 1 czystą nagrodą i natychmiastowym otwieraniem!
+ * Królestwo Leny v18.3 — Klaser 120 Kart Pokémon + ZESTAWY + Akrylowa Gablotka na 4 Śruby!
+ * - Animowane tło ze świetlistymi iskrami (pkt 2 z B)
+ * - Przy Monetach / Emeraldach w ZESTAWACH: ZERO popupu! Rój ikon leci prosto do liczników u góry!
+ * - Booster Pikachu -> 2 rewersy obok siebie -> obrót 3D + holo-ujawnienie + ziarnisty brokat!
  */
 
 import { loadPetState } from './petstate.js';
@@ -16,6 +16,7 @@ import { pauseAllThreeViewports, resumeAllThreeViewports } from './three_engine.
 import { brawlIcon } from './brawl_icons.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { hapticTap, hapticPou, hapticChest, hapticDropUpgrade } from './haptics.js';
+import { flyCurrencyBurst, animateCountUp } from './ui_juice.js';
 
 const CARD_BACK_IMG = './assets/ui/card_back.png';
 const RAW_SP_PATHS = Object.freeze({
@@ -67,24 +68,40 @@ function getHighestRarityMeta(pulledList) {
   return { id: best, rank: RARITY_RANK[best] ?? 0, meta: getPokemonRarityMeta(best) };
 }
 
+function buildBinderSparklesHtml() {
+  return Array.from({ length: 18 }, (_, i) => {
+    const left = (i * 5.6 + (i % 3) * 2.3) % 98;
+    const dur = 8 + (i % 5) * 2.1;
+    const delay = -((i * 1.4) % 9);
+    const size = 9 + (i % 3) * 4;
+    return `<span class="pb-bg-spk" style="left:${left.toFixed(1)}%;font-size:${size}px;animation-duration:${dur.toFixed(1)}s;animation-delay:${delay.toFixed(1)}s;">${i % 2 === 0 ? '✦' : '★'}</span>`;
+  }).join('');
+}
+
 function ensureBinderStyles() {
   const old = document.getElementById('kl-pb-styles');
   if (old) old.remove();
   const s = document.createElement('style'); s.id = 'kl-pb-styles';
   s.textContent = `
     .pb-ov { position:fixed; inset:0; z-index:10040; display:flex; flex-direction:column; color:#fff; background:radial-gradient(circle at 50% 18%, #2e1b6e 0%, #141740 58%, #090d24 100%); overflow:hidden; }
-    .pb-top { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left)); background:#0c112e; border-bottom:2.5px solid #090d1f; }
-    .pb-navbtn { appearance:none; width:40px; height:34px; border-radius:9px; border:2px solid #090d1f; background:linear-gradient(180deg,#3b66d4,#1d3b91); box-shadow:0 2.5px 0 #090d1f; display:flex; align-items:center; justify-content:center; cursor:pointer; }
-    .pb-title { font-family:var(--sc-font,system-ui); font-weight:800; font-size:1.02rem; text-transform:uppercase; color:#fff; display:inline-flex; align-items:center; gap:7px; white-space:nowrap; }
+    .pb-bg-fx { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:0; }
+    .pb-bg-spk { position:absolute; bottom:-24px; color:rgba(196,181,253,.38); text-shadow:0 0 8px rgba(139,92,246,.6); animation:pbRise linear infinite; }
+    @keyframes pbRise { 0%{transform:translateY(0) scale(.6);opacity:0} 18%{opacity:.78} 85%{opacity:.45} 100%{transform:translateY(-112vh) scale(1.1);opacity:0} }
+    .pb-top { position:relative; z-index:3; flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left)); background:rgba(12,17,46,.94); border-bottom:2.5px solid #090d1f; }
+    .pb-navbtn { appearance:none; width:40px; height:34px; border-radius:9px; border:2px solid #090d1f; background:linear-gradient(180deg,#3b66d4,#1d3b91); box-shadow:0 2.5px 0 #090d1f; display:flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0; }
+    .pb-title { font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.96rem; text-transform:uppercase; color:#fff; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
     .pb-title span { color:#ffe84d; }
+    .pb-currow { display:flex; align-items:center; gap:5px; }
+    .pb-pill { display:inline-flex; align-items:center; gap:3px; height:28px; padding:0 8px; border-radius:8px; border:2px solid #090d1f; background:#101736; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.74rem; color:#ffe866; }
+    .pb-pill.em { color:#6ee7b7; }
     .pb-pack-btn { appearance:none; display:inline-flex; align-items:center; gap:5px; height:34px; padding:0 11px; border-radius:10px; border:2px solid #090d1f; background:linear-gradient(180deg,#ffe84d,#e88d12); color:#1a1002; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.76rem; box-shadow:0 2.5px 0 #7c3b04; cursor:pointer; white-space:nowrap; }
     .pb-pack-btn img { height:24px; width:auto; object-fit:contain; }
     .pb-pack-btn:disabled { opacity:.5; cursor:default; }
-    .pb-tabs { flex:0 0 auto; display:flex; justify-content:center; gap:6px; padding:6px 10px 4px; overflow-x:auto; touch-action:pan-x; }
+    .pb-tabs { position:relative; z-index:2; flex:0 0 auto; display:flex; justify-content:center; gap:6px; padding:6px 10px 4px; overflow-x:auto; touch-action:pan-x; }
     .pb-tab { appearance:none; flex-shrink:0; position:relative; border:2px solid #090d1f; border-radius:9px; padding:4px 10px; background:#192154; color:#dce6ff; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.7rem; cursor:pointer; box-shadow:0 2px 0 #090d1f; white-space:nowrap; }
     .pb-tab.active { background:linear-gradient(180deg,#ffe84d,#f59e0b); color:#090d1f; }
     .pb-tab-dot { display:inline-flex; align-items:center; justify-content:center; min-width:15px; height:15px; margin-left:4px; padding:0 3px; border-radius:999px; background:#22c55e; color:#052e16; font-size:0.58rem; font-weight:900; }
-    .pb-body { flex:1 1 0%; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:8px max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
+    .pb-body { position:relative; z-index:2; flex:1 1 0%; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:8px max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
     .pb-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(102px,1fr)); gap:9px; max-width:1060px; margin:0 auto; }
     .pb-slot { appearance:none; position:relative; aspect-ratio:63/88; border-radius:10px; border:2.5px solid #090d1f; background:#111633; padding:0; overflow:hidden; cursor:pointer; box-shadow:0 3.5px 0 #090d1f; }
     .pb-slot:active { transform:scale(0.96); }
@@ -106,9 +123,9 @@ function ensureBinderStyles() {
     .pb-slot-pin { position:absolute; top:3px; left:3px; z-index:3; background:#090d1f; border-radius:6px; padding:0 3px; font-size:0.6rem; }
     .pb-slot-lbl { position:absolute; left:0; right:0; bottom:0; z-index:3; background:linear-gradient(0deg,rgba(9,13,31,.94),rgba(9,13,31,0)); padding:10px 3px 3px; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.56rem; color:#fff; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
-    /* === ZAKŁADKA ZESTAWY KOLEKCJONERSKIE === */
+    /* ZESTAWY KOLEKCJONERSKIE */
     .pb-sets-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%, 290px),1fr)); gap:11px; max-width:1060px; margin:0 auto; }
-    .pb-set-card { background:linear-gradient(155deg,#1d275c,#0f1538); border:2.5px solid var(--set-col,#ffe84d); border-radius:15px; padding:10px 12px; box-shadow:0 4px 0 #090d1f; display:flex; flex-direction:column; gap:8px; }
+    .pb-set-card { background:linear-gradient(155deg,#1d275c,#0f1538); border:2.5px solid var(--set-col,#ffe84d); border-radius:15px; padding:10px 12px; box-shadow:0 4px 0 #090d1f; display:flex; flex-direction:column; gap:8px; transition:opacity .28s ease; }
     .pb-set-card.ready { box-shadow:0 0 0 2px #ffe84d, 0 0 18px rgba(255,232,77,.45), 0 4px 0 #090d1f; }
     .pb-set-card.done { opacity:.72; border-color:#4ade80; }
     .pb-set-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
@@ -126,7 +143,7 @@ function ensureBinderStyles() {
     .pb-set-rw img { height:24px; width:auto; object-fit:contain; }
     .pb-set-btn { appearance:none; border:2px solid #090d1f; border-radius:9px; padding:5px 12px; background:linear-gradient(180deg,#5ef27c,#16a335); color:#052e16; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.7rem; cursor:pointer; box-shadow:0 2.5px 0 #052e16; }
 
-    /* === KINOWA SCENA POKÉMON TCG POCKET === */
+    /* KINOWA SCENA POKÉMON TCG POCKET */
     .pb-insp-bg { position:fixed; inset:0; z-index:10050; overflow:hidden; background:radial-gradient(circle at 50% 50%, var(--pk-glow,#2d1f73) 0%, #0d1030 55%, #040612 100%); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:10px; gap:10px; transition:background .38s ease; }
     .pb-insp-bg.shake { animation:pbShake .36s cubic-bezier(.36,.07,.19,.97); }
     @keyframes pbShake { 0%,100%{transform:translate3d(0,0,0)} 18%{transform:translate3d(-7px,4px,0) rotate(-.5deg)} 38%{transform:translate3d(7px,-5px,0) rotate(.5deg)} 58%{transform:translate3d(-5px,3px,0)} 78%{transform:translate3d(4px,-2px,0)} }
@@ -140,7 +157,6 @@ function ensureBinderStyles() {
     @keyframes pbShockOut { 0%{opacity:1;transform:translate(-50%,-50%) scale(.25);border-width:8px} 100%{opacity:0;transform:translate(-50%,-50%) scale(8.5);border-width:1px} }
     .pb-scene { position:relative; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9px; width:100%; }
 
-    /* Booster Pack PNG */
     .pb-pocket-wrap { position:relative; perspective:1000px; display:flex; align-items:center; justify-content:center; }
     .pb-pocket-aura { position:absolute; left:50%; top:46%; width:260px; height:320px; transform:translate(-50%,-50%); border-radius:50%; pointer-events:none; background:radial-gradient(circle, var(--pk-aura,rgba(255,232,77,.42)) 0%, transparent 66%); filter:blur(10px); animation:pbAuraPulse 2s ease-in-out infinite; }
     @keyframes pbAuraPulse { 0%,100%{transform:translate(-50%,-50%) scale(.92);opacity:.7} 50%{transform:translate(-50%,-50%) scale(1.14);opacity:1} }
@@ -167,7 +183,6 @@ function ensureBinderStyles() {
     .pb-swipe-hint { font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.84rem; color:#ffe84d; text-shadow:0 2px 0 #090d1f; text-align:center; animation:pbHintBob 1.3s ease-in-out infinite; padding:0 12px; }
     @keyframes pbHintBob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-3px)} }
 
-    /* FAZA 2: OBIE KARTY OBOK SIEBIE JAKO REWERSY + FLIP 3D + HOLO-UJAWNIENIE */
     .pb-duo-row { display:flex; align-items:center; justify-content:center; gap:clamp(14px, 4vw, 34px); width:100%; max-width:560px; padding:4px 8px; }
     .pb-duo-slot { display:flex; flex-direction:column; align-items:center; gap:6px; }
     .pb-duo-wrap { perspective:1100px; touch-action:none; }
@@ -200,7 +215,7 @@ function ensureBinderStyles() {
     .pb-duo-rar { font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.62rem; padding:2px 8px; border-radius:999px; border:2px solid #090d1f; background:var(--rar-col,#ffe84d); color:#090d1f; opacity:0; transition:opacity .3s ease; }
     .pb-duo-rar.on { opacity:1; }
 
-    /* === AKRYLOWA GABLOTKA NA 4 ŚRUBY (Charizard ex Display Case!) === */
+    /* AKRYLOWA GABLOTKA NA 4 ŚRUBY */
     .pb-insp-row { display:flex; align-items:center; justify-content:center; gap:22px; flex-wrap:wrap; position:relative; z-index:4; }
     .pb-holo-wrap { perspective:960px; touch-action:none; padding:4px; }
     .pb-acrylic-case { position:relative; padding:18px; border-radius:20px; background:linear-gradient(145deg, rgba(255,255,255,.28) 0%, rgba(186,230,253,.10) 42%, rgba(255,255,255,.04) 68%, rgba(186,230,253,.22) 100%); border:2.5px solid rgba(255,255,255,.52); box-shadow:0 20px 44px rgba(0,0,0,.68), inset 0 1px 0 rgba(255,255,255,.8), inset 0 0 18px rgba(186,230,253,.18); transform-style:preserve-3d; transition:transform 100ms ease-out, box-shadow 120ms ease-out; backdrop-filter:blur(3px); }
@@ -252,6 +267,7 @@ function ensureBinderStyles() {
     .pb-insp-btn { appearance:none; border:2.5px solid #090d1f; border-radius:11px; padding:9px 20px; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.88rem; cursor:pointer; background:linear-gradient(180deg,#3b66d4,#1d3b91); color:#fff; box-shadow:0 3.5px 0 #090d1f; }
     .pb-insp-btn.gold { background:linear-gradient(180deg,#ffe84d,#e88d12); color:#1a1002; box-shadow:0 3.5px 0 #7c3b04; }
     .pb-face-front.rarity-common .pb-holo-foil, .pb-face-front.rarity-common .pb-holo-grain, .pb-face-front.rarity-common .pb-holo-prism { display:none; }
+    @media (max-width: 580px) { .pb-title-txt { display:none; } }
     @media (max-height: 430px) {
       .pb-grid { grid-template-columns:repeat(auto-fill,minmax(84px,1fr)); gap:6px; }
       .pb-acrylic-case { padding:14px; }
@@ -260,7 +276,7 @@ function ensureBinderStyles() {
       .pb-duo-card { width:min(34vw, 148px); }
     }
     @media (prefers-reduced-motion: reduce) {
-      .pb-slot::after, .pb-rays, .pb-acrylic-case.idle, .pb-holo-foil, .pb-holo-prism, .pb-holo-glare, .pb-swipe-hint, .pb-slot.rarity-ultra, .pb-b-foil, .pb-pocket-aura, .pb-cut-guide, .pb-cut-knob, .pb-cb-ring, .pb-cb-shine { animation:none !important; }
+      .pb-bg-spk, .pb-slot::after, .pb-rays, .pb-acrylic-case.idle, .pb-holo-foil, .pb-holo-prism, .pb-holo-glare, .pb-swipe-hint, .pb-slot.rarity-ultra, .pb-b-foil, .pb-pocket-aura, .pb-cut-guide, .pb-cut-knob, .pb-cb-ring, .pb-cb-shine { animation:none !important; }
     }
   `;
   document.head.appendChild(s);
@@ -695,13 +711,22 @@ export function openPokemonBinder({ onChanged = null, onClose = null } = {}) {
     }
 
     overlay.innerHTML = `
+      <div class="pb-bg-fx">${buildBinderSparklesHtml()}</div>
       <div class="pb-top">
-        <button type="button" class="pb-navbtn" id="pb-back" aria-label="Wstecz">${brawlIcon('back', 20)}</button>
-        <div class="pb-title">${brawlIcon('pokecard', 24)} KLASER <span>${stats.uniqueOwned}/${stats.totalCatalog}</span></div>
-        <button type="button" class="pb-pack-btn" id="pb-open-pack" ${stats.unopenedPacks <= 0 ? 'disabled' : ''}>
-          <img data-pb-sp="packBooster" src="${spriteUrls.packBooster || RAW_SP_PATHS.packBooster}" alt="" />
-          <span>×${stats.unopenedPacks}</span>
-        </button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" class="pb-navbtn" id="pb-back" aria-label="Wstecz">${brawlIcon('back', 20)}</button>
+          <div class="pb-title">${brawlIcon('pokecard', 22)} <span class="pb-title-txt">KLASER</span> <span>${stats.uniqueOwned}/${stats.totalCatalog}</span></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <div class="pb-currow">
+            <div class="pb-pill" id="pb-pill-coin">${brawlIcon('coin', 14)} <span id="pb-val-coin">${pet.coins || 0}</span></div>
+            <div class="pb-pill em" id="pb-pill-gem">${brawlIcon('gem', 14)} <span id="pb-val-gem">${pet.emeralds || 0}</span></div>
+          </div>
+          <button type="button" class="pb-pack-btn" id="pb-open-pack" ${stats.unopenedPacks <= 0 ? 'disabled' : ''}>
+            <img data-pb-sp="packBooster" src="${spriteUrls.packBooster || RAW_SP_PATHS.packBooster}" alt="" />
+            <span>×${stats.unopenedPacks}</span>
+          </button>
+        </div>
       </div>
       <div class="pb-tabs">
         ${RARITY_TABS.map((t) => {
@@ -725,6 +750,8 @@ export function openPokemonBinder({ onChanged = null, onClose = null } = {}) {
       if (card) openInspector(card, stats.pinnedCardId === card.id);
     }));
     overlay.querySelectorAll('[data-claim-set]').forEach((b) => b.addEventListener('click', async () => {
+      const prevCoins = pet.coins || 0;
+      const prevGems = pet.emeralds || 0;
       const res = claimPokemonSetReward(b.dataset.claimSet);
       if (!res) { hapticTap(); return; }
       hapticChest();
@@ -745,10 +772,32 @@ export function openPokemonBinder({ onChanged = null, onClose = null } = {}) {
         openStarDropModal({ onComplete: () => { onChanged?.(); render(); } });
         return;
       }
+
+      // Waluty w Zestawach: ZERO popupu! Od razu przelot monet / emeraldów do górnego licznika!
+      if (rw.kind === 'coins' || rw.kind === 'emeralds') {
+        const cardEl = b.closest('.pb-set-card');
+        cardEl?.classList.remove('ready');
+        cardEl?.classList.add('done');
+        b.outerHTML = '<span style="color:#4ade80;font-family:var(--sc-font,system-ui);font-weight:800;font-size:0.72rem;">✓ ODEBRANO</span>';
+        const isCoins = rw.kind === 'coins';
+        flyCurrencyBurst({
+          fromEl: cardEl || b,
+          toEl: overlay.querySelector(isCoins ? '#pb-pill-coin' : '#pb-pill-gem'),
+          kind: isCoins ? 'coin' : 'gem',
+          count: 10,
+          onArrived: () => animateCountUp(
+            overlay.querySelector(isCoins ? '#pb-val-coin' : '#pb-val-gem'),
+            isCoins ? prevCoins : prevGems,
+            isCoins ? res.pet.coins : res.pet.emeralds
+          )
+        });
+        return;
+      }
+
       const { openRewardRevealModal } = await import('./drops.js');
       openRewardRevealModal({
         title: `ZESTAW: ${res.set.name}!`,
-        icon: rw.kind === 'coins' ? '🪙' : (rw.kind === 'emeralds' ? '💎' : '🖼️'),
+        icon: '🖼️',
         lines: [rw.label],
         onClose: () => render()
       });
