@@ -1,7 +1,7 @@
 {
-  "version": "16.0.61",
-  "url": "https://gra.przystanlogopedy.pl/ota/bundle-16.0.61.zip",
-  "checksum": "a1a5bb44f9a113964ba6bc21b93432a58ad931da92feac0b1dbf950fdf414adf",
-  "updatedAt": "2026-12-31T09:14:14Z",
-  "notes": "Update brawl_ui.css"
+  "version": "16.0.62",
+  "url": "https://gra.przystanlogopedy.pl/ota/bundle-16.0.62.zip",
+  "checksum": "edba6ac0fbd5324f78cc1aa84ce6879d7010755d0a3cfdbe390f95a16b25ff39",
+  "updatedAt": "2026-12-31T09:14:35Z",
+  "notes": "Update pokemon_binder.js"
 }
