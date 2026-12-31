@@ -1,14 +1,20 @@
 /**
- * Królestwo Leny v18.0 — Silnik Sprite'ów HD (assets/ui/)
- * Auto-wycinanie tła #E5E7EB + auto-crop + cięcie Boostera na pasek/korpus
- * + dynamiczne barwienie starr_drop.png na 5 klejnotów Brawl Stars bez psuciac oczu i obrysu!
+ * Królestwo Leny v18.1 — Silnik Sprite'ów HD (assets/ui/)
+ * Auto-wycinanie tła #E5E7EB + wewnętrznych otworów (np. uszy pucharka!) + auto-crop
+ * + cięcie Boostera na pasek/korpus + dynamiczne barwienie starr_drop.png na 5 klejnotów!
  */
 
 export const UI_SPRITES = Object.freeze({
   packBooster: './assets/ui/pack_booster.png',
   starrDrop:   './assets/ui/starr_drop.png',
-  chaosDrop:   './assets/ui/chaos_drop.png'
+  chaosDrop:   './assets/ui/chaos_drop.png',
+  icoCoin:     './assets/ui/ico_coin.png',
+  icoGem:      './assets/ui/ico_gem.png',
+  icoPower:    './assets/ui/ico_power.png',
+  icoTrophy:   './assets/ui/ico_trophy.png'
 });
+
+const HOLE_REMOVAL_KEYS = new Set(['icoTrophy', './assets/ui/ico_trophy.png']);
 
 const rawCache = new Map();
 const splitCache = new Map();
@@ -60,7 +66,7 @@ function hslToRgb(h, s, l) {
   ];
 }
 
-function removeBgAndCrop(img, maxDim = 960) {
+function removeBgAndCrop(img, maxDim = 960, { removeHoles = false } = {}) {
   const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
   const w = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
   const h = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
@@ -119,6 +125,22 @@ function removeBgAndCrop(img, maxDim = 960) {
         if (y > 0) push(x, y - 1);
         if (y + 1 < h) push(x, y + 1);
       }
+
+      // Wewnętrzne zamknięte dziury tła (np. między uszami Pucharka a kielichem!)
+      if (removeHoles) {
+        for (let idx = 0; idx < total; idx += 1) {
+          if (visited[idx]) continue;
+          const o = idx * 4;
+          const r = d[o]; const g = d[o + 1]; const b = d[o + 2];
+          const diff = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
+          const sat = Math.max(r, g, b) - Math.min(r, g, b);
+          if (diff <= 34 && sat <= 18) {
+            visited[idx] = 1;
+            d[o + 3] = 0;
+          }
+        }
+      }
+
       // Miękkie anty-aliasingowe wygładzenie konturu
       for (let y = 1; y < h - 1; y += 1) {
         for (let x = 1; x < w - 1; x += 1) {
@@ -162,25 +184,21 @@ function removeBgAndCrop(img, maxDim = 960) {
   const ch = Math.max(1, maxY - minY + 1);
   const out = document.createElement('canvas');
   out.width = cw; out.height = ch;
-  const octx = out.getContext('2d');
-  octx.drawImage(cv, minX, minY, cw, ch, 0, 0, cw, ch);
+  out.getContext('2d').drawImage(cv, minX, minY, cw, ch, 0, 0, cw, ch);
   return { canvas: out, url: out.toDataURL('image/png'), w: cw, h: ch };
 }
 
 export function loadCleanUiSprite(keyOrSrc, maxDim = 960) {
   const src = UI_SPRITES[keyOrSrc] || keyOrSrc;
   if (!src) return Promise.resolve(null);
-  const cacheKey = `${src}@${maxDim}`;
+  const removeHoles = HOLE_REMOVAL_KEYS.has(keyOrSrc) || HOLE_REMOVAL_KEYS.has(src);
+  const cacheKey = `${src}@${maxDim}:${removeHoles ? 1 : 0}`;
   if (rawCache.has(cacheKey)) return rawCache.get(cacheKey);
-  const p = loadImage(src).then((img) => (img ? removeBgAndCrop(img, maxDim) : null));
+  const p = loadImage(src).then((img) => (img ? removeBgAndCrop(img, maxDim, { removeHoles }) : null));
   rawCache.set(cacheKey, p);
   return p;
 }
 
-/**
- * Rozcina pack_booster.png na górny zgrzew (topRatio = ~11%) i korpus (89%),
- * dzięki czemu napis „Pokémon” zostaje 100% nietknięty, a góra fizycznie się odrywa!
- */
 export function loadBoosterSplit(topRatio = 0.11) {
   const key = `split_${topRatio}`;
   if (splitCache.has(key)) return splitCache.get(key);
@@ -212,17 +230,13 @@ export function loadBoosterSplit(topRatio = 0.11) {
 }
 
 const STAR_TIER_HUES = Object.freeze({
-  rare:       { targetHue: 142, satBoost: 1.08, lumShift: -0.02 }, // Szmaragdowy zielony
-  super_rare: { targetHue: 199, satBoost: 1.14, lumShift: -0.01 }, // Szafirowy niebieski
-  epic:       { targetHue: 278, satBoost: 1.10, lumShift: 0.01  }, // Ametystowy fiolet
-  mythic:     { targetHue: 344, satBoost: 1.12, lumShift: -0.02 }, // Rubinowy róż/czerwień
-  legendary:  null // Oryginalne czyste złoto!
+  rare:       { targetHue: 142, satBoost: 1.08, lumShift: -0.02 },
+  super_rare: { targetHue: 199, satBoost: 1.14, lumShift: -0.01 },
+  epic:       { targetHue: 278, satBoost: 1.10, lumShift: 0.01  },
+  mythic:     { targetHue: 344, satBoost: 1.12, lumShift: -0.02 },
+  legendary:  null
 });
 
-/**
- * Dynamicznie barwi złote fasetki starr_drop.png na kolor rzadkości Brawl Stars,
- * pozostawiając ciemny kontur, pierścień, oczy, uśmiech i białe błyski nietknięte!
- */
 export function loadTintedStarDrop(tierId = 'legendary', maxDim = 640) {
   const cfg = STAR_TIER_HUES[tierId];
   const cacheKey = `${tierId}@${maxDim}`;
@@ -244,9 +258,7 @@ export function loadTintedStarDrop(tierId = 'legendary', maxDim = 640) {
     const d = data.data;
     for (let i = 0; i < d.length; i += 4) {
       if (d[i + 3] < 24) continue;
-      const r = d[i]; const g = d[i + 1]; const b = d[i + 2];
-      const [hue, sat, lum] = rgbToHsl(r, g, b);
-      // Dotykamy wyłącznie ciepłe złote/żółto-bursztynowe tony (kontur/pierścień/oczy zostają nietknięte!)
+      const [hue, sat, lum] = rgbToHsl(d[i], d[i + 1], d[i + 2]);
       if (hue >= 10 && hue <= 72 && sat >= 0.22 && lum >= 0.16 && lum <= 0.94) {
         const rel = (hue - 42) * 0.55;
         const nextHue = cfg.targetHue + rel;
@@ -263,9 +275,9 @@ export function loadTintedStarDrop(tierId = 'legendary', maxDim = 640) {
   return p;
 }
 
-// Lekkie wstępne rozgrzanie w tle (zero blokowania startu aplikacji)
 export function warmUiSprites() {
   loadBoosterSplit(0.11).catch(() => {});
   loadCleanUiSprite('chaosDrop', 640).catch(() => {});
   loadTintedStarDrop('legendary', 640).catch(() => {});
+  ['icoCoin', 'icoGem', 'icoPower', 'icoTrophy'].forEach((k) => loadCleanUiSprite(k, 256).catch(() => {}));
 }

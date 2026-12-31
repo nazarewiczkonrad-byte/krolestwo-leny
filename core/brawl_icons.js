@@ -1,22 +1,30 @@
 /**
- * Królestwo Leny v18.0 — ULTRA-HD Ikony (Hybrid: prawdziwe PNG HD z assets/ui/ + precyzyjne SVG!)
- * - pack / drop / chaos automatycznie podmieniają się na wycięte PNG z core/ui_sprites.js!
- * - Gotowe pod kolejne ikony HD (coin, gem, power, trophy) — wystarczy odkomentować w HD_SPRITE_MAP!
+ * Królestwo Leny v18.1 — ULTRA-HD Ikony (7 prawdziwych grafik 2.5D z assets/ui/ + precyzyjne SVG!)
+ * Podpięte HD: pack, drop, chaos, coin, gem, power, trophy — natychmiast w całej aplikacji!
  */
 
 import { loadCleanUiSprite } from './ui_sprites.js';
 
 const INK = '#090d1f';
 
-// Mapa ikon mających prawdziwe rendery 2.5D w assets/ui/ (auto-wycinane tło #E5E7EB!)
+// Komplet 7 grafik 2.5D w assets/ui/ (auto-wycinane tło #E5E7EB + czyste uszy pucharka!)
 const HD_SPRITE_MAP = Object.freeze({
-  pack:  'packBooster',
-  drop:  'starrDrop',
-  chaos: 'chaosDrop'
+  pack:   'packBooster',
+  drop:   'starrDrop',
+  chaos:  'chaosDrop',
+  coin:   'icoCoin',
+  gem:    'icoGem',
+  power:  'icoPower',
+  trophy: 'icoTrophy'
 });
 
 const resolvedHdUrls = Object.create(null);
 const loadingHdKeys = new Set();
+
+function makeImgStyle(size) {
+  const s = size <= 20 ? Math.round(size * 1.16) : size;
+  return `display:block;flex-shrink:0;width:${s}px;height:${s}px;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.38));`;
+}
 
 function ensureHdSprite(spKey) {
   if (resolvedHdUrls[spKey] || loadingHdKeys.has(spKey)) return;
@@ -26,7 +34,6 @@ function ensureHdSprite(spKey) {
       loadingHdKeys.delete(spKey);
       if (!sp?.url) return;
       resolvedHdUrls[spKey] = sp.url;
-      // Podmień od razu wszystkie istniejące placeholdery w bieżącym DOM
       document.querySelectorAll(`svg[data-bi-sp="${spKey}"]`).forEach((svgEl) => {
         const size = Number(svgEl.getAttribute('width')) || 24;
         const cls = svgEl.getAttribute('class') || '';
@@ -38,7 +45,7 @@ function ensureHdSprite(spKey) {
         if (cls) img.className = cls;
         img.setAttribute('aria-hidden', 'true');
         img.draggable = false;
-        img.style.cssText = `display:block;flex-shrink:0;width:${size}px;height:${size}px;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.38));`;
+        img.style.cssText = makeImgStyle(size);
         svgEl.replaceWith(img);
       });
     })
@@ -107,7 +114,8 @@ export function brawlIcon(name, size = 24, className = '') {
 
   if (spKey) {
     if (resolvedHdUrls[spKey]) {
-      return `<img${cls} src="${resolvedHdUrls[spKey]}" alt="" width="${s}" height="${s}" draggable="false" aria-hidden="true" style="display:block;flex-shrink:0;width:${s}px;height:${s}px;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.38));" />`;
+      const sz = s <= 20 ? Math.round(s * 1.16) : s;
+      return `<img${cls} src="${resolvedHdUrls[spKey]}" alt="" width="${sz}" height="${sz}" draggable="false" aria-hidden="true" style="${makeImgStyle(s)}" />`;
     }
     ensureHdSprite(spKey);
   }
@@ -121,7 +129,6 @@ export function getBrawlIconList() {
   return Object.keys(ICON_BODY);
 }
 
-// Lekki preload po starcie modułu
 if (typeof window !== 'undefined') {
   window.setTimeout(() => { warmBrawlHdIcons(); }, 180);
 }
