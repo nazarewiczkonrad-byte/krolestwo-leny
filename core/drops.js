@@ -1,8 +1,8 @@
 /**
- * Królestwo Leny v18.0 — Kinowy Gwiezdny Drop (styl Brawl Stars 2026!)
- * - Prawdziwy assets/ui/starr_drop.png barwiony na 5 klejnotów rzadkości!
- * - Spadanie z góry + squash & stretch + pęknięcia światła + shockwave + screen shake + iskry!
- * - Zero duplikatów | Poprawna odmiana Emeraldów | Płynne przejście prosto do Paczki Pokémon!
+ * Królestwo Leny v18.1 — Kinowy Gwiezdny Drop (styl Brawl Stars 2026!)
+ * - ZAWSZE prawdziwy starr_drop.png od 0. klatki (ZERO brzydkiego trójkąta przed 1. kliknięciem!)
+ * - Prawdziwe pęknięcia kryształu z rozbłyskującymi promieniami światła + odlatujące odłamki!
+ * - Prawdziwe grafiki HD (pack_booster / starr_drop / chaos_drop) zamiast Jokera i kartonu!
  */
 
 import {
@@ -13,17 +13,17 @@ import { addPokemonPack } from './petstate.js';
 import { STAR_DROP_ODDS, rollWeighted } from './economy.js';
 import { rollOnePokemonCard, grantRolledPokemonCard } from './pokemon_cards.js';
 import { openPokemonPackModal } from './pokemon_binder.js';
-import { loadTintedStarDrop } from './ui_sprites.js';
+import { loadTintedStarDrop, loadCleanUiSprite, UI_SPRITES } from './ui_sprites.js';
 import { pauseAllThreeViewports, resumeAllThreeViewports } from './three_engine.js';
 import { hapticDropStep, hapticDropUpgrade, hapticChest, hapticTap } from './haptics.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 
 export const DROP_TIERS = Object.freeze([
-  { id: 'rare',       idx: 0, name: 'RZADKI',        stars: '★',     color: '#34d399', bg: '#065f46', glow: 'rgba(52,211,153,.48)' },
-  { id: 'super_rare', idx: 1, name: 'BARDZO RZADKI', stars: '★★',    color: '#38bdf8', bg: '#075985', glow: 'rgba(56,189,248,.52)' },
-  { id: 'epic',       idx: 2, name: 'EPICKI',        stars: '★★★',   color: '#c084fc', bg: '#581c87', glow: 'rgba(192,132,252,.58)' },
-  { id: 'mythic',     idx: 3, name: 'MITYCZNY',      stars: '★★★★',  color: '#fb7185', bg: '#881337', glow: 'rgba(251,113,133,.64)' },
-  { id: 'legendary',  idx: 4, name: 'LEGENDARNY',    stars: '★★★★★', color: '#ffe84d', bg: '#854d0e', glow: 'rgba(255,232,77,.74)' }
+  { id: 'rare',       idx: 0, name: 'RZADKI',        stars: '★',     color: '#34d399', bg: '#065f46', glow: 'rgba(52,211,153,.52)' },
+  { id: 'super_rare', idx: 1, name: 'BARDZO RZADKI', stars: '★★',    color: '#38bdf8', bg: '#075985', glow: 'rgba(56,189,248,.56)' },
+  { id: 'epic',       idx: 2, name: 'EPICKI',        stars: '★★★',   color: '#c084fc', bg: '#581c87', glow: 'rgba(192,132,252,.62)' },
+  { id: 'mythic',     idx: 3, name: 'MITYCZNY',      stars: '★★★★',  color: '#fb7185', bg: '#881337', glow: 'rgba(251,113,133,.66)' },
+  { id: 'legendary',  idx: 4, name: 'LEGENDARNY',    stars: '★★★★★', color: '#ffe84d', bg: '#854d0e', glow: 'rgba(255,232,77,.78)' }
 ]);
 
 // Zachowane dla kompatybilności importów w starszych plikach (np. playercard.js)
@@ -76,8 +76,8 @@ function rollDropOutcome(drop, pet) {
 function describePulledCard(pulled, prefix = 'NOWA KARTA') {
   if (!pulled) return null;
   if (pulled.jackpot) return '👑 Pełny Klaser 120/120 → +250🪙 +120⚡!';
-  if (pulled.isNew) return `🃏 ${prefix}: ${pulled.card.name}!`;
-  return `🃏 ${pulled.card.name} → +${pulled.dupCoins || 0}🪙 +${pulled.dupPp || 0}⚡`;
+  if (pulled.isNew) return `★ ${prefix}: ${pulled.card.name}!`;
+  return `★ ${pulled.card.name} → +${pulled.dupCoins || 0}🪙 +${pulled.dupPp || 0}⚡`;
 }
 
 function grantDropReward(tierIdx) {
@@ -130,7 +130,7 @@ function grantDropReward(tierIdx) {
     } else if (r < 0.55) {
       addPokemonPack(1);
       wonPack = true;
-      lines.push('📦 PACZKA KART POKÉMON (2 NOWE!)');
+      lines.push('PACZKA KART POKÉMON (2 NOWE!)');
     } else {
       const pulled = grantRolledPokemonCard(rollOnePokemonCard('ex_v'));
       if (pulled) {
@@ -157,12 +157,61 @@ function grantDropReward(tierIdx) {
   return { pet: saved, tier: DROP_TIERS[tierIdx], lines, featuredPokeCard, wonPack };
 }
 
-function cracksSvg(step) {
+/**
+ * Wielowarstwowe pęknięcie światła w stylu Brawl Stars:
+ * - promienie strzelające ze szczeliny na zewnątrz (light leak wedges),
+ * - ostra ciemna rysa głębi + rozbłyskający biały rdzeń!
+ */
+function renderCracksLayer(step) {
   if (step <= 0) return '';
-  const p1 = '<path d="M50 4 L47 22 L56 32 L49 44" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>';
-  const p2 = '<path d="M14 36 L30 40 L37 50 L31 64" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>';
-  const p3 = '<path d="M86 38 L71 45 L66 57 L78 72" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M50 96 L48 78 L58 68" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" fill="none"/>';
-  return `<svg class="drp-cracks" viewBox="0 0 100 100" aria-hidden="true">${step >= 1 ? p1 : ''}${step >= 2 ? p2 : ''}${step >= 3 ? p3 : ''}</svg>`;
+  const beam1 = '<polygon points="49,6 42,0 59,0 51,6" fill="url(#crkBeam)"/><polygon points="50,8 46,24 55,34 49,47 52,32 49,22" fill="url(#crkBeam)"/>';
+  const beam2 = '<polygon points="10,36 0,24 0,48 12,40" fill="url(#crkBeam)"/><polygon points="88,36 100,26 100,48 86,42" fill="url(#crkBeam)"/>';
+  const beam3 = '<polygon points="50,94 38,100 62,100 52,92" fill="url(#crkBeam)"/><polygon points="50,50 14,18 32,4 50,50" fill="url(#crkFlare)"/><polygon points="50,50 86,20 96,42 50,50" fill="url(#crkFlare)"/><polygon points="50,50 22,90 50,98 76,90 50,50" fill="url(#crkFlare)"/>';
+
+  const crackPaths = [
+    'M50 4 L46 19 L55 28 L49 41',
+    'M50 4 L52 14 L60 22',
+    'M13 38 L27 42 L34 52 L28 66',
+    'M87 37 L73 44 L67 55 L76 68',
+    'M50 96 L47 80 L57 70 L51 59',
+    'M23 76 L37 68 L44 61'
+  ];
+  const activeCount = step === 1 ? 2 : (step === 2 ? 4 : 6);
+  const paths = crackPaths.slice(0, activeCount);
+
+  return `
+    <div class="drp-crack-glow s${step}"></div>
+    <svg class="drp-cracks" viewBox="0 0 100 100" aria-hidden="true">
+      <defs>
+        <linearGradient id="crkBeam" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/>
+          <stop offset="65%" stop-color="#fff4b0" stop-opacity="0.82"/>
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+        </linearGradient>
+        <radialGradient id="crkFlare" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.9"/>
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+        </radialGradient>
+        <filter id="crkGlow" x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="2.1" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+      <g opacity="0.85">${step >= 1 ? beam1 : ''}${step >= 2 ? beam2 : ''}${step >= 3 ? beam3 : ''}</g>
+      <g filter="url(#crkGlow)">
+        ${paths.map((d) => `<path d="${d}" stroke="rgba(12,18,40,.65)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="miter" fill="none"/>`).join('')}
+        ${paths.map((d) => `<path d="${d}" stroke="var(--drp-col,#ffe84d)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="miter" fill="none"/>`).join('')}
+        ${paths.map((d) => `<path d="${d}" stroke="#ffffff" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="miter" fill="none"/>`).join('')}
+      </g>
+    </svg>`;
+}
+
+function detectSpriteKeyForModal(icon, title = '', lines = []) {
+  const joined = `${icon || ''} ${title || ''} ${(lines || []).join(' ')}`.toLowerCase();
+  if (icon === '☄️' || joined.includes('chaos drop')) return 'chaosDrop';
+  if (icon === '📦' || icon === '🃏' || joined.includes('paczka kart') || joined.includes('paczki kart')) return 'packBooster';
+  if (icon === '🌟' || icon === '⭐' || joined.includes('gwiezdny drop')) return 'starrDrop';
+  return null;
 }
 
 function ensureDropsStyles() {
@@ -183,14 +232,14 @@ function ensureDropsStyles() {
     @keyframes drpShock { 0%{opacity:1;transform:translate(-50%,-50%) scale(.25);border-width:8px} 100%{opacity:0;transform:translate(-50%,-50%) scale(8.2);border-width:1px} }
 
     .drp-scene { position:relative; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9px; width:100%; max-width:640px; text-align:center; }
-    .drp-banner { font-family:var(--sc-font,system-ui); font-weight:800; font-size:clamp(1.25rem,3.6vw,1.85rem); color:var(--drp-col,#ffe84d); letter-spacing:0.6px; text-transform:uppercase; text-shadow:0 3px 0 #090d1f; transition:color .25s ease; }
+    .drp-banner { font-family:var(--sc-font,system-ui); font-weight:800; font-size:clamp(1.25rem,3.6vw,1.85rem); color:var(--drp-col,#ffe84d); letter-spacing:0.6px; text-transform:uppercase; text-shadow:0 3px 0 #090d1f; }
     .drp-banner.pop { animation:drpBannerPop .32s cubic-bezier(.2,1.45,.35,1); }
     @keyframes drpBannerPop { 0%{transform:scale(.68)} 100%{transform:scale(1)} }
-    .drp-star-wrap { position:relative; width:min(46vh, 212px); height:min(46vh, 212px); min-width:150px; min-height:150px; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:none; }
+    .drp-star-wrap { position:relative; width:min(48vh, 224px); height:min(48vh, 224px); min-width:155px; min-height:155px; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:none; }
     .drp-floor-shadow { position:absolute; bottom:-6px; left:50%; width:58%; height:14%; border-radius:50%; transform:translateX(-50%); background:radial-gradient(ellipse, rgba(0,0,0,.62), transparent 72%); pointer-events:none; }
     .drp-aura { position:absolute; inset:-18%; border-radius:50%; background:radial-gradient(circle, var(--drp-glow,rgba(255,232,77,.6)), transparent 65%); filter:blur(12px); animation:drpAura 1.8s ease-in-out infinite; pointer-events:none; }
-    @keyframes drpAura { 0%,100%{transform:scale(.92);opacity:.72} 50%{transform:scale(1.12);opacity:1} }
-    .drp-sprite-box { position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; transform-origin:50% 82%; transition:transform 140ms cubic-bezier(.2,1.45,.35,1); }
+    @keyframes drpAura { 0%,100%{transform:scale(.92);opacity:.72} 50%{transform:scale(1.14);opacity:1} }
+    .drp-sprite-box { position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; transform-origin:50% 82%; }
     .drp-sprite-box.falling { animation:drpDropIn .64s cubic-bezier(.22,1.25,.35,1) both; }
     .drp-sprite-box.idle { animation:drpFloat 2.1s ease-in-out infinite; }
     .drp-sprite-box.hit { animation:drpSquash .26s cubic-bezier(.2,1.5,.32,1); }
@@ -198,8 +247,13 @@ function ensureDropsStyles() {
     @keyframes drpFloat { 0%,100%{transform:translateY(0) rotate(-1.5deg)} 50%{transform:translateY(-9px) rotate(1.5deg)} }
     @keyframes drpSquash { 0%{transform:scale(1,1)} 30%{transform:scale(1.24,.76) rotate(-5deg)} 65%{transform:scale(.92,1.12) rotate(4deg)} 100%{transform:scale(1,1)} }
     .drp-img { width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 12px 24px rgba(0,0,0,.55)); pointer-events:none; }
-    .drp-cracks { position:absolute; inset:4%; width:92%; height:92%; pointer-events:none; filter:drop-shadow(0 0 8px #fff); animation:drpCrackGlow .6s ease-in-out infinite alternate; }
-    @keyframes drpCrackGlow { from{opacity:.7} to{opacity:1} }
+    .drp-crack-glow { position:absolute; inset:6%; border-radius:50%; pointer-events:none; mix-blend-mode:screen; background:repeating-conic-gradient(from 12deg, rgba(255,255,255,.78) 0deg 6deg, transparent 6deg 48deg); animation:drpCrackSpin 5s linear infinite; -webkit-mask-image:radial-gradient(circle, #000 0%, transparent 72%); mask-image:radial-gradient(circle, #000 0%, transparent 72%); }
+    .drp-crack-glow.s1 { opacity:.32; }
+    .drp-crack-glow.s2 { opacity:.58; animation-duration:3.4s; }
+    .drp-crack-glow.s3 { opacity:.92; animation-duration:1.9s; filter:brightness(1.25); }
+    @keyframes drpCrackSpin { from{transform:rotate(0deg) scale(1)} to{transform:rotate(360deg) scale(1.14)} }
+    .drp-cracks { position:absolute; inset:-4%; width:108%; height:108%; pointer-events:none; mix-blend-mode:screen; animation:drpCrackPulse .52s ease-in-out infinite alternate; }
+    @keyframes drpCrackPulse { from{opacity:.78;transform:scale(.99)} to{opacity:1;transform:scale(1.02)} }
     .drp-dots { display:flex; gap:10px; justify-content:center; }
     .drp-dot { width:16px; height:16px; border-radius:50%; border:2.5px solid #090d1f; background:rgba(255,255,255,.18); transition:transform .16s ease, background .16s ease; }
     .drp-dot.on { background:var(--drp-col,#ffe84d); transform:scale(1.2); box-shadow:0 0 12px var(--drp-col,#ffe84d); }
@@ -212,7 +266,7 @@ function ensureDropsStyles() {
     @keyframes drpSheen { 0%{background-position:200% 0} 100%{background-position:-200% 100%} }
     .kl-drp-pokeprev img { width:100%; height:100%; object-fit:cover; display:block; }
 
-    /* Wspólny styl dla openRewardRevealModal */
+    /* Wspólny modal nagród z prawdziwymi grafikami HD zamiast emotek! */
     .kl-drp-card { width:min(96vw, 660px); max-height:92dvh; overflow-y:auto; border-radius:24px; padding:16px 20px; text-align:center; border:3px solid #12172c; background:linear-gradient(155deg,#253573,#141d42); color:#fff; display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:18px; box-shadow:0 8px 0 #0d1226, 0 24px 54px rgba(0,0,0,.68); box-sizing:border-box; position:relative; z-index:5; }
     .kl-drp-info { flex:1 1 0%; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9px; }
     .kl-drp-tier { font-family:var(--sc-font,system-ui); font-size:1.3rem; font-weight:800; text-shadow:0 2.5px 0 #11162a; }
@@ -220,13 +274,14 @@ function ensureDropsStyles() {
     .kl-drp-btn { appearance:none; border:3px solid #12172c; background:linear-gradient(180deg,#ffe047,#e89012); color:#1b1002; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.96rem; padding:10px 24px; border-radius:14px; cursor:pointer; touch-action:manipulation; box-shadow:0 5px 0 #874104; transform:skewX(-6deg); }
     .kl-drp-btn.blue { background:linear-gradient(180deg,#54d4ff,#1f6ed9); color:#fff; box-shadow:0 5px 0 #0e387a; }
     .kl-drp-btn:active { transform:skewX(-6deg) translateY(3px); box-shadow:0 2px 0 #874104; }
-    .kl-rev-ico { width:132px; height:132px; border-radius:22px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:4rem; background:radial-gradient(circle,#5638b8,#1a2252); border:3px solid #ffe047; box-shadow:0 0 28px rgba(255,224,71,.42); animation:klRevPop .35s cubic-bezier(.2,1.3,.4,1); }
+    .kl-rev-ico { width:136px; height:136px; border-radius:22px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:4rem; padding:10px; background:radial-gradient(circle,#5638b8,#1a2252); border:3px solid #ffe047; box-shadow:0 0 28px rgba(255,224,71,.42); animation:klRevPop .35s cubic-bezier(.2,1.3,.4,1); box-sizing:border-box; }
+    .kl-rev-ico img { width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 6px 12px rgba(0,0,0,.45)); }
     .kl-rev-shards { display:flex; gap:5px; justify-content:center; align-items:center; }
     .kl-rev-sh { width:24px; height:24px; border-radius:7px; border:2px solid #12172c; background:#12193b; display:flex; align-items:center; justify-content:center; font-size:0.82rem; }
     .kl-rev-sh.on { background:linear-gradient(180deg,#ffe047,#e89012); color:#1b1002; }
     @keyframes klRevPop { 0%{transform:scale(.5) rotate(-8deg);opacity:0} 100%{transform:scale(1) rotate(0);opacity:1} }
     @media (max-width:480px) { .kl-drp-card { flex-direction:column; gap:10px; padding:14px; } }
-    @media (prefers-reduced-motion:reduce) { .drp-rays, .drp-aura, .drp-sprite-box, .drp-cracks { animation:none !important; } }
+    @media (prefers-reduced-motion:reduce) { .drp-rays, .drp-aura, .drp-sprite-box, .drp-cracks, .drp-crack-glow { animation:none !important; } }
   `;
   document.head.appendChild(s);
 }
@@ -247,7 +302,10 @@ function createFxCanvas(parent) {
       p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; p.rot += p.vr * dt;
       ctx.save(); ctx.globalAlpha = Math.max(0, p.life / p.max);
       ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = p.col;
-      if (p.shape === 'star') {
+      if (p.shape === 'shard') {
+        ctx.beginPath(); ctx.moveTo(0, -p.r * 1.4); ctx.lineTo(p.r * 0.9, p.r * 0.3); ctx.lineTo(-p.r * 0.7, p.r * 1.1); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1; ctx.stroke();
+      } else if (p.shape === 'star') {
         ctx.beginPath();
         for (let k = 0; k < 8; k += 1) {
           const rr = k % 2 === 0 ? p.r * 1.45 : p.r * 0.55;
@@ -262,11 +320,12 @@ function createFxCanvas(parent) {
   };
   raf = requestAnimationFrame(loop);
   return {
-    burst(count, cols, power = 340, cx = cv.width / 2, cy = cv.height / 2) {
+    burst(count, cols, power = 340, cx = cv.width / 2, cy = cv.height / 2, withShards = false) {
       for (let i = 0; i < count; i += 1) {
         const a = Math.random() * Math.PI * 2;
         const sp = power * (0.3 + Math.random() * 0.9);
-        parts.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 85, g: 340, r: 4.5 + Math.random() * 5, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12, life: 0.8 + Math.random() * 0.65, max: 1.4, col: cols[i % cols.length], shape: i % 2 === 0 ? 'star' : 'rect' });
+        const shape = (withShards && i % 2 === 0) ? 'shard' : (i % 3 === 0 ? 'star' : 'rect');
+        parts.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 90, g: shape === 'shard' ? 460 : 340, r: 4.5 + Math.random() * 5.5, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14, life: 0.75 + Math.random() * 0.6, max: 1.35, col: cols[i % cols.length], shape });
       }
     },
     destroy() { stopped = true; cancelAnimationFrame(raf); window.removeEventListener('resize', resize); }
@@ -280,6 +339,7 @@ export function openRewardRevealModal({
 } = {}) {
   ensureDropsStyles();
   hapticChest();
+  const spriteKey = detectSpriteKeyForModal(icon, title, lines);
   const overlay = document.createElement('div');
   overlay.className = 'kl-drp-overlay';
   const hasAction = Boolean(dropReady || packReady);
@@ -287,23 +347,36 @@ export function openRewardRevealModal({
     ? `<div style="font-size:0.78rem;color:#c7d8ff;font-weight:800;">Postęp do Dropu: ${dropReady ? '7 / 7 GOTOWY!' : `${shardsAfter} / ${DROP_SHARDS_NEEDED}`}</div>
        <div class="kl-rev-shards">${Array.from({ length: DROP_SHARDS_NEEDED }, (_, i) => `<span class="kl-rev-sh ${(dropReady || i < shardsAfter) ? 'on' : ''}">★</span>`).join('')}</div>`
     : '';
+  // Czyścimy brzydkie emotki kartonu/jokera/komety z linii tekstu
+  const cleanLines = lines.map((ln) => String(ln).replace(/[📦🃏]/g, '★').replace(/☄️/g, '✦'));
+
   overlay.innerHTML = `
     <div class="drp-rays"></div>
     <div class="kl-drp-card" role="dialog" aria-modal="true" aria-label="Odebrano nagrodę">
-      <div class="kl-rev-ico">${icon}</div>
+      <div class="kl-rev-ico" id="kl-rev-ico">${spriteKey ? '' : icon}</div>
       <div class="kl-drp-info">
         <div class="kl-drp-tier" style="color:#ffe454;">${escapeHtml(title)}</div>
-        <div class="kl-drp-rewards">${lines.map((ln) => `<div class="kl-drp-item">${escapeHtml(ln)}</div>`).join('')}</div>
+        <div class="kl-drp-rewards">${cleanLines.map((ln) => `<div class="kl-drp-item">${escapeHtml(ln)}</div>`).join('')}</div>
         ${shBarHtml}
         <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:4px;">
-          ${packReady ? '<button type="button" class="kl-drp-btn" id="kl-rev-pack">📦 OTWÓRZ PACZKĘ!</button>' : ''}
-          ${dropReady ? '<button type="button" class="kl-drp-btn" id="kl-rev-drop">🌟 OTWÓRZ DROP!</button>' : ''}
-          <button type="button" class="kl-drp-btn ${hasAction ? 'blue' : ''}" id="kl-rev-ok">✨ SUPER!</button>
+          ${packReady ? '<button type="button" class="kl-drp-btn" id="kl-rev-pack">OTWÓRZ PACZKĘ!</button>' : ''}
+          ${dropReady ? '<button type="button" class="kl-drp-btn" id="kl-rev-drop">OTWÓRZ DROP!</button>' : ''}
+          <button type="button" class="kl-drp-btn ${hasAction ? 'blue' : ''}" id="kl-rev-ok">SUPER!</button>
         </div>
       </div>
     </div>`;
   const mountHost = document.fullscreenElement || document.webkitFullscreenElement || document.body;
   mountHost.appendChild(overlay);
+
+  if (spriteKey) {
+    const host = overlay.querySelector('#kl-rev-ico');
+    loadCleanUiSprite(spriteKey, 360).then((sp) => {
+      if (!overlay.isConnected || !host) return;
+      if (sp?.url) host.innerHTML = `<img src="${sp.url}" alt="" />`;
+      else host.textContent = icon;
+    });
+  }
+
   const close = () => { overlay.remove(); onClose?.(); };
   overlay.querySelector('#kl-rev-ok')?.addEventListener('click', () => { hapticTap(); close(); });
   overlay.querySelector('#kl-rev-pack')?.addEventListener('click', () => {
@@ -316,10 +389,6 @@ export function openRewardRevealModal({
     if (typeof onOpenDrop === 'function') onOpenDrop();
     else openStarDropModal({ onComplete: () => onClose?.() });
   });
-}
-
-function starSvgFallback(col) {
-  return `<svg viewBox="0 0 120 120" class="drp-img" aria-hidden="true"><polygon points="60,4 76,34 110,32 92,60 110,88 76,86 60,116 44,86 10,88 28,60 10,32 44,34" fill="${col}" stroke="#1f1638" stroke-width="4" stroke-linejoin="round"/><circle cx="60" cy="60" r="28" fill="#ffe84d" stroke="#1f1638" stroke-width="4"/><circle cx="50" cy="56" r="5" fill="#13162b"/><circle cx="70" cy="56" r="5" fill="#13162b"/><path d="M48 69 Q60 80 72 69 Z" fill="#13162b"/></svg>`;
 }
 
 export function openStarDropModal({ drop = null, onComplete = null } = {}) {
@@ -350,18 +419,6 @@ export function openStarDropModal({ drop = null, onComplete = null } = {}) {
   const flashEl = overlay.querySelector('#drp-flash');
   const shockEl = overlay.querySelector('#drp-shock');
 
-  // Rozgrzej wszystkie potrzebne kolory tego dropu z góry!
-  const tierUrls = {};
-  const uniqueIds = [...new Set(outcome.path.map((i) => DROP_TIERS[i]?.id).filter(Boolean))];
-  uniqueIds.forEach((tid) => {
-    loadTintedStarDrop(tid, 640).then((url) => {
-      if (closed || !url) return;
-      tierUrls[tid] = url;
-      const img = sceneEl.querySelector('#drp-img');
-      if (img && curTier().id === tid) img.src = url;
-    });
-  });
-
   const applyTheme = (tier) => {
     overlay.style.setProperty('--drp-col', tier.color);
     overlay.style.setProperty('--drp-bg', tier.bg);
@@ -371,12 +428,42 @@ export function openStarDropModal({ drop = null, onComplete = null } = {}) {
   const doShock = () => { shockEl.classList.remove('go'); void shockEl.offsetWidth; shockEl.classList.add('go'); };
   const doShake = () => { overlay.classList.remove('shake'); void overlay.offsetWidth; overlay.classList.add('shake'); };
 
+  const tierUrls = {};
+  const uniqueIds = [...new Set(outcome.path.map((i) => DROP_TIERS[i]?.id).filter(Boolean))];
+  let started = false;
+
+  const startFirstFrame = () => {
+    if (started || closed) return;
+    started = true;
+    renderTapState('falling');
+  };
+
+  // Najpierw błyskawicznie ładujemy kolor początkowy (zero brzydkiego trójkąta na 0. klatce!)
+  applyTheme(curTier());
+  const firstId = curTier().id;
+  Promise.race([
+    loadTintedStarDrop(firstId, 640),
+    new Promise((res) => window.setTimeout(() => res(null), 900))
+  ]).then((url) => {
+    if (url) tierUrls[firstId] = url;
+    startFirstFrame();
+    // Resztę kolorów tego dropu dogrywamy cicho w tle
+    uniqueIds.forEach((tid) => {
+      if (tierUrls[tid]) return;
+      loadTintedStarDrop(tid, 640).then((u) => {
+        if (!closed && u) {
+          tierUrls[tid] = u;
+          const img = sceneEl.querySelector('#drp-img');
+          if (img && curTier().id === tid) img.src = u;
+        }
+      });
+    });
+  });
+
   function renderTapState(mode = 'idle') {
     const tier = curTier();
     applyTheme(tier);
-    const spriteHtml = tierUrls[tier.id]
-      ? `<img id="drp-img" class="drp-img" src="${tierUrls[tier.id]}" alt="Gwiezdny Drop" draggable="false" />`
-      : starSvgFallback(tier.color);
+    const src = tierUrls[tier.id] || UI_SPRITES.starrDrop;
 
     sceneEl.innerHTML = `
       <div class="drp-banner ${mode === 'hit' ? 'pop' : ''}">${tier.stars} ${escapeHtml(tier.name)}</div>
@@ -384,8 +471,8 @@ export function openStarDropModal({ drop = null, onComplete = null } = {}) {
         <div class="drp-aura"></div>
         <div class="drp-floor-shadow"></div>
         <div class="drp-sprite-box ${mode}" id="drp-box">
-          ${spriteHtml}
-          ${cracksSvg(clicks)}
+          <img id="drp-img" class="drp-img" src="${src}" alt="Gwiezdny Drop" draggable="false" />
+          ${renderCracksLayer(clicks)}
         </div>
       </div>
       <div class="drp-dots">${[0, 1, 2, 3].map((i) => `<span class="drp-dot ${i < clicks ? 'on' : ''}"></span>`).join('')}</div>
@@ -415,7 +502,7 @@ export function openStarDropModal({ drop = null, onComplete = null } = {}) {
       <div class="drp-banner pop">${tier.stars} ${escapeHtml(tier.name)}!</div>
       ${cardPrev}
       <div class="drp-rewards">${rewardData.lines.map((ln) => `<div class="kl-drp-item">${escapeHtml(ln)}</div>`).join('')}</div>
-      <button type="button" class="kl-drp-btn" id="kl-drp-done">${rewardData.wonPack ? '📦 OTWÓRZ PACZKĘ!' : '✨ ZBIERAM!'}</button>`;
+      <button type="button" class="kl-drp-btn" id="kl-drp-done">${rewardData.wonPack ? 'OTWÓRZ PACZKĘ!' : 'ZBIERAM!'}</button>`;
 
     sceneEl.querySelector('#kl-drp-done')?.addEventListener('click', () => {
       if (closed) return;
@@ -445,7 +532,7 @@ export function openStarDropModal({ drop = null, onComplete = null } = {}) {
       hapticChest();
       rewardData = grantDropReward(outcome.finalTier);
       doFlash(); doShock(); doShake();
-      fx.burst(outcome.finalTier >= 3 ? 115 : 80, [nextTier.color, '#ffffff', '#ffe84d', '#5ce1ff'], 470, cx, cy);
+      fx.burst(outcome.finalTier >= 3 ? 120 : 85, [nextTier.color, '#ffffff', '#ffe84d', '#5ce1ff'], 480, cx, cy, true);
       renderRevealState();
       return;
     }
@@ -454,15 +541,13 @@ export function openStarDropModal({ drop = null, onComplete = null } = {}) {
       hapticDropUpgrade();
       upgradeMsg = `AWANS! ${nextTier.name}!`;
       doFlash(); doShock(); doShake();
-      fx.burst(55, [nextTier.color, '#ffffff', '#ffe84d'], 360, cx, cy);
+      fx.burst(55, [nextTier.color, '#ffffff', '#ffe84d'], 380, cx, cy, true);
     } else {
       hapticDropStep();
       upgradeMsg = '';
       doShake();
-      fx.burst(22, [nextTier.color, '#ffffff'], 250, cx, cy);
+      fx.burst(28, [nextTier.color, '#ffffff'], 290, cx, cy, true);
     }
     renderTapState('hit');
   }
-
-  renderTapState('falling');
 }
