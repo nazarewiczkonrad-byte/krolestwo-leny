@@ -1,10 +1,14 @@
 /**
- * Królestwo Leny v17.0 — 120 Prawdziwych Kart Pokémon (ZERO DUPLIKATÓW!)
- * Każda karta wypada wyłącznie raz | Poprawione: Flying Pikachu V (cel25-6) & Mewtwo V Alt Art (swsh10.5-072)
+ * Królestwo Leny v18.0 — 120 Prawdziwych Kart Pokémon (ZERO DUPLIKATÓW!)
+ * + 6 Zestawów Kolekcjonerskich Pokémon (zapis w pet.badges — ZERO zmian SQL!)
+ * Poprawione: Flying Pikachu V (cel25-6) & Mewtwo V Alt Art (swsh10.5-072)
  */
 
 import { POKEMON_RARITY_ODDS, rollWeighted } from './economy.js';
-import { loadPetState, savePetState, grantPokemonCard, setPinnedPokemonCard } from './petstate.js';
+import {
+  loadPetState, savePetState, grantPokemonCard, setPinnedPokemonCard,
+  addPokemonPack, addDropShards, addChaosDrop, DROP_SHARDS_NEEDED
+} from './petstate.js';
 
 export const TYPE_BADGE_MAP = Object.freeze({
   electric: { ico: '⚡', label: 'Elektryczny', col: '#facc15' },
@@ -113,7 +117,7 @@ export const POKEMON_CARDS_CATALOG = Object.freeze([
   c('glaceon',           'Glaceon',            'Glaceon',             'Eevee Squad',  'holo', 'water'),
   c('galarian_ponyta',   'Ponyta (Galar)',     'Galarian Ponyta',     'Maskotki',     'holo', 'psychic'),
 
-  // === 🟣 V / ex (17) — prawdziwe karty V / ex! ===
+  // === 🟣 V / ex (17) ===
   c('cinderace',       'Cinderace',         'Cinderace',          'Drużyna Goha', 'ex_v', 'fire'),
   c('inteleon',        'Inteleon',          'Inteleon',           'Drużyna Goha', 'ex_v', 'water'),
   c('scizor',          'Scizor',            'Scizor',             'Drużyna Goha', 'ex_v', 'steel'),
@@ -159,6 +163,52 @@ export const POKEMON_CARDS_CATALOG = Object.freeze([
   c('tt_lopunny_jigglypuff','Mega Lopunny & Jigglypuff GX',   'Mega Lopunny & Jigglypuff GX',   'TAG TEAM GX', 'ultra', 'normal',   'sm12-261')
 ]);
 
+// === 6 ZESTAWÓW KOLEKCJONERSKICH (ściśle 1 czysta nagroda na zestaw!) ===
+export const POKEMON_SETS_CATALOG = Object.freeze([
+  {
+    id: 'set_kanto',
+    name: 'Klasyk Kanto',
+    accent: '#facc15',
+    cardIds: ['bulbasaur', 'charmander', 'squirtle', 'pikachu'],
+    reward: { kind: 'drop', label: 'Gwiezdny Drop' }
+  },
+  {
+    id: 'set_team_r',
+    name: 'Ekipa Zespołu R',
+    accent: '#c084fc',
+    cardIds: ['meowth', 'wobbuffet', 'arbok', 'weezing', 'morpeko'],
+    reward: { kind: 'coins', amount: 200, label: '+200 Monet' }
+  },
+  {
+    id: 'set_horizons',
+    name: 'Startery Horyzontów',
+    accent: '#4ade80',
+    cardIds: ['sprigatito', 'fuecoco', 'quaxly', 'floragato', 'terapagos'],
+    reward: { kind: 'pack', count: 1, label: 'Paczka Kart Pokémon' }
+  },
+  {
+    id: 'set_mewtwo',
+    name: 'Zemsta Mewtwo',
+    accent: '#34d399',
+    cardIds: ['mew', 'mewtwo', 'armored_mewtwo', 'tt_mewtwo_mew'],
+    reward: { kind: 'chaos', label: 'Chaos Drop' }
+  },
+  {
+    id: 'set_eevee',
+    name: 'Rodzina Eevee',
+    accent: '#f472b6',
+    cardIds: ['eevee', 'vaporeon', 'jolteon', 'flareon', 'espeon', 'umbreon', 'leafeon', 'glaceon', 'sylveon'],
+    reward: { kind: 'frame_holo', label: 'Ramka HOLO w Profilu' }
+  },
+  {
+    id: 'set_tag_team',
+    name: 'Mistrzowie TAG TEAM',
+    accent: '#ffe84d',
+    cardIds: ['tt_eevee_snorlax', 'tt_pikachu_zekrom', 'tt_charizard_braixen', 'tt_togepi_trio', 'tt_gardevoir_sylveon'],
+    reward: { kind: 'emeralds', amount: 50, label: '+50 Emeraldów' }
+  }
+]);
+
 export function getPokemonCardById(cardId) {
   return POKEMON_CARDS_CATALOG.find((x) => x.id === cardId) || null;
 }
@@ -179,17 +229,60 @@ export function getCardCollectionStats(pet = loadPetState()) {
   };
 }
 
-/**
- * Losuje WYŁĄCZNIE nieodblokowaną kartę! Zero duplikatów!
- * Gdy cała pula rzadkości jest już zdobyta -> przechodzi na inną brakującą kartę.
- */
+export function getPokemonSetsProgress(pet = loadPetState()) {
+  const owned = pet?.pokemonCards?.owned || {};
+  const badges = new Set(pet?.badges || []);
+  return POKEMON_SETS_CATALOG.map((setDef) => {
+    const cards = setDef.cardIds.map((id) => getPokemonCardById(id)).filter(Boolean);
+    const have = cards.filter((card) => (owned[card.id] || 0) > 0).length;
+    const claimed = badges.has(`pkset_${setDef.id}`);
+    const complete = have >= cards.length && cards.length > 0;
+    return {
+      ...setDef,
+      cards,
+      have,
+      total: cards.length,
+      complete,
+      claimed,
+      ready: complete && !claimed,
+      pct: Math.round((have / Math.max(1, cards.length)) * 100)
+    };
+  });
+}
+
+export function getUnclaimedPokemonSetsCount(pet = loadPetState()) {
+  return getPokemonSetsProgress(pet).filter((s) => s.ready).length;
+}
+
+export function claimPokemonSetReward(setId) {
+  const pet = loadPetState();
+  const st = getPokemonSetsProgress(pet).find((s) => s.id === setId);
+  if (!st || !st.ready) return null;
+
+  pet.badges.push(`pkset_${st.id}`);
+  const rw = st.reward;
+  if (rw.kind === 'coins') pet.coins = (pet.coins || 0) + rw.amount;
+  if (rw.kind === 'emeralds') pet.emeralds = (pet.emeralds || 0) + rw.amount;
+  if (rw.kind === 'frame_holo' && pet.playerCard) {
+    if (!Array.isArray(pet.playerCard.unlockedFrames)) pet.playerCard.unlockedFrames = ['frame_blue', 'frame_gold'];
+    if (!pet.playerCard.unlockedFrames.includes('frame_holo')) pet.playerCard.unlockedFrames.push('frame_holo');
+  }
+  savePetState(pet, true);
+
+  if (rw.kind === 'pack') addPokemonPack(rw.count || 1);
+  if (rw.kind === 'drop') addDropShards(DROP_SHARDS_NEEDED, { level: 8, stars: 3 });
+  if (rw.kind === 'chaos') addChaosDrop(`pkset_${st.id}`);
+
+  return { set: st, reward: rw, pet: loadPetState() };
+}
+
 export function rollOnePokemonCard(minRarity = 'common', pet = loadPetState(), excludeIds = null) {
   const owned = pet?.pokemonCards?.owned || {};
   const blocked = excludeIds || new Set();
   const isAvailable = (card) => (owned[card.id] || 0) === 0 && !blocked.has(card.id);
 
   const allUnowned = POKEMON_CARDS_CATALOG.filter(isAvailable);
-  if (!allUnowned.length) return null; // Wszystkie 120/120 zebrane!
+  if (!allUnowned.length) return null;
 
   const order = ['common', 'holo', 'ex_v', 'full_art', 'ultra'];
   const minIdx = Math.max(0, order.indexOf(minRarity));
@@ -213,10 +306,6 @@ export function grantRolledPokemonCard(card) {
   return { card, rarityMeta: rar, isNew: res.isNew, count: 1, dupCoins: 0, dupPp: 0 };
 }
 
-/**
- * Rzadka Paczka = 2 gwarantowane NOWE karty (bez powtórek!)
- * Dzięki temu pełny Klaser 120/120 to cudowny maraton na długie miesiące!
- */
 export function openOnePokemonPack({ consumeInventory = true } = {}) {
   const pet = loadPetState();
   if (consumeInventory) {
@@ -234,7 +323,6 @@ export function openOnePokemonPack({ consumeInventory = true } = {}) {
       pulled.push(grantRolledPokemonCard(card));
     }
   }
-  // Jeśli wszystkie 120/120 zebrane -> daj elegancki jackpot walut!
   if (!pulled.length) {
     const p = loadPetState();
     p.coins = (p.coins || 0) + 250;

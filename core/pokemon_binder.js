@@ -1,25 +1,32 @@
 /**
- * Królestwo Leny v18.1 — Klaser 120 Kart Pokémon + Prawdziwy Booster Pokémon TCG Pocket!
- * - Równa linia cięcia na pack_booster.png (idealnie dopasowana do brzegów paczki!)
- * - Po rozerwaniu: OBIE karty pokazują się OBOK SIEBIE jako prawdziwe rewersy kart Pokémon!
- * - Klik: płynny obrót 3D + świetliste HOLO-UJAWNIENIE Pokémona + natychmiastowy 3D Tilt!
+ * Królestwo Leny v18.2 — Klaser 120 Kart Pokémon + ZESTAWY + Akrylowa Gablotka na 4 Śruby!
+ * - Prawdziwy Booster pack_booster.png + obie karty obok siebie jako rewersy card_back.png!
+ * - Obrót 3D + holo-ujawnienie + ziarnisty brokat (sparkle foil grain) jak Mega ex!
+ * - Nowa zakładka ZESTAWY z 1 czystą nagrodą i natychmiastowym otwieraniem!
  */
 
 import { loadPetState } from './petstate.js';
 import {
   POKEMON_CARDS_CATALOG, TYPE_BADGE_MAP, getPokemonRarityMeta,
-  getCardCollectionStats, openOnePokemonPack, pinPokemonCard
+  getCardCollectionStats, getPokemonSetsProgress, getUnclaimedPokemonSetsCount,
+  claimPokemonSetReward, openOnePokemonPack, pinPokemonCard
 } from './pokemon_cards.js';
-import { loadBoosterSplit } from './ui_sprites.js';
+import { loadBoosterSplit, loadCleanUiSprite } from './ui_sprites.js';
 import { pauseAllThreeViewports, resumeAllThreeViewports } from './three_engine.js';
 import { brawlIcon } from './brawl_icons.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { hapticTap, hapticPou, hapticChest, hapticDropUpgrade } from './haptics.js';
 
 const CARD_BACK_IMG = './assets/ui/card_back.png';
+const RAW_SP_PATHS = Object.freeze({
+  chaosDrop: './assets/ui/chaos_drop.png',
+  packBooster: './assets/ui/pack_booster.png',
+  starrDrop: './assets/ui/starr_drop.png'
+});
 
 const RARITY_TABS = Object.freeze([
   { id: 'all',      label: 'WSZYSTKIE' },
+  { id: 'sets',     label: 'ZESTAWY' },
   { id: 'common',   label: 'ZWYKŁE' },
   { id: 'holo',     label: 'HOLO' },
   { id: 'ex_v',     label: 'V / ex' },
@@ -40,20 +47,11 @@ function fmtNewCardsLabel(n) {
 }
 
 function holoLayersHtml() {
-  return '<div class="pb-holo-foil"></div><div class="pb-holo-prism"></div><div class="pb-holo-glare"></div>';
+  return '<div class="pb-holo-foil"></div><div class="pb-holo-grain"></div><div class="pb-holo-prism"></div><div class="pb-holo-glare"></div>';
 }
 
 function cardBackFallbackHtml() {
-  return `
-    <div class="pb-cb-art">
-      <div class="pb-cb-ring"></div>
-      <div class="pb-cb-ball">
-        <div class="pb-cb-ball-top"></div>
-        <div class="pb-cb-ball-bot"></div>
-        <div class="pb-cb-ball-mid"><span class="pb-cb-ball-btn"></span></div>
-      </div>
-      <div class="pb-cb-shine"></div>
-    </div>`;
+  return `<div class="pb-cb-art"><div class="pb-cb-ring"></div><div class="pb-cb-ball"><div class="pb-cb-ball-top"></div><div class="pb-cb-ball-bot"></div><div class="pb-cb-ball-mid"><span class="pb-cb-ball-btn"></span></div></div><div class="pb-cb-shine"></div></div>`;
 }
 
 function cardBackHtml() {
@@ -79,11 +77,13 @@ function ensureBinderStyles() {
     .pb-navbtn { appearance:none; width:40px; height:34px; border-radius:9px; border:2px solid #090d1f; background:linear-gradient(180deg,#3b66d4,#1d3b91); box-shadow:0 2.5px 0 #090d1f; display:flex; align-items:center; justify-content:center; cursor:pointer; }
     .pb-title { font-family:var(--sc-font,system-ui); font-weight:800; font-size:1.02rem; text-transform:uppercase; color:#fff; display:inline-flex; align-items:center; gap:7px; white-space:nowrap; }
     .pb-title span { color:#ffe84d; }
-    .pb-pack-btn { appearance:none; display:inline-flex; align-items:center; gap:6px; height:34px; padding:0 12px; border-radius:10px; border:2px solid #090d1f; background:linear-gradient(180deg,#ffe84d,#e88d12); color:#1a1002; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.76rem; box-shadow:0 2.5px 0 #7c3b04; cursor:pointer; white-space:nowrap; }
+    .pb-pack-btn { appearance:none; display:inline-flex; align-items:center; gap:5px; height:34px; padding:0 11px; border-radius:10px; border:2px solid #090d1f; background:linear-gradient(180deg,#ffe84d,#e88d12); color:#1a1002; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.76rem; box-shadow:0 2.5px 0 #7c3b04; cursor:pointer; white-space:nowrap; }
+    .pb-pack-btn img { height:24px; width:auto; object-fit:contain; }
     .pb-pack-btn:disabled { opacity:.5; cursor:default; }
     .pb-tabs { flex:0 0 auto; display:flex; justify-content:center; gap:6px; padding:6px 10px 4px; overflow-x:auto; touch-action:pan-x; }
-    .pb-tab { appearance:none; flex-shrink:0; border:2px solid #090d1f; border-radius:9px; padding:4px 10px; background:#192154; color:#dce6ff; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.7rem; cursor:pointer; box-shadow:0 2px 0 #090d1f; white-space:nowrap; }
+    .pb-tab { appearance:none; flex-shrink:0; position:relative; border:2px solid #090d1f; border-radius:9px; padding:4px 10px; background:#192154; color:#dce6ff; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.7rem; cursor:pointer; box-shadow:0 2px 0 #090d1f; white-space:nowrap; }
     .pb-tab.active { background:linear-gradient(180deg,#ffe84d,#f59e0b); color:#090d1f; }
+    .pb-tab-dot { display:inline-flex; align-items:center; justify-content:center; min-width:15px; height:15px; margin-left:4px; padding:0 3px; border-radius:999px; background:#22c55e; color:#052e16; font-size:0.58rem; font-weight:900; }
     .pb-body { flex:1 1 0%; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:8px max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
     .pb-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(102px,1fr)); gap:9px; max-width:1060px; margin:0 auto; }
     .pb-slot { appearance:none; position:relative; aspect-ratio:63/88; border-radius:10px; border:2.5px solid #090d1f; background:#111633; padding:0; overflow:hidden; cursor:pointer; box-shadow:0 3.5px 0 #090d1f; }
@@ -93,21 +93,38 @@ function ensureBinderStyles() {
     .pb-slot.rarity-ex_v { box-shadow:0 0 13px rgba(192,132,252,.62), 0 3.5px 0 #090d1f; }
     .pb-slot.rarity-full_art { box-shadow:0 0 16px rgba(244,114,182,.72), 0 3.5px 0 #090d1f; }
     .pb-slot.rarity-ultra { box-shadow:0 0 18px rgba(255,232,77,.85), 0 0 8px rgba(244,114,182,.65), 0 3.5px 0 #090d1f; animation:pbUltraGlow 2.2s ease-in-out infinite; }
-    @keyframes pbUltraGlow { 0%,100% { filter:brightness(1) saturate(1.05); } 50% { filter:brightness(1.16) saturate(1.22); } }
-    .pb-slot.rarity-holo::after, .pb-slot.rarity-ex_v::after, .pb-slot.rarity-full_art::after, .pb-slot.rarity-ultra::after {
-      content:''; position:absolute; inset:0; pointer-events:none; mix-blend-mode:screen; z-index:1;
-      background-size:260% 260%; animation:pbSheen 3s linear infinite;
-    }
+    @keyframes pbUltraGlow { 0%,100%{filter:brightness(1) saturate(1.05)} 50%{filter:brightness(1.16) saturate(1.22)} }
+    .pb-slot.rarity-holo::after, .pb-slot.rarity-ex_v::after, .pb-slot.rarity-full_art::after, .pb-slot.rarity-ultra::after { content:''; position:absolute; inset:0; pointer-events:none; mix-blend-mode:screen; z-index:1; background-size:260% 260%; animation:pbSheen 3s linear infinite; }
     .pb-slot.rarity-holo::after { background-image:linear-gradient(118deg, transparent 18%, rgba(255,255,255,.45) 38%, rgba(56,189,248,.42) 48%, rgba(255,106,213,.3) 56%, transparent 74%); }
     .pb-slot.rarity-ex_v::after { background-image:linear-gradient(118deg, transparent 10%, rgba(192,132,252,.55) 32%, rgba(255,255,255,.68) 46%, rgba(56,189,248,.58) 58%, rgba(255,232,77,.42) 70%, transparent 86%); animation-duration:2.5s; }
     .pb-slot.rarity-full_art::after { background-image:linear-gradient(122deg, transparent 6%, rgba(255,106,213,.62) 26%, rgba(255,232,77,.65) 42%, rgba(92,225,255,.68) 56%, rgba(74,222,128,.55) 70%, transparent 88%); animation-duration:2.1s; }
     .pb-slot.rarity-ultra::after { background-image:linear-gradient(125deg, rgba(255,232,77,.48) 0%, rgba(255,106,213,.72) 24%, rgba(255,255,255,.78) 40%, rgba(92,225,255,.72) 56%, rgba(74,222,128,.62) 72%, rgba(255,232,77,.58) 88%, rgba(255,106,213,.45) 100%); animation-duration:1.7s; mix-blend-mode:color-dodge; opacity:.86; }
     .pb-slot.pinned { box-shadow:0 0 0 2.5px #ffe84d, 0 0 18px rgba(255,232,77,.82), 0 3.5px 0 #090d1f; }
-    @keyframes pbSheen { 0% { background-position:200% 0; } 100% { background-position:-180% 100%; } }
+    @keyframes pbSheen { 0%{background-position:200% 0} 100%{background-position:-180% 100%} }
     .pb-slot img { width:100%; height:100%; object-fit:cover; display:block; }
     .pb-slot-miss { width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; color:#64748b; padding:5px; text-align:center; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.58rem; }
     .pb-slot-pin { position:absolute; top:3px; left:3px; z-index:3; background:#090d1f; border-radius:6px; padding:0 3px; font-size:0.6rem; }
     .pb-slot-lbl { position:absolute; left:0; right:0; bottom:0; z-index:3; background:linear-gradient(0deg,rgba(9,13,31,.94),rgba(9,13,31,0)); padding:10px 3px 3px; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.56rem; color:#fff; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+    /* === ZAKŁADKA ZESTAWY KOLEKCJONERSKIE === */
+    .pb-sets-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%, 290px),1fr)); gap:11px; max-width:1060px; margin:0 auto; }
+    .pb-set-card { background:linear-gradient(155deg,#1d275c,#0f1538); border:2.5px solid var(--set-col,#ffe84d); border-radius:15px; padding:10px 12px; box-shadow:0 4px 0 #090d1f; display:flex; flex-direction:column; gap:8px; }
+    .pb-set-card.ready { box-shadow:0 0 0 2px #ffe84d, 0 0 18px rgba(255,232,77,.45), 0 4px 0 #090d1f; }
+    .pb-set-card.done { opacity:.72; border-color:#4ade80; }
+    .pb-set-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .pb-set-name { font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.86rem; color:#fff; }
+    .pb-set-cnt { font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.72rem; color:#ffe84d; background:#090d1f; padding:2px 8px; border-radius:999px; }
+    .pb-set-thumbs { display:flex; gap:5px; flex-wrap:wrap; align-items:center; }
+    .pb-set-th { width:40px; aspect-ratio:63/88; border-radius:6px; overflow:hidden; border:2px solid #090d1f; background:#0b1026; display:flex; align-items:center; justify-content:center; font-size:0.76rem; color:#64748b; }
+    .pb-set-th.on { border-color:var(--set-col,#ffe84d); }
+    .pb-set-th img { width:100%; height:100%; object-fit:cover; display:block; }
+    .pb-set-th:not(.on) img { filter:grayscale(1) brightness(.38); opacity:.65; }
+    .pb-set-bar { height:8px; border-radius:999px; background:#090d1f; overflow:hidden; }
+    .pb-set-fill { height:100%; background:linear-gradient(90deg,var(--set-col,#ffe84d),#ffe84d); }
+    .pb-set-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .pb-set-rw { display:inline-flex; align-items:center; gap:5px; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.72rem; color:#fde68a; }
+    .pb-set-rw img { height:24px; width:auto; object-fit:contain; }
+    .pb-set-btn { appearance:none; border:2px solid #090d1f; border-radius:9px; padding:5px 12px; background:linear-gradient(180deg,#5ef27c,#16a335); color:#052e16; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.7rem; cursor:pointer; box-shadow:0 2.5px 0 #052e16; }
 
     /* === KINOWA SCENA POKÉMON TCG POCKET === */
     .pb-insp-bg { position:fixed; inset:0; z-index:10050; overflow:hidden; background:radial-gradient(circle at 50% 50%, var(--pk-glow,#2d1f73) 0%, #0d1030 55%, #040612 100%); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:10px; gap:10px; transition:background .38s ease; }
@@ -143,14 +160,14 @@ function ensureBinderStyles() {
     .pb-cut-knob { position:absolute; top:50%; left:2%; width:26px; height:26px; transform:translate(-50%,-50%); border-radius:50%; background:radial-gradient(circle,#fff 0%,#ffe84d 58%,#f59e0b 100%); border:2.5px solid #090d1f; box-shadow:0 0 16px #ffe84d; display:flex; align-items:center; justify-content:center; font-size:0.78rem; color:#090d1f; font-weight:900; pointer-events:none; animation:pbKnobNudge 1.8s ease-in-out infinite; }
     .pb-cut-knob.dragging { animation:none; }
     @keyframes pbKnobNudge { 0%,100%{transform:translate(-50%,-50%) scale(1)} 45%{transform:translate(-30%,-50%) scale(1.12)} }
-    .pb-eject-card { position:absolute; left:10%; right:10%; top:18%; bottom:8%; border-radius:10px; background:linear-gradient(155deg,#1e3a8a,#0f172a); border:3px solid var(--pk-ray,#ffe84d); box-shadow:0 0 28px var(--pk-ray,#ffe84d); z-index:1; opacity:0; transform:translateY(14px) scale(.86); transition:transform .48s cubic-bezier(.18,1.3,.32,1), opacity .2s ease; display:flex; align-items:center; justify-content:center; }
+    .pb-eject-card { position:absolute; left:10%; right:10%; top:18%; bottom:8%; border-radius:10px; background:linear-gradient(155deg,#1e3a8a,#0f172a); border:3px solid var(--pk-ray,#ffe84d); box-shadow:0 0 28px var(--pk-ray,#ffe84d); z-index:1; opacity:0; transform:translateY(14px) scale(.86); transition:transform .48s cubic-bezier(.18,1.3,.32,1), opacity .2s ease; display:flex; align-items:center; justify-content:center; overflow:hidden; }
     .pb-booster.ejecting .pb-eject-card { opacity:1; transform:translateY(-54px) scale(1.06); }
     .pb-fallback-body { width:100%; height:100%; border-radius:0 0 18px 18px; border:3.5px solid #090d1f; background:linear-gradient(155deg,#ffe84d,#7c3aed 48%,#1d4ed8); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; }
     .pb-fallback-top { width:100%; height:100%; border-radius:14px 14px 0 0; border:3.5px solid #090d1f; border-bottom:2px dashed #ffe84d; background:linear-gradient(90deg,#f59e0b,#ffe84d,#f59e0b); }
     .pb-swipe-hint { font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.84rem; color:#ffe84d; text-shadow:0 2px 0 #090d1f; text-align:center; animation:pbHintBob 1.3s ease-in-out infinite; padding:0 12px; }
     @keyframes pbHintBob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-3px)} }
 
-    /* === NOWA FAZA 2: OBIE KARTY OBOK SIEBIE JAKO REWERSY + FLIP 3D + HOLO-UJAWNIENIE === */
+    /* FAZA 2: OBIE KARTY OBOK SIEBIE JAKO REWERSY + FLIP 3D + HOLO-UJAWNIENIE */
     .pb-duo-row { display:flex; align-items:center; justify-content:center; gap:clamp(14px, 4vw, 34px); width:100%; max-width:560px; padding:4px 8px; }
     .pb-duo-slot { display:flex; flex-direction:column; align-items:center; gap:6px; }
     .pb-duo-wrap { perspective:1100px; touch-action:none; }
@@ -162,18 +179,12 @@ function ensureBinderStyles() {
     .pb-face-back { background:#142878; }
     .pb-face-front { transform:rotateY(180deg); background:#0f172a; --mx:50%; --my:50%; --hx:50%; --hy:50%; }
     .pb-face-front img { width:100%; height:100%; object-fit:cover; display:block; }
-    /* Prawdziwy efekt holo-ujawnienia podczas obrotu karty */
     .pb-face-front.revealing img { animation:pbHoloExpose .82s ease-out both; }
-    @keyframes pbHoloExpose {
-      0% { filter:brightness(3.2) saturate(0) contrast(1.4); }
-      42% { filter:brightness(1.8) saturate(1.5) contrast(1.1); }
-      100% { filter:brightness(1) saturate(1) contrast(1); }
-    }
+    @keyframes pbHoloExpose { 0%{filter:brightness(3.2) saturate(0) contrast(1.4)} 42%{filter:brightness(1.8) saturate(1.5) contrast(1.1)} 100%{filter:brightness(1) saturate(1) contrast(1)} }
     .pb-reveal-sweep { position:absolute; inset:-10%; pointer-events:none; opacity:0; z-index:8; background:linear-gradient(115deg, transparent 20%, rgba(255,255,255,.95) 45%, rgba(92,225,255,.8) 54%, rgba(255,106,213,.75) 62%, transparent 80%); transform:translateX(-120%); mix-blend-mode:screen; }
     .pb-face-front.revealing .pb-reveal-sweep { animation:pbSweepAcross .72s cubic-bezier(.22,.85,.32,1) both; }
     @keyframes pbSweepAcross { 0%{opacity:1;transform:translateX(-115%)} 75%{opacity:.95} 100%{opacity:0;transform:translateX(115%)} }
 
-    /* Wbudowany rewers karty Pokémon (klasyczny niebieski + Pokéball + złote światło!) */
     .pb-cb-img { width:100%; height:100%; object-fit:cover; display:block; }
     .pb-cb-art { position:relative; width:100%; height:100%; background:radial-gradient(circle at 50% 50%, #3b82f6 0%, #1d4ed8 42%, #0f1f6e 100%); display:flex; align-items:center; justify-content:center; border:6px solid #1d4ed8; box-sizing:border-box; overflow:hidden; }
     .pb-cb-ring { position:absolute; width:128%; aspect-ratio:1/1; border-radius:50%; background:conic-gradient(from 0deg, rgba(255,255,255,.04), rgba(125,211,252,.22), rgba(255,255,255,.04), rgba(125,211,252,.22), rgba(255,255,255,.04)); animation:pbCbSwirl 6s linear infinite; }
@@ -184,85 +195,101 @@ function ensureBinderStyles() {
     .pb-cb-ball-mid { position:absolute; left:0; right:0; top:50%; height:11%; transform:translateY(-50%); background:#090d1f; display:flex; align-items:center; justify-content:center; }
     .pb-cb-ball-btn { width:34%; aspect-ratio:1/1; border-radius:50%; background:radial-gradient(circle at 35% 30%,#fff,#cbd5e1); border:3.5px solid #090d1f; box-shadow:0 0 10px #ffe84d; }
     .pb-cb-shine { position:absolute; inset:0; background:linear-gradient(120deg, transparent 22%, rgba(255,255,255,.32) 48%, transparent 72%); background-size:220% 220%; animation:pbSheen 3s linear infinite; }
-
     .pb-duo-lbl { font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.74rem; color:#ffe84d; text-shadow:0 1.5px 0 #090d1f; opacity:0; transition:opacity .3s ease; text-align:center; white-space:nowrap; max-width:176px; overflow:hidden; text-overflow:ellipsis; }
     .pb-duo-lbl.on { opacity:1; }
     .pb-duo-rar { font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.62rem; padding:2px 8px; border-radius:999px; border:2px solid #090d1f; background:var(--rar-col,#ffe84d); color:#090d1f; opacity:0; transition:opacity .3s ease; }
     .pb-duo-rar.on { opacity:1; }
 
-    /* Inspekcja + 3-WARSTWOWE ULTRA HOLO */
-    .pb-insp-row { display:flex; align-items:center; justify-content:center; gap:20px; flex-wrap:wrap; position:relative; z-index:4; }
-    .pb-holo-wrap { perspective:900px; touch-action:none; padding:6px; }
-    .pb-holo-card { position:relative; width:min(58vw, 240px); aspect-ratio:63/88; border-radius:14px; overflow:hidden; border:3.5px solid var(--rar-col,#ffe84d); box-shadow:0 14px 32px rgba(0,0,0,.68), 0 0 32px var(--rar-col,#ffe84d); transform-style:preserve-3d; transition:transform 100ms ease-out, box-shadow 120ms ease-out; background:#0f172a; --mx:50%; --my:50%; --hx:50%; --hy:50%; }
-    .pb-holo-card.idle { animation:pbAutoTilt 4.2s ease-in-out infinite; }
-    @keyframes pbAutoTilt { 0%,100%{transform:rotateX(3deg) rotateY(-5deg)} 50%{transform:rotateX(-3deg) rotateY(5deg)} }
+    /* === AKRYLOWA GABLOTKA NA 4 ŚRUBY (Charizard ex Display Case!) === */
+    .pb-insp-row { display:flex; align-items:center; justify-content:center; gap:22px; flex-wrap:wrap; position:relative; z-index:4; }
+    .pb-holo-wrap { perspective:960px; touch-action:none; padding:4px; }
+    .pb-acrylic-case { position:relative; padding:18px; border-radius:20px; background:linear-gradient(145deg, rgba(255,255,255,.28) 0%, rgba(186,230,253,.10) 42%, rgba(255,255,255,.04) 68%, rgba(186,230,253,.22) 100%); border:2.5px solid rgba(255,255,255,.52); box-shadow:0 20px 44px rgba(0,0,0,.68), inset 0 1px 0 rgba(255,255,255,.8), inset 0 0 18px rgba(186,230,253,.18); transform-style:preserve-3d; transition:transform 100ms ease-out, box-shadow 120ms ease-out; backdrop-filter:blur(3px); }
+    .pb-acrylic-case.idle { animation:pbAutoTilt 4.4s ease-in-out infinite; }
+    @keyframes pbAutoTilt { 0%,100%{transform:rotateX(3deg) rotateY(-6deg)} 50%{transform:rotateX(-3deg) rotateY(6deg)} }
+    .pb-acrylic-glass { position:absolute; inset:0; border-radius:20px; pointer-events:none; background:linear-gradient(125deg, rgba(255,255,255,.32) 0%, rgba(255,255,255,.06) 24%, transparent 40%, transparent 72%, rgba(255,255,255,.16) 100%); z-index:10; }
+    .pb-screw { position:absolute; width:14px; height:14px; border-radius:50%; background:radial-gradient(circle at 32% 30%, #f8fafc 0%, #94a3b8 55%, #334155 100%); border:1.5px solid #1e293b; box-shadow:0 2px 4px rgba(0,0,0,.55), inset 0 1px 1px #fff; z-index:12; }
+    .pb-screw::after { content:''; position:absolute; left:22%; right:22%; top:50%; height:1.5px; background:rgba(15,23,42,.55); transform:translateY(-50%) rotate(var(--sa,35deg)); }
+    .pb-screw.tl { top:6px; left:6px; --sa:28deg; }
+    .pb-screw.tr { top:6px; right:6px; --sa:-42deg; }
+    .pb-screw.bl { bottom:6px; left:6px; --sa:65deg; }
+    .pb-screw.br { bottom:6px; right:6px; --sa:-18deg; }
+
+    .pb-holo-card { position:relative; width:min(46vw, 198px); aspect-ratio:63/88; border-radius:12px; overflow:hidden; border:3px solid var(--rar-col,#ffe84d); box-shadow:0 6px 18px rgba(0,0,0,.52), 0 0 22px var(--rar-col,#ffe84d); background:#0f172a; --mx:50%; --my:50%; --hx:50%; --hy:50%; }
     .pb-holo-card img { width:100%; height:100%; object-fit:cover; display:block; }
-    .pb-holo-foil, .pb-holo-prism, .pb-holo-glare { position:absolute; inset:-4%; pointer-events:none; border-radius:inherit; }
+    .pb-holo-foil, .pb-holo-grain, .pb-holo-prism, .pb-holo-glare { position:absolute; inset:-4%; pointer-events:none; border-radius:inherit; }
     .pb-holo-foil { mix-blend-mode:color-dodge; opacity:0; transition:opacity .18s ease; }
+    .pb-holo-grain { mix-blend-mode:overlay; opacity:0; background-image:repeating-radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,.52) 0 1px, rgba(0,0,0,0) 1px 3.5px), radial-gradient(circle at 18% 24%, #fff 0 1px, transparent 2px), radial-gradient(circle at 72% 38%, #ffe84d 0 1.2px, transparent 2.2px), radial-gradient(circle at 46% 68%, #ff6ad5 0 1.1px, transparent 2.2px), radial-gradient(circle at 82% 82%, #5ce1ff 0 1.1px, transparent 2.2px); background-size:100% 100%, 26px 26px, 31px 31px, 29px 29px, 23px 23px; transition:opacity .18s ease; }
     .pb-holo-prism { mix-blend-mode:screen; opacity:0; transition:opacity .18s ease; }
     .pb-holo-glare { mix-blend-mode:screen; opacity:0; transition:opacity .16s ease; }
+
     .rarity-common .pb-holo-glare { background:radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,.32), transparent 58%); }
-    .pb-holo-card.rarity-common.tilting .pb-holo-glare { opacity:.75; }
+    .tilting .rarity-common .pb-holo-glare { opacity:.75; }
     .rarity-holo .pb-holo-foil { opacity:.52; background-image:repeating-linear-gradient(120deg, rgba(255,80,180,0) 0%, rgba(255,80,180,.55) 10%, rgba(255,232,77,.58) 20%, rgba(74,222,128,.55) 30%, rgba(56,189,248,.65) 40%, rgba(192,132,252,.55) 50%, rgba(255,80,180,0) 60%); background-size:260% 260%; background-position:var(--hx,50%) var(--hy,50%); animation:pbFoilDrift 3.8s ease-in-out infinite; }
-    .rarity-holo .pb-holo-prism { opacity:.28; background-image:radial-gradient(circle at 22% 28%, rgba(255,255,255,.9) 0 1.4px, transparent 2.4px), radial-gradient(circle at 76% 42%, rgba(125,211,252,.9) 0 1.8px, transparent 2.8px), radial-gradient(circle at 48% 78%, rgba(255,232,77,.9) 0 1.6px, transparent 2.6px), radial-gradient(circle at 66% 18%, rgba(255,106,213,.9) 0 1.5px, transparent 2.5px); background-size:80px 80px; }
+    .rarity-holo .pb-holo-prism { opacity:.28; background-image:radial-gradient(circle at 22% 28%, rgba(255,255,255,.9) 0 1.4px, transparent 2.4px), radial-gradient(circle at 76% 42%, rgba(125,211,252,.9) 0 1.8px, transparent 2.8px), radial-gradient(circle at 48% 78%, rgba(255,232,77,.9) 0 1.6px, transparent 2.6px); background-size:74px 74px; }
     .rarity-holo .pb-holo-glare { background:radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,.82), rgba(56,189,248,.48) 28%, transparent 64%); }
     .rarity-ex_v .pb-holo-foil { opacity:.72; background-image:repeating-linear-gradient(122deg, rgba(192,132,252,.65) 0%, rgba(56,189,248,.78) 14%, rgba(255,255,255,.72) 24%, rgba(255,106,213,.75) 36%, rgba(255,232,77,.65) 48%, rgba(192,132,252,.65) 60%); background-size:280% 280%; background-position:var(--hx,50%) var(--hy,50%); animation:pbFoilDrift 2.9s ease-in-out infinite; }
-    .rarity-ex_v .pb-holo-prism { opacity:.42; background-image:repeating-linear-gradient(-45deg, rgba(255,255,255,.26) 0 2px, transparent 2px 10px), radial-gradient(circle at 30% 20%, #fff 0 1.8px, transparent 3px), radial-gradient(circle at 75% 70%, #ffe84d 0 2px, transparent 3.4px), radial-gradient(circle at 18% 72%, #5ce1ff 0 1.8px, transparent 3px); background-size:100% 100%, 72px 72px, 68px 68px, 84px 84px; }
+    .rarity-ex_v .pb-holo-grain { opacity:.42; }
+    .rarity-ex_v .pb-holo-prism { opacity:.42; background-image:repeating-linear-gradient(-45deg, rgba(255,255,255,.26) 0 2px, transparent 2px 10px); }
     .rarity-ex_v .pb-holo-glare { background:radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,.94), rgba(192,132,252,.62) 26%, rgba(56,189,248,.48) 48%, transparent 74%); }
     .rarity-full_art .pb-holo-foil { opacity:.82; background-image:conic-gradient(from 0deg at var(--mx,50%) var(--my,50%), #ff6ad5, #ffe84d, #4ade80, #5ce1ff, #c084fc, #ff6ad5); filter:saturate(1.35) brightness(1.05); }
-    .rarity-full_art .pb-holo-prism { opacity:.52; background-image:repeating-linear-gradient(128deg, transparent 0 10px, rgba(255,255,255,.32) 10px 14px, transparent 14px 26px), radial-gradient(circle at 26% 34%, #fff 0 1.8px, transparent 3.2px), radial-gradient(circle at 78% 24%, #ffe84d 0 2.1px, transparent 3.5px), radial-gradient(circle at 60% 76%, #5ce1ff 0 2px, transparent 3.4px); background-size:200% 200%, 60px 60px, 66px 66px, 58px 58px; animation:pbFoilDrift 2.4s linear infinite; }
+    .rarity-full_art .pb-holo-grain { opacity:.58; }
+    .rarity-full_art .pb-holo-prism { opacity:.5; background-image:repeating-linear-gradient(128deg, transparent 0 10px, rgba(255,255,255,.32) 10px 14px, transparent 14px 26px); background-size:200% 200%; animation:pbFoilDrift 2.4s linear infinite; }
     .rarity-full_art .pb-holo-glare { background:radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,.96), rgba(255,106,213,.55) 28%, rgba(255,232,77,.4) 50%, transparent 76%); }
     .rarity-ultra .pb-holo-foil { opacity:.92; background-image:conic-gradient(from 35deg at var(--mx,50%) var(--my,50%), #ffe84d, #ff54b0, #c084fc, #38bdf8, #4ade80, #ffe84d); filter:saturate(1.45) contrast(1.08); }
-    .rarity-ultra .pb-holo-prism { opacity:.65; background-image:repeating-linear-gradient(120deg, rgba(255,232,77,.55) 0 3px, transparent 3px 12px, rgba(255,255,255,.45) 12px 15px, transparent 15px 24px), radial-gradient(circle at 20% 25%, #fff 0 2.2px, transparent 3.6px), radial-gradient(circle at 80% 35%, #ffe84d 0 2.4px, transparent 4px), radial-gradient(circle at 42% 82%, #ff6ad5 0 2px, transparent 3.6px), radial-gradient(circle at 72% 78%, #5ce1ff 0 2.1px, transparent 3.8px); background-size:220% 220%, 54px 54px, 58px 58px, 62px 62px, 50px 50px; animation:pbFoilDrift 1.9s linear infinite; }
+    .rarity-ultra .pb-holo-grain { opacity:.74; }
+    .rarity-ultra .pb-holo-prism { opacity:.62; background-image:repeating-linear-gradient(120deg, rgba(255,232,77,.55) 0 3px, transparent 3px 12px, rgba(255,255,255,.45) 12px 15px, transparent 15px 24px); background-size:220% 220%; animation:pbFoilDrift 1.9s linear infinite; }
     .rarity-ultra .pb-holo-glare { background:radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,1), rgba(255,232,77,.72) 26%, rgba(255,106,213,.48) 52%, transparent 78%); }
-    .pb-holo-card.tilting .pb-holo-foil, .pb-face-front.tilting .pb-holo-foil { animation:none !important; opacity:.95 !important; }
-    .pb-holo-card.tilting .pb-holo-prism, .pb-face-front.tilting .pb-holo-prism { opacity:.76 !important; }
-    .pb-holo-card.tilting .pb-holo-glare, .pb-face-front.tilting .pb-holo-glare { opacity:.95 !important; }
-    .pb-holo-card.idle .pb-holo-glare { opacity:.42; animation:pbGlareSweep 3.4s ease-in-out infinite; }
-    .pb-holo-card.rarity-common.idle .pb-holo-glare { opacity:0 !important; animation:none !important; }
+
+    .pb-acrylic-case.tilting .pb-holo-foil, .pb-face-front.tilting .pb-holo-foil { animation:none !important; opacity:.95 !important; }
+    .pb-acrylic-case.tilting .pb-holo-grain, .pb-face-front.tilting .pb-holo-grain { opacity:.86 !important; }
+    .pb-acrylic-case.tilting .pb-holo-prism, .pb-face-front.tilting .pb-holo-prism { opacity:.76 !important; }
+    .pb-acrylic-case.tilting .pb-holo-glare, .pb-face-front.tilting .pb-holo-glare { opacity:.95 !important; }
+    .pb-acrylic-case.idle .pb-holo-glare { opacity:.42; animation:pbGlareSweep 3.4s ease-in-out infinite; }
+    .pb-acrylic-case.idle .rarity-common .pb-holo-glare { opacity:0 !important; animation:none !important; }
     @keyframes pbFoilDrift { 0%{background-position:0% 0%} 50%{background-position:100% 100%} 100%{background-position:0% 0%} }
     @keyframes pbGlareSweep { 0%{opacity:.18;transform:translate(-18%,-12%)} 50%{opacity:.58;transform:translate(18%,12%)} 100%{opacity:.18;transform:translate(-18%,-12%)} }
     .pb-insp-info { max-width:265px; display:flex; flex-direction:column; gap:8px; color:#fff; }
     .pb-insp-btn { appearance:none; border:2.5px solid #090d1f; border-radius:11px; padding:9px 20px; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.88rem; cursor:pointer; background:linear-gradient(180deg,#3b66d4,#1d3b91); color:#fff; box-shadow:0 3.5px 0 #090d1f; }
     .pb-insp-btn.gold { background:linear-gradient(180deg,#ffe84d,#e88d12); color:#1a1002; box-shadow:0 3.5px 0 #7c3b04; }
-    .pb-face-front.rarity-common .pb-holo-foil, .pb-face-front.rarity-common .pb-holo-prism { display:none; }
+    .pb-face-front.rarity-common .pb-holo-foil, .pb-face-front.rarity-common .pb-holo-grain, .pb-face-front.rarity-common .pb-holo-prism { display:none; }
     @media (max-height: 430px) {
       .pb-grid { grid-template-columns:repeat(auto-fill,minmax(84px,1fr)); gap:6px; }
-      .pb-holo-card { width:172px; }
+      .pb-acrylic-case { padding:14px; }
+      .pb-holo-card { width:158px; }
       .pb-booster { width:146px; }
       .pb-duo-card { width:min(34vw, 148px); }
     }
     @media (prefers-reduced-motion: reduce) {
-      .pb-slot::after, .pb-rays, .pb-holo-card.idle, .pb-holo-foil, .pb-holo-prism, .pb-holo-glare, .pb-swipe-hint, .pb-slot.rarity-ultra, .pb-b-foil, .pb-pocket-aura, .pb-cut-guide, .pb-cut-knob, .pb-cb-ring, .pb-cb-shine { animation:none !important; }
+      .pb-slot::after, .pb-rays, .pb-acrylic-case.idle, .pb-holo-foil, .pb-holo-prism, .pb-holo-glare, .pb-swipe-hint, .pb-slot.rarity-ultra, .pb-b-foil, .pb-pocket-aura, .pb-cut-guide, .pb-cut-knob, .pb-cb-ring, .pb-cb-shine { animation:none !important; }
     }
   `;
   document.head.appendChild(s);
 }
 
-function attachHoloTilt(wrap, card, rarity) {
+function attachAcrylicTilt(wrap, caseEl, cardEl, rarity) {
   const isCommon = rarity === 'common';
-  card.classList.add('idle');
+  caseEl.classList.add('idle');
   const setTilt = (cx, cy) => {
-    const r = card.getBoundingClientRect();
+    const r = caseEl.getBoundingClientRect();
     const px = Math.max(0, Math.min(1, (cx - r.left) / Math.max(1, r.width)));
     const py = Math.max(0, Math.min(1, (cy - r.top) / Math.max(1, r.height)));
-    const rx = ((0.5 - py) * 32).toFixed(1);
-    const ry = ((px - 0.5) * 38).toFixed(1);
+    const rx = ((0.5 - py) * 30).toFixed(1);
+    const ry = ((px - 0.5) * 34).toFixed(1);
     const shX = ((0.5 - px) * 28).toFixed(1);
-    const shY = ((0.5 - py) * 22).toFixed(1);
-    card.classList.remove('idle'); card.classList.add('tilting');
-    card.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg) scale(1.06)`;
-    card.style.boxShadow = `${shX}px ${shY}px 36px rgba(0,0,0,.7), 0 0 ${isCommon ? 24 : 44}px var(--rar-col,#ffe84d)`;
-    card.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
-    card.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
-    card.style.setProperty('--hx', `${(100 - px * 100).toFixed(1)}%`);
-    card.style.setProperty('--hy', `${(100 - py * 100).toFixed(1)}%`);
+    const shY = ((0.5 - py) * 24).toFixed(1);
+    caseEl.classList.remove('idle'); caseEl.classList.add('tilting');
+    caseEl.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg) scale(1.05)`;
+    caseEl.style.boxShadow = `${shX}px ${shY}px 42px rgba(0,0,0,.72), 0 0 ${isCommon ? 18 : 34}px var(--rar-col,#ffe84d), inset 0 1px 0 rgba(255,255,255,.85)`;
+    cardEl.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+    cardEl.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+    cardEl.style.setProperty('--hx', `${(100 - px * 100).toFixed(1)}%`);
+    cardEl.style.setProperty('--hy', `${(100 - py * 100).toFixed(1)}%`);
   };
   const reset = () => {
-    card.classList.remove('tilting'); card.classList.add('idle');
-    card.style.transform = ''; card.style.boxShadow = '';
-    card.style.setProperty('--mx', '50%'); card.style.setProperty('--my', '50%');
-    card.style.setProperty('--hx', '50%'); card.style.setProperty('--hy', '50%');
+    caseEl.classList.remove('tilting'); caseEl.classList.add('idle');
+    caseEl.style.transform = ''; caseEl.style.boxShadow = '';
+    cardEl.style.setProperty('--mx', '50%'); cardEl.style.setProperty('--my', '50%');
+    cardEl.style.setProperty('--hx', '50%'); cardEl.style.setProperty('--hy', '50%');
   };
   wrap.addEventListener('pointermove', (e) => setTilt(e.clientX, e.clientY));
   wrap.addEventListener('pointerdown', (e) => setTilt(e.clientX, e.clientY));
@@ -286,9 +313,7 @@ function attachDuoTilt(cardEl, faceFront, rarity) {
   const reset = () => {
     cardEl.classList.remove('tilting'); faceFront.classList.remove('tilting');
     cardEl.style.transform = '';
-    if (rarity !== 'common') {
-      faceFront.style.setProperty('--mx', '50%'); faceFront.style.setProperty('--my', '50%');
-    }
+    if (rarity !== 'common') { faceFront.style.setProperty('--mx', '50%'); faceFront.style.setProperty('--my', '50%'); }
   };
   cardEl.addEventListener('pointermove', (e) => { if (cardEl.classList.contains('flipped')) setTilt(e.clientX, e.clientY); });
   cardEl.addEventListener('pointerup', reset);
@@ -362,18 +387,12 @@ export function openPokemonPackModal({ consumeInventory = true, onDone = null } 
   const flashEl = bg.querySelector('#pb-flash');
   const shockEl = bg.querySelector('#pb-shock');
   const sceneEl = bg.querySelector('#pb-scene');
-  let cleanupListeners = null;
-  let closed = false;
+  let cleanupListeners = null; let closed = false;
 
   const doFlash = () => { flashEl.classList.add('on'); window.setTimeout(() => flashEl.classList.remove('on'), 60); };
   const doShock = (col) => { if (col) bg.style.setProperty('--pk-ray', col); shockEl.classList.remove('go'); void shockEl.offsetWidth; shockEl.classList.add('go'); };
   const doShake = () => { bg.classList.remove('shake'); void bg.offsetWidth; bg.classList.add('shake'); };
-  const closeAll = () => {
-    if (closed) return;
-    closed = true;
-    cleanupListeners?.(); cleanupListeners = null;
-    fx.destroy(); bg.remove(); onDone?.();
-  };
+  const closeAll = () => { if (closed) return; closed = true; cleanupListeners?.(); cleanupListeners = null; fx.destroy(); bg.remove(); onDone?.(); };
 
   if (res.jackpot) {
     hapticChest(); doFlash(); doShock('#ffe84d');
@@ -383,7 +402,6 @@ export function openPokemonPackModal({ consumeInventory = true, onDone = null } 
     return true;
   }
 
-  // FAZA 1 — Prawdziwy Booster Pack Pokémon TCG Pocket (SWIPE-TO-TEAR!)
   function renderSealed() {
     let tearPct = 0; let mode = null; let startX = 0; let taps = 0; let ripped = false;
     sceneEl.innerHTML = `
@@ -433,8 +451,7 @@ export function openPokemonPackModal({ consumeInventory = true, onDone = null } 
       : null;
 
     const triggerRip = () => {
-      if (ripped || closed) return;
-      ripped = true;
+      if (ripped || closed) return; ripped = true;
       if (teaserTimer) window.clearInterval(teaserTimer);
       cleanupListeners?.(); cleanupListeners = null;
       seamGlow.style.transform = 'translateY(-50%) scaleX(1)';
@@ -445,8 +462,7 @@ export function openPokemonPackModal({ consumeInventory = true, onDone = null } 
       fx.burst(best.rank >= 3 ? 110 : 75, ['#ffe84d', '#ffffff', '#ff6ad5', '#5ce1ff', best.meta.col], 460, r.left + r.width / 2, r.top + r.height * 0.12);
       window.setTimeout(() => {
         if (closed) return;
-        boosterEl.classList.add('ejecting');
-        hapticDropUpgrade();
+        boosterEl.classList.add('ejecting'); hapticDropUpgrade();
         window.setTimeout(() => { if (!closed) renderDuoReveal(); }, 420);
       }, 280);
     };
@@ -461,13 +477,8 @@ export function openPokemonPackModal({ consumeInventory = true, onDone = null } 
     };
 
     const onUp = () => { mode = null; knobEl.classList.remove('dragging'); if (!ripped) boosterEl.style.transform = ''; };
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-    cleanupListeners = () => {
-      if (teaserTimer) window.clearInterval(teaserTimer);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
+    window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
+    cleanupListeners = () => { if (teaserTimer) window.clearInterval(teaserTimer); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); };
 
     cutZone.addEventListener('pointerdown', (e) => {
       e.stopPropagation(); if (ripped) return;
@@ -480,18 +491,13 @@ export function openPokemonPackModal({ consumeInventory = true, onDone = null } 
     cutZone.addEventListener('pointermove', (e) => {
       if (mode !== 'tear' || ripped) return;
       const r = cutZone.getBoundingClientRect();
-      const distPct = (e.clientX - startX) / Math.max(1, r.width * 0.78);
-      const posPct = (e.clientX - r.left) / Math.max(1, r.width);
-      setTearProgress(Math.max(distPct, posPct), e.clientX, e.clientY);
+      setTearProgress(Math.max((e.clientX - startX) / Math.max(1, r.width * 0.78), (e.clientX - r.left) / Math.max(1, r.width)), e.clientX, e.clientY);
     });
-
     boosterEl.addEventListener('pointerdown', (e) => {
       if (ripped || mode === 'tear') return;
-      mode = 'tilt'; taps += 1; boosterEl.classList.remove('dropping');
-      hapticDropUpgrade();
+      mode = 'tilt'; taps += 1; boosterEl.classList.remove('dropping'); hapticDropUpgrade();
       fx.burst(12, ['#ffe84d', '#fff'], 180, e.clientX, e.clientY);
-      if (taps >= 3) triggerRip();
-      else setTearProgress(taps / 3, e.clientX, e.clientY);
+      if (taps >= 3) triggerRip(); else setTearProgress(taps / 3, e.clientX, e.clientY);
     });
     boosterEl.addEventListener('pointermove', (e) => {
       if (ripped || mode === 'tear') return;
@@ -499,16 +505,13 @@ export function openPokemonPackModal({ consumeInventory = true, onDone = null } 
       const px = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
       const py = Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)));
       boosterEl.style.transform = `rotateX(${((0.5 - py) * 20).toFixed(1)}deg) rotateY(${((px - 0.5) * 26).toFixed(1)}deg) scale(1.03)`;
-      foilEl.style.setProperty('--bx', `${(px * 100).toFixed(1)}%`);
-      foilEl.style.setProperty('--by', `${(py * 100).toFixed(1)}%`);
+      foilEl.style.setProperty('--bx', `${(px * 100).toFixed(1)}%`); foilEl.style.setProperty('--by', `${(py * 100).toFixed(1)}%`);
     });
   }
 
-  // FAZA 2 — OBIE KARTY OBOK SIEBIE JAKO REWERSY -> FLIP 3D + HOLO-UJAWNIENIE + LIVE TILT!
   function renderDuoReveal() {
     const flipped = new Set();
-    bg.style.setProperty('--pk-glow', '#2d1f73');
-    bg.style.setProperty('--pk-ray', best.meta.col);
+    bg.style.setProperty('--pk-glow', '#2d1f73'); bg.style.setProperty('--pk-ray', best.meta.col);
 
     sceneEl.innerHTML = `
       <div class="pb-swipe-hint" id="pb-duo-hint">✨ STUKNIJ W KARTY, ABY JE ODKRYĆ! (0/${res.pulled.length})</div>
@@ -518,12 +521,10 @@ export function openPokemonPackModal({ consumeInventory = true, onDone = null } 
           return `<div class="pb-duo-slot" style="--rar-col:${p.rarityMeta.col};">
             <span class="pb-duo-rar" id="pb-drar-${i}">${rarLbl}</span>
             <div class="pb-duo-wrap">
-              <div class="pb-duo-card" id="pb-dcard-${i}" data-di="${i}" style="--dl:${i * 110}ms;">
+              <div class="pb-duo-card" id="pb-dcard-${i}" style="--dl:${i * 110}ms;">
                 <div class="pb-face pb-face-back">${cardBackHtml()}</div>
                 <div class="pb-face pb-face-front rarity-${p.card.rarity}" id="pb-dfront-${i}">
-                  ${renderCardImgOrFb(p.card)}
-                  ${holoLayersHtml()}
-                  <div class="pb-reveal-sweep"></div>
+                  ${renderCardImgOrFb(p.card)}${holoLayersHtml()}<div class="pb-reveal-sweep"></div>
                 </div>
               </div>
             </div>
@@ -535,7 +536,6 @@ export function openPokemonPackModal({ consumeInventory = true, onDone = null } 
 
     const hintEl = sceneEl.querySelector('#pb-duo-hint');
     const doneBtn = sceneEl.querySelector('#pb-duo-done');
-
     doneBtn?.addEventListener('click', () => { hapticTap(); closeAll(); });
 
     res.pulled.forEach((p, i) => {
@@ -544,39 +544,24 @@ export function openPokemonPackModal({ consumeInventory = true, onDone = null } 
       const rarEl = sceneEl.querySelector(`#pb-drar-${i}`);
       const lblEl = sceneEl.querySelector(`#pb-dlbl-${i}`);
       if (!cardEl || !frontEl) return;
-
       attachDuoTilt(cardEl, frontEl, p.card.rarity);
 
       cardEl.addEventListener('click', () => {
         if (flipped.has(i)) return;
         flipped.add(i);
         const r = cardEl.getBoundingClientRect();
-        const cx = r.left + r.width / 2;
-        const cy = r.top + r.height / 2;
-
-        cardEl.classList.add('flipped');
-        frontEl.classList.add('revealing');
-        rarEl?.classList.add('on');
-        lblEl?.classList.add('on');
-        bg.style.setProperty('--pk-glow', p.rarityMeta.col + '55');
-        bg.style.setProperty('--pk-ray', p.rarityMeta.col);
+        cardEl.classList.add('flipped'); frontEl.classList.add('revealing');
+        rarEl?.classList.add('on'); lblEl?.classList.add('on');
+        bg.style.setProperty('--pk-glow', p.rarityMeta.col + '55'); bg.style.setProperty('--pk-ray', p.rarityMeta.col);
 
         const isMega = p.card.rarity === 'ultra' || p.card.rarity === 'full_art';
-        if (isMega) {
-          hapticChest(); doFlash(); doShock(p.rarityMeta.col); doShake();
-          fx.burst(105, ['#ffe84d', '#ff6ad5', '#5ce1ff', '#4ade80', '#ffffff'], 460, cx, cy);
-        } else if (p.card.rarity === 'ex_v') {
-          hapticChest(); doShock(p.rarityMeta.col); doShake();
-          fx.burst(60, ['#c084fc', '#ffe84d', '#5ce1ff', '#fff'], 370, cx, cy);
-        } else {
-          hapticPou();
-          fx.burst(34, [p.rarityMeta.col, '#ffffff'], 270, cx, cy);
-        }
+        if (isMega) { hapticChest(); doFlash(); doShock(p.rarityMeta.col); doShake(); fx.burst(105, ['#ffe84d', '#ff6ad5', '#5ce1ff', '#4ade80', '#fff'], 460, r.left + r.width / 2, r.top + r.height / 2); }
+        else if (p.card.rarity === 'ex_v') { hapticChest(); doShock(p.rarityMeta.col); doShake(); fx.burst(60, ['#c084fc', '#ffe84d', '#5ce1ff', '#fff'], 370, r.left + r.width / 2, r.top + r.height / 2); }
+        else { hapticPou(); fx.burst(34, [p.rarityMeta.col, '#fff'], 270, r.left + r.width / 2, r.top + r.height / 2); }
 
         if (flipped.size >= res.pulled.length) {
           hintEl.textContent = '✨ Przesuwaj palcem po kartach, żeby zobaczyć 3D Holo!';
-          doneBtn.style.opacity = '1';
-          doneBtn.style.pointerEvents = 'auto';
+          doneBtn.style.opacity = '1'; doneBtn.style.pointerEvents = 'auto';
         } else {
           hintEl.textContent = `✨ STUKNIJ DRUGĄ KARTĘ! (${flipped.size}/${res.pulled.length})`;
         }
@@ -595,7 +580,24 @@ export function openPokemonBinder({ onChanged = null, onClose = null } = {}) {
   let filter = 'all';
   const overlay = document.createElement('div'); overlay.className = 'pb-ov';
   document.body.appendChild(overlay);
-  const finishClose = () => { overlay.remove(); resumeAllThreeViewports(); onClose?.(); };
+  const spriteUrls = {};
+  let closed = false;
+
+  const hydrateSprites = () => {
+    Object.keys(RAW_SP_PATHS).forEach((key) => {
+      if (spriteUrls[key]) {
+        overlay.querySelectorAll(`img[data-pb-sp="${key}"]`).forEach((el) => { el.src = spriteUrls[key]; });
+        return;
+      }
+      loadCleanUiSprite(key, 260).then((sp) => {
+        if (closed || !sp?.url) return;
+        spriteUrls[key] = sp.url;
+        overlay.querySelectorAll(`img[data-pb-sp="${key}"]`).forEach((el) => { el.src = sp.url; });
+      });
+    });
+  };
+
+  const finishClose = () => { closed = true; overlay.remove(); resumeAllThreeViewports(); onClose?.(); };
 
   function openInspector(card, isPinned) {
     hapticTap();
@@ -606,22 +608,27 @@ export function openPokemonBinder({ onChanged = null, onClose = null } = {}) {
     bg.style.setProperty('--pk-ray', rar.col);
     bg.innerHTML = `<div class="pb-rays"></div><div class="pb-insp-row">
       <div class="pb-holo-wrap" id="pb-holo-wrap">
-        <div class="pb-holo-card rarity-${card.rarity}" id="pb-holo-card" style="--rar-col:${rar.col};">
-          ${renderCardImgOrFb(card)}
-          ${holoLayersHtml()}
+        <div class="pb-acrylic-case" id="pb-case" style="--rar-col:${rar.col};">
+          <span class="pb-screw tl"></span><span class="pb-screw tr"></span>
+          <span class="pb-screw bl"></span><span class="pb-screw br"></span>
+          <div class="pb-holo-card rarity-${card.rarity}" id="pb-holo-card" style="--rar-col:${rar.col};">
+            ${renderCardImgOrFb(card)}
+            ${holoLayersHtml()}
+          </div>
+          <div class="pb-acrylic-glass"></div>
         </div>
       </div>
       <div class="pb-insp-info">
         <div style="font-family:var(--sc-font,system-ui);font-weight:800;font-size:0.74rem;color:${rar.col};">${rarText} &bull; ${escapeHtml(card.seriesLabel)}</div>
         <div style="font-family:var(--sc-font,system-ui);font-weight:800;font-size:1.3rem;">${escapeHtml(card.name)}</div>
-        <div style="font-size:0.84rem;color:#cbd5e1;">${tp.ico} Typ: ${tp.label} &bull; <b>W klaserze ✓</b></div>
-        <div style="font-size:0.74rem;color:#93c5fd;">✨ Przesuwaj palcem po karcie, żeby zobaczyć mocne 3D Holo!</div>
+        <div style="font-size:0.84rem;color:#cbd5e1;">${tp.ico} Typ: ${tp.label} &bull; <b>W gablotce ✓</b></div>
+        <div style="font-size:0.74rem;color:#93c5fd;">✨ Przechylaj gablotkę palcem, żeby zobaczyć 3D Holo i brokat!</div>
         <button type="button" class="pb-insp-btn ${isPinned ? '' : 'gold'}" id="pb-pin-btn">${isPinned ? '✓ PRZYPIĘTA W PROFILU' : '📌 PRZYPNIJ W PROFILU'}</button>
         <button type="button" class="pb-insp-btn" id="pb-insp-close">ZAMKNIJ</button>
       </div>
     </div>`;
     document.body.appendChild(bg);
-    attachHoloTilt(bg.querySelector('#pb-holo-wrap'), bg.querySelector('#pb-holo-card'), card.rarity);
+    attachAcrylicTilt(bg.querySelector('#pb-holo-wrap'), bg.querySelector('#pb-case'), bg.querySelector('#pb-holo-card'), card.rarity);
     bg.querySelector('#pb-pin-btn')?.addEventListener('click', () => {
       hapticChest(); pinPokemonCard(isPinned ? null : card.id);
       if (isCloudConfigured()) syncPetState().catch(() => {});
@@ -630,42 +637,85 @@ export function openPokemonBinder({ onChanged = null, onClose = null } = {}) {
     bg.querySelector('#pb-insp-close')?.addEventListener('click', () => { hapticTap(); bg.remove(); });
   }
 
+  function renderSetRewardIcon(rw) {
+    if (rw.kind === 'pack') return `<img data-pb-sp="packBooster" src="${spriteUrls.packBooster || RAW_SP_PATHS.packBooster}" alt="" />`;
+    if (rw.kind === 'drop') return `<img data-pb-sp="starrDrop" src="${spriteUrls.starrDrop || RAW_SP_PATHS.starrDrop}" alt="" />`;
+    if (rw.kind === 'chaos') return `<img data-pb-sp="chaosDrop" src="${spriteUrls.chaosDrop || RAW_SP_PATHS.chaosDrop}" alt="" />`;
+    if (rw.kind === 'coins') return brawlIcon('coin', 18);
+    if (rw.kind === 'emeralds') return brawlIcon('gem', 18);
+    return brawlIcon('card', 18);
+  }
+
   function render() {
     const pet = loadPetState();
     const stats = getCardCollectionStats(pet);
     const owned = pet?.pokemonCards?.owned || {};
-    const list = filter === 'all' ? POKEMON_CARDS_CATALOG : POKEMON_CARDS_CATALOG.filter((c) => c.rarity === filter);
+    const readySets = getUnclaimedPokemonSetsCount(pet);
+
+    let bodyHtml = '';
+    if (filter === 'sets') {
+      const sets = getPokemonSetsProgress(pet);
+      bodyHtml = `<div class="pb-sets-grid">${sets.map((s) => `
+        <div class="pb-set-card ${s.claimed ? 'done' : (s.ready ? 'ready' : '')}" style="--set-col:${s.accent};">
+          <div class="pb-set-head">
+            <span class="pb-set-name">${escapeHtml(s.name)}</span>
+            <span class="pb-set-cnt">${s.have}/${s.total}</span>
+          </div>
+          <div class="pb-set-thumbs">
+            ${s.cards.map((card) => {
+              const has = (owned[card.id] || 0) > 0;
+              return `<div class="pb-set-th ${has ? 'on' : ''}" title="${escapeHtml(card.name)}"><img src="${escapeHtml(card.img)}" alt="${escapeHtml(card.name)}" loading="lazy" /></div>`;
+            }).join('')}
+          </div>
+          <div class="pb-set-bar"><div class="pb-set-fill" style="width:${s.pct}%;"></div></div>
+          <div class="pb-set-foot">
+            <span class="pb-set-rw">${renderSetRewardIcon(s.reward)} <span>${escapeHtml(s.reward.label)}</span></span>
+            ${s.claimed ? '<span style="color:#4ade80;font-family:var(--sc-font,system-ui);font-weight:800;font-size:0.72rem;">✓ ODEBRANO</span>'
+              : (s.ready ? `<button type="button" class="pb-set-btn" data-claim-set="${s.id}">ODBIERZ!</button>`
+                : `<span style="color:#94a3b8;font-family:var(--sc-font,system-ui);font-weight:800;font-size:0.68rem;">${s.pct}%</span>`)}
+          </div>
+        </div>`).join('')}</div>`;
+    } else {
+      const list = filter === 'all' ? POKEMON_CARDS_CATALOG : POKEMON_CARDS_CATALOG.filter((c) => c.rarity === filter);
+      bodyHtml = `<div class="pb-grid">
+        ${list.map((card) => {
+          const cnt = owned[card.id] || 0;
+          const rar = getPokemonRarityMeta(card.rarity);
+          const isPin = stats.pinnedCardId === card.id;
+          if (cnt <= 0) {
+            return `<div class="pb-slot" style="--rar-col:${rar.col};"><div class="pb-slot-miss"><span style="font-size:1.3rem;">?</span><span>${escapeHtml(card.name)}</span></div></div>`;
+          }
+          return `<button type="button" class="pb-slot owned rarity-${card.rarity} ${isPin ? 'pinned' : ''}" data-card="${card.id}" style="--rar-col:${rar.col};">
+            ${isPin ? '<span class="pb-slot-pin">📌</span>' : ''}
+            ${renderCardImgOrFb(card)}
+            <span class="pb-slot-lbl">${escapeHtml(card.name)}</span>
+          </button>`;
+        }).join('')}
+      </div>`;
+    }
 
     overlay.innerHTML = `
       <div class="pb-top">
         <button type="button" class="pb-navbtn" id="pb-back" aria-label="Wstecz">${brawlIcon('back', 20)}</button>
         <div class="pb-title">${brawlIcon('pokecard', 24)} KLASER <span>${stats.uniqueOwned}/${stats.totalCatalog}</span></div>
-        <button type="button" class="pb-pack-btn" id="pb-open-pack" ${stats.unopenedPacks <= 0 ? 'disabled' : ''}>${brawlIcon('pack', 18)} PACZKA ×${stats.unopenedPacks}</button>
+        <button type="button" class="pb-pack-btn" id="pb-open-pack" ${stats.unopenedPacks <= 0 ? 'disabled' : ''}>
+          <img data-pb-sp="packBooster" src="${spriteUrls.packBooster || RAW_SP_PATHS.packBooster}" alt="" />
+          <span>×${stats.unopenedPacks}</span>
+        </button>
       </div>
       <div class="pb-tabs">
         ${RARITY_TABS.map((t) => {
+          if (t.id === 'sets') {
+            return `<button type="button" class="pb-tab ${filter === 'sets' ? 'active' : ''}" data-pf="sets">ZESTAWY${readySets > 0 ? `<span class="pb-tab-dot">${readySets}</span>` : ''}</button>`;
+          }
           const tList = t.id === 'all' ? POKEMON_CARDS_CATALOG : POKEMON_CARDS_CATALOG.filter((x) => x.rarity === t.id);
           const tOwn = tList.filter((x) => (owned[x.id] || 0) > 0).length;
           return `<button type="button" class="pb-tab ${filter === t.id ? 'active' : ''}" data-pf="${t.id}">${t.label} (${tOwn}/${tList.length})</button>`;
         }).join('')}
       </div>
-      <div class="pb-body">
-        <div class="pb-grid">
-          ${list.map((card) => {
-            const cnt = owned[card.id] || 0;
-            const rar = getPokemonRarityMeta(card.rarity);
-            const isPin = stats.pinnedCardId === card.id;
-            if (cnt <= 0) {
-              return `<div class="pb-slot" style="--rar-col:${rar.col};"><div class="pb-slot-miss"><span style="font-size:1.3rem;">?</span><span>${escapeHtml(card.name)}</span></div></div>`;
-            }
-            return `<button type="button" class="pb-slot owned rarity-${card.rarity} ${isPin ? 'pinned' : ''}" data-card="${card.id}" style="--rar-col:${rar.col};">
-              ${isPin ? '<span class="pb-slot-pin">📌</span>' : ''}
-              ${renderCardImgOrFb(card)}
-              <span class="pb-slot-lbl">${escapeHtml(card.name)}</span>
-            </button>`;
-          }).join('')}
-        </div>
-      </div>`;
+      <div class="pb-body">${bodyHtml}</div>`;
+
+    hydrateSprites();
 
     overlay.querySelector('#pb-back')?.addEventListener('click', () => { hapticTap(); finishClose(); });
     overlay.querySelector('#pb-open-pack')?.addEventListener('click', () => openPokemonPackModal({ consumeInventory: true, onDone: () => { onChanged?.(); render(); } }));
@@ -673,6 +723,35 @@ export function openPokemonBinder({ onChanged = null, onClose = null } = {}) {
     overlay.querySelectorAll('[data-card]').forEach((b) => b.addEventListener('click', () => {
       const card = POKEMON_CARDS_CATALOG.find((x) => x.id === b.dataset.card);
       if (card) openInspector(card, stats.pinnedCardId === card.id);
+    }));
+    overlay.querySelectorAll('[data-claim-set]').forEach((b) => b.addEventListener('click', async () => {
+      const res = claimPokemonSetReward(b.dataset.claimSet);
+      if (!res) { hapticTap(); return; }
+      hapticChest();
+      if (isCloudConfigured()) syncPetState().catch(() => {});
+      onChanged?.();
+
+      const rw = res.reward;
+      if (rw.kind === 'pack') {
+        openPokemonPackModal({ consumeInventory: true, onDone: () => { onChanged?.(); render(); } });
+        return;
+      }
+      if (rw.kind === 'chaos') {
+        const { openChaosDropModal } = await import('./chaos_drop.js');
+        if (openChaosDropModal({ onComplete: () => { onChanged?.(); render(); } })) return;
+      }
+      if (rw.kind === 'drop') {
+        const { openStarDropModal } = await import('./drops.js');
+        openStarDropModal({ onComplete: () => { onChanged?.(); render(); } });
+        return;
+      }
+      const { openRewardRevealModal } = await import('./drops.js');
+      openRewardRevealModal({
+        title: `ZESTAW: ${res.set.name}!`,
+        icon: rw.kind === 'coins' ? '🪙' : (rw.kind === 'emeralds' ? '💎' : '🖼️'),
+        lines: [rw.label],
+        onClose: () => render()
+      });
     }));
   }
 
