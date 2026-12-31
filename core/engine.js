@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Główny Silnik Gier 60fps (v10.07: Ukośny ekran ZWYCIĘSTWO! 50/50 + Game Feel + Joystick)
- * Krok 7 v10 | 100% klinicznie czyste Canvas 2D | ZERO dźwięku | ZERO banera Fullscreen | 9 gier PL sterylnych
+ * Królestwo Leny — Główny Silnik Gier 60fps (v15.0: Czyste Canvas 2D + Piorun + Respect Daily Cap)
+ * ZERO dźwięku | ZERO banera Fullscreen | 9 gier PL sterylnych psychofizycznie
  */
 
 import {
@@ -31,10 +31,10 @@ import { openStarDropModal } from './drops.js';
 let activeEngineDestroy = null;
 
 const GAME_STORIES = Object.freeze({
-  catcher: 'Pomóż Mruczkowi złapać spadające gwiazdy na kolację!',
+  catcher: 'Pomóż Piorunowi złapać spadające gwiazdy!',
   starflight: 'Leć rakietą przez kosmiczne bramy prosto do gwiazdek!',
   snake: 'Poprowadź magicznego węża po zaczarowane owoce!',
-  jumper: 'Wskakuj po chmurkach coraz wyżej razem z pupilem!',
+  jumper: 'Wskakuj po chmurkach coraz wyżej razem z Piorunem!',
   racer: 'Pędź tęczowym torem i omijaj czerwone blokady!',
   hockey: 'Zdobądź jak najwięcej goli na lodowisku Królestwa!',
   crystals: 'Zbierz błyszczące kryształy, zanim zgaśnie ich blask!',
@@ -47,7 +47,7 @@ const GAME_STORIES = Object.freeze({
   slingshot: 'Wyceluj z procy i strąć wszystkie wieże z klocków!',
   bubbles: 'Przebijaj pasujące bańki mydlane w chmurach!',
   archer: 'Trafiaj do kosza ponad czerwoną przesłoną!',
-  fishing: 'Złów dla Mruczka najsmaczniejsze zielone rybki!',
+  fishing: 'Złów dla Pioruna najsmaczniejsze zielone rybki!',
   juggling: 'Żongluj spadającymi gwiazdkami jak prawdziwa mistrzyni!',
   maze: 'Przeprowadź kulkę światła przez tajemniczy labirynt!',
   tetris: 'Układaj kolorowe klocki w równe rzędy!',
@@ -93,11 +93,11 @@ function ensureEngineStyles() {
     #kl-game-canvas { display:block; max-width:100%; max-height:100%; width:auto; height:auto; aspect-ratio:820 / 520; border-radius:8px; }
     .kl-eng-overlay { position:absolute; inset:0; z-index:10; background:rgba(6,10,22,.88); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:12px; touch-action:manipulation; cursor:default; overflow:hidden; }
     .kl-eng-overlay.hidden { display:none; }
-    .kl-eng-card { position:relative; z-index:1; width:100%; max-width:460px; box-sizing:border-box; background:linear-gradient(180deg,#1a3378,#101f4d); border:4px solid #090d1f; border-radius:20px; padding:18px; text-align:center; box-shadow:0 7px 0 #090d1f; }
-    .kl-eng-card h2 { margin:0 0 6px; font-family:var(--sc-font,system-ui); font-size:1.3rem; color:#ffe84d; text-transform:uppercase; }
+    .kl-eng-card { position:relative; z-index:1; width:100%; max-width:460px; box-sizing:border-box; background:linear-gradient(180deg,#1a3378,#101f4d); border:3.5px solid #090d1f; border-radius:20px; padding:18px; text-align:center; box-shadow:0 7px 0 #090d1f; }
+    .kl-eng-card h2 { margin:0 0 6px; font-family:var(--sc-font,system-ui); font-size:1.25rem; font-weight:800; color:#ffe84d; text-transform:uppercase; }
     .kl-eng-card p { margin:0 0 12px; font-size:0.9rem; color:#e6f2ff; font-weight:800; }
     .kl-eng-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; }
-    .kl-eng-btn { appearance:none; border:3px solid #090d1f; background:linear-gradient(180deg,#3b66d4,#1d3b91); color:#fff; font-family:var(--sc-font,system-ui); font-weight:900; font-size:0.9rem; text-transform:uppercase; padding:10px 16px; border-radius:12px; cursor:pointer; box-shadow:0 4px 0 #090d1f; }
+    .kl-eng-btn { appearance:none; border:3px solid #090d1f; background:linear-gradient(180deg,#3b66d4,#1d3b91); color:#fff; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.9rem; text-transform:uppercase; padding:10px 16px; border-radius:12px; cursor:pointer; box-shadow:0 4px 0 #090d1f; }
     .kl-eng-btn-gold { background:linear-gradient(180deg,#fff05c,#e89012); color:#090d1f; box-shadow:0 4px 0 #873e03; }
     .kl-eng-btn-danger { background:linear-gradient(180deg,#ff6b81,#be123c); color:#fff; }
   `;
@@ -248,7 +248,9 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, rival
     if (!parentCfg.testMode && result.valid) {
       saveSession(session); savedLocally = true;
       reward = recordCompletedRoundProgress({ gameId: game.id, gameName: game.name, level, durationSec: roundSec, therapyMode, isPlGame, plKey: game.plKey || null, plThresholdValue: session.plThresholdValue, deviceType: session.deviceType, dataQuality: session.dataQuality, hits: session.hits, fusionHits: result.fusionHits, accuracyPct: session.accuracyPct, starsEarned: session.starsEarned, score: session.score, maxCombo: session.maxCombo, medianReactionMs: session.medianReactionMs, avgReactionMs: session.avgReactionMs, plLocks });
-      if (unlockedAll5Locks) { const p = loadPetState(); p.emeralds += 5; savePetState(p, true); reward.emeraldGain += 5; }
+      if (unlockedAll5Locks && reward && !reward.dailyCapReached) {
+        const p = loadPetState(); p.emeralds += 5; savePetState(p, true); reward.emeraldGain += 5;
+      }
       onSessionSaved?.({ session, reward }); triggerCloudSync(session.id, false);
     }
 
@@ -337,7 +339,7 @@ function startStage({ game, level, durationSec, therapyMode, versusParent, rival
     if (rafId !== null) window.cancelAnimationFrame(rafId); destroyVisGuard();
     stage.removeEventListener('contextmenu', onContextMenu); stage.removeEventListener('touchstart', onTouchBlock); stage.removeEventListener('touchmove', onTouchBlock);
     stage.removeEventListener('pointerdown', onPointerDown); stage.removeEventListener('pointermove', onPointerMove);
-    window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('pointercancel', onPointerUp);
+    window.addEventListener('pointerup', onPointerUp); window.addEventListener('pointercancel', onPointerUp);
     window.removeEventListener('mousemove', onMouseMove); window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('resize', onStageResize); window.removeEventListener('orientationchange', onStageResize);
     try { if (document.fullscreenElement === stage && document.exitFullscreen) document.exitFullscreen().catch(() => {}); window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ }
