@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v15.0 — 3D Gwiezdny Drop w ekonomii Brawl Stars 2026 × Karty Pokémon!
- * Zero babeczek / kropelek / mebli / „Szmaragdów” | Nagrody: 🪙, ⚡, 💎, rzadkie 🃏 Karty Pokémon!
+ * Królestwo Leny v17.1 — 3D Gwiezdny Drop w ekonomii Brawl Stars 2026 × Karty Pokémon!
+ * Zero duplikatów | Poprawna odmiana Emeraldów | Płynne przejście prosto do otwierania Paczki!
  * Prawdziwe szanse STAR_DROP_ODDS (50% / 28% / 15% / 5% / 2%) | Pity chroniące przed pechem.
  */
 
@@ -11,6 +11,7 @@ import {
 import { addPokemonPack } from './petstate.js';
 import { STAR_DROP_ODDS, rollWeighted } from './economy.js';
 import { rollOnePokemonCard, grantRolledPokemonCard } from './pokemon_cards.js';
+import { openPokemonPackModal } from './pokemon_binder.js';
 import { drawStar, drawCircle } from './optics.js';
 import { pauseAllThreeViewports, resumeAllThreeViewports } from './three_engine.js';
 import { createThreeDropStage } from './three_drop.js';
@@ -35,6 +36,14 @@ export const COLLECTIBLE_CARDS = Object.freeze([
 ]);
 
 function escapeHtml(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+export function fmtEmeralds(n) {
+  const v = Math.abs(Math.round(Number(n) || 0));
+  if (v === 1) return 'Emerald';
+  const mod10 = v % 10; const mod100 = v % 100;
+  if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return 'Emeraldy';
+  return 'Emeraldów';
+}
 
 function getEffectiveDropLevel(drop) {
   if (drop?.isPlGame) { const locks = Number(drop.plLocks) || 0; return locks >= 5 ? 8 : (locks >= 3 ? 6 : 4); }
@@ -65,11 +74,19 @@ function rollDropOutcome(drop, pet) {
   return { effLvl, finalTier, path };
 }
 
+function describePulledCard(pulled, prefix = 'NOWA KARTA') {
+  if (!pulled) return null;
+  if (pulled.jackpot) return '👑 Pełny Klaser 120/120 → +250🪙 +120⚡!';
+  if (pulled.isNew) return `🃏 ${prefix}: ${pulled.card.name}!`;
+  return `🃏 ${pulled.card.name} → +${pulled.dupCoins || 0}🪙 +${pulled.dupPp || 0}⚡`;
+}
+
 function grantDropReward(tierIdx) {
   const pet = loadPetState();
   const lines = [];
   let coins = 0; let pp = 0; let emeralds = 0; let xp = 0;
   let featuredPokeCard = null;
+  let wonPack = false;
   const r = Math.random();
 
   if (tierIdx === 0) {
@@ -81,20 +98,19 @@ function grantDropReward(tierIdx) {
     // BARDZO RZADKI (28%)
     if (r < 0.48) { coins = 45; lines.push('🪙 +45 Monet'); }
     else if (r < 0.85) { pp = 25; lines.push('⚡ +25 Punktów Mocy'); }
-    else { emeralds = 3; lines.push('💎 +3 Emeraldy'); }
+    else { emeralds = 3; lines.push(`💎 +3 ${fmtEmeralds(3)}`); }
     xp = 12;
   } else if (tierIdx === 2) {
     // EPICKI (15%)
     if (r < 0.34) { coins = 80; lines.push('🪙 +80 Monet'); }
     else if (r < 0.62) { pp = 45; lines.push('⚡ +45 Punktów Mocy'); }
-    else if (r < 0.80) { emeralds = 6; lines.push('💎 +6 Emeraldów'); }
+    else if (r < 0.80) { emeralds = 6; lines.push(`💎 +6 ${fmtEmeralds(6)}`); }
     else {
       const pulled = grantRolledPokemonCard(rollOnePokemonCard('common'));
       if (pulled) {
-        featuredPokeCard = pulled.card;
-        lines.push(pulled.isNew
-          ? `🃏 NOWA KARTA: ${pulled.card.name}!`
-          : `🃏 ${pulled.card.name} (×${pulled.count} → +${pulled.dupCoins}🪙 +${pulled.dupPp}⚡)`);
+        if (pulled.card) featuredPokeCard = pulled.card;
+        const msg = describePulledCard(pulled, 'NOWA KARTA');
+        if (msg) lines.push(msg);
       }
     }
     xp = 18;
@@ -102,30 +118,31 @@ function grantDropReward(tierIdx) {
     // MITYCZNY (5%)
     if (r < 0.28) { coins = 130; lines.push('🪙 +130 Monet'); }
     else if (r < 0.52) { pp = 75; lines.push('⚡ +75 Punktów Mocy'); }
-    else if (r < 0.72) { emeralds = 12; lines.push('💎 +12 Emeraldów'); }
+    else if (r < 0.72) { emeralds = 12; lines.push(`💎 +12 ${fmtEmeralds(12)}`); }
     else {
       const pulled = grantRolledPokemonCard(rollOnePokemonCard('holo'));
       if (pulled) {
-        featuredPokeCard = pulled.card;
-        lines.push(pulled.isNew
-          ? `✨ MITYCZNA KARTA: ${pulled.card.name}!`
-          : `🃏 ${pulled.card.name} (×${pulled.count} → +${pulled.dupCoins}🪙 +${pulled.dupPp}⚡)`);
+        if (pulled.card) featuredPokeCard = pulled.card;
+        const msg = describePulledCard(pulled, 'MITYCZNA KARTA');
+        if (msg) lines.push(msg);
       }
     }
     xp = 28;
   } else {
-    // LEGENDARNY (2%)
-    if (r < 0.30) { emeralds = 20; coins = 120; lines.push('💎 +20 Emeraldów', '🪙 +120 Monet'); }
-    else if (r < 0.55) {
+    // LEGENDARNY (2%) — Paczka Kart wypada jako czysta, główna nagroda!
+    if (r < 0.30) {
+      emeralds = 20; coins = 120;
+      lines.push(`💎 +20 ${fmtEmeralds(20)}`, '🪙 +120 Monet');
+    } else if (r < 0.55) {
       addPokemonPack(1);
-      lines.push('📦 +1 PACZKA KART POKÉMON!');
+      wonPack = true;
+      lines.push('📦 PACZKA KART POKÉMON (2 NOWE!)');
     } else {
       const pulled = grantRolledPokemonCard(rollOnePokemonCard('ex_v'));
       if (pulled) {
-        featuredPokeCard = pulled.card;
-        lines.push(pulled.isNew
-          ? `🌟 LEGENDARNY TRAF: ${pulled.card.name}!`
-          : `🃏 ${pulled.card.name} (×${pulled.count} → +${pulled.dupCoins}🪙 +${pulled.dupPp}⚡)`);
+        if (pulled.card) featuredPokeCard = pulled.card;
+        const msg = describePulledCard(pulled, 'LEGENDARNY TRAF');
+        if (msg) lines.push(msg);
       }
     }
     xp = 45;
@@ -143,7 +160,7 @@ function grantDropReward(tierIdx) {
 
   const saved = savePetState(freshPet, true);
   if (isCloudConfigured()) syncPetState().catch(() => {});
-  return { pet: saved, tier: DROP_TIERS[tierIdx], lines, featuredPokeCard };
+  return { pet: saved, tier: DROP_TIERS[tierIdx], lines, featuredPokeCard, wonPack };
 }
 
 function ensureDropsStyles() {
@@ -161,7 +178,9 @@ function ensureDropsStyles() {
     .kl-drp-dot.on { background:#ffe047; transform:scale(1.18); box-shadow:0 0 10px rgba(255,224,71,.7); }
     .kl-drp-rewards { width:100%; display:flex; flex-direction:column; gap:5px; margin:2px 0; align-items:center; }
     .kl-drp-item { width:100%; background:rgba(12,18,40,.78); border:2px solid #ffd84d; border-radius:11px; padding:6px 10px; font-size:0.86rem; font-weight:800; color:#fff0b5; }
-    .kl-drp-pokeprev { width:92px; aspect-ratio:63/88; border-radius:8px; border:2.5px solid #ffe84d; overflow:hidden; box-shadow:0 6px 18px rgba(0,0,0,.55); margin:2px auto; }
+    .kl-drp-pokeprev { position:relative; width:96px; aspect-ratio:63/88; border-radius:9px; border:3px solid #ffe84d; overflow:hidden; box-shadow:0 0 20px rgba(255,232,77,.65), 0 6px 18px rgba(0,0,0,.55); margin:2px auto; }
+    .kl-drp-pokeprev::after { content:''; position:absolute; inset:0; pointer-events:none; mix-blend-mode:screen; background:linear-gradient(120deg, transparent 15%, rgba(255,255,255,.65) 45%, rgba(92,225,255,.45) 55%, transparent 80%); background-size:240% 240%; animation:klDrpSheen 2.1s linear infinite; }
+    @keyframes klDrpSheen { 0% { background-position:200% 0; } 100% { background-position:-200% 100%; } }
     .kl-drp-pokeprev img { width:100%; height:100%; object-fit:cover; display:block; }
     .kl-drp-btn { appearance:none; border:3px solid #12172c; background:linear-gradient(180deg,#ffe047,#e89012); color:#1b1002; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.96rem; padding:10px 22px; border-radius:14px; cursor:pointer; touch-action:manipulation; box-shadow:0 5px 0 #874104; transform:skewX(-6deg); }
     .kl-drp-btn.blue { background:linear-gradient(180deg,#54d4ff,#1f6ed9); color:#fff; box-shadow:0 5px 0 #0e387a; }
@@ -177,12 +196,14 @@ function ensureDropsStyles() {
 
 export function openRewardRevealModal({
   title = '🎁 ODEBRANO NAGRODĘ!', icon = '🎁', lines = [],
-  shardsAfter = null, dropReady = false, onOpenDrop = null, onClose = null
+  shardsAfter = null, dropReady = false, packReady = false,
+  onOpenDrop = null, onOpenPack = null, onClose = null
 } = {}) {
   ensureDropsStyles();
   hapticChest();
   const overlay = document.createElement('div');
   overlay.className = 'kl-drp-overlay';
+  const hasAction = Boolean(dropReady || packReady);
   const shBarHtml = shardsAfter !== null
     ? `<div style="font-size:0.78rem;color:#c7d8ff;font-weight:800;">Postęp do Dropu: ${dropReady ? '7 / 7 GOTOWY!' : `${shardsAfter} / ${DROP_SHARDS_NEEDED}`}</div>
        <div class="kl-rev-shards">${Array.from({ length: DROP_SHARDS_NEEDED }, (_, i) => `<span class="kl-rev-sh ${(dropReady || i < shardsAfter) ? 'on' : ''}">★</span>`).join('')}</div>`
@@ -195,8 +216,9 @@ export function openRewardRevealModal({
         <div class="kl-drp-rewards">${lines.map((ln) => `<div class="kl-drp-item">${escapeHtml(ln)}</div>`).join('')}</div>
         ${shBarHtml}
         <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:4px;">
+          ${packReady ? '<button type="button" class="kl-drp-btn" id="kl-rev-pack">📦 OTWÓRZ PACZKĘ!</button>' : ''}
           ${dropReady ? '<button type="button" class="kl-drp-btn" id="kl-rev-drop">🌟 OTWÓRZ DROP!</button>' : ''}
-          <button type="button" class="kl-drp-btn ${dropReady ? 'blue' : ''}" id="kl-rev-ok">✨ SUPER!</button>
+          <button type="button" class="kl-drp-btn ${hasAction ? 'blue' : ''}" id="kl-rev-ok">✨ SUPER!</button>
         </div>
       </div>
     </div>`;
@@ -204,6 +226,14 @@ export function openRewardRevealModal({
   mountHost.appendChild(overlay);
   const close = () => { overlay.remove(); onClose?.(); };
   overlay.querySelector('#kl-rev-ok')?.addEventListener('click', () => { hapticTap(); close(); });
+  overlay.querySelector('#kl-rev-pack')?.addEventListener('click', () => {
+    hapticTap(); overlay.remove();
+    if (typeof onOpenPack === 'function') onOpenPack();
+    else {
+      const opened = openPokemonPackModal({ consumeInventory: true, onDone: () => onClose?.() });
+      if (!opened) onClose?.();
+    }
+  });
   overlay.querySelector('#kl-rev-drop')?.addEventListener('click', () => {
     hapticTap(); overlay.remove();
     if (typeof onOpenDrop === 'function') onOpenDrop();
@@ -299,7 +329,9 @@ export function openStarDropModal({ drop = null, onComplete = null } = {}) {
         ? `<div class="kl-drp-pokeprev"><img src="${escapeHtml(rewardData.featuredPokeCard.img)}" alt="${escapeHtml(rewardData.featuredPokeCard.name)}" onerror="this.parentElement.style.display='none';" /></div>`
         : '';
       rewEl.innerHTML = cardPrev + rewardData.lines.map((ln) => `<div class="kl-drp-item">${escapeHtml(ln)}</div>`).join('');
-      rewEl.classList.remove('hidden'); doneBtn.classList.remove('hidden');
+      rewEl.classList.remove('hidden');
+      doneBtn.textContent = rewardData.wonPack ? '📦 OTWÓRZ PACZKĘ!' : '✨ ZBIERAM!';
+      doneBtn.classList.remove('hidden');
     }
   }
 
@@ -313,7 +345,19 @@ export function openStarDropModal({ drop = null, onComplete = null } = {}) {
   }
 
   doneBtn.addEventListener('click', () => {
-    if (closed) return; closed = true; stageCtrl?.dispose(); stageCtrl = null; overlay.remove();
+    if (closed) return;
+    closed = true; stageCtrl?.dispose(); stageCtrl = null; overlay.remove();
+    // Jeśli z Dropu wypadła Paczka Kart — od razu przechodzimy do jej otwierania!
+    if (rewardData?.wonPack) {
+      const opened = openPokemonPackModal({
+        consumeInventory: true,
+        onDone: () => {
+          if (!document.getElementById('game-stage')) resumeAllThreeViewports();
+          onComplete?.(rewardData);
+        }
+      });
+      if (opened) return;
+    }
     if (!document.getElementById('game-stage')) resumeAllThreeViewports();
     onComplete?.(rewardData);
   });

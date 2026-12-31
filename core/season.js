@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v15.0 — Pełnoekranowy Karnet Sezonowy 1..50 (1:1 jak Brawl Stars!)
- * Zero przycinania | Tylko 1 płynny scroll w bok | Żywe tło sezonowe (Zima: lód + śnieżynki i gwiazdki!)
+ * Królestwo Leny v17.1 — Pełnoekranowy Karnet Sezonowy 1..50 (1:1 jak Brawl Stars!)
+ * Bezpośrednie otwieranie Dropu i Paczki Pokémon (1 lub 2 pod rząd) po odbiorze!
  */
 
 import {
@@ -10,7 +10,8 @@ import {
   SEASON_MAX_TIER, SEASON_TAIL_STEP_XP, calcSeasonPassProgress, getSeasonCumulativeXp
 } from './economy.js';
 import { pauseAllThreeViewports, resumeAllThreeViewports } from './three_engine.js';
-import { openRewardRevealModal } from './drops.js';
+import { openRewardRevealModal, openStarDropModal, fmtEmeralds } from './drops.js';
+import { openPokemonPackModal } from './pokemon_binder.js';
 import { brawlIcon } from './brawl_icons.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
 import { hapticTap, hapticChest } from './haptics.js';
@@ -63,6 +64,25 @@ export const SEASON_TIERS = Object.freeze(Array.from({ length: SEASON_MAX_TIER }
   return { lvl, ico: '⚡', label: `+${pp} ⚡`, pp };
 }));
 
+function isPureDropTier(t) {
+  return Boolean(t?.drop && !t.coins && !t.pp && !t.emeralds && !t.freeze && !t.unlockFrame && !t.unlockTitle && !t.pack && !t.chaos);
+}
+
+function isPurePackTier(t) {
+  return Boolean(t?.pack && !t.coins && !t.pp && !t.emeralds && !t.freeze && !t.unlockFrame && !t.unlockTitle && !t.drop && !t.chaos);
+}
+
+function openPacksSequentially(count, onAllDone) {
+  let left = Math.max(0, Math.round(Number(count) || 0));
+  const next = () => {
+    if (left <= 0) { onAllDone?.(); return; }
+    left -= 1;
+    const opened = openPokemonPackModal({ consumeInventory: true, onDone: next });
+    if (!opened) onAllDone?.();
+  };
+  next();
+}
+
 export function getCurrentSeasonInfo(dateObj = new Date()) {
   const m = dateObj.getMonth();
   const kind = (m === 11 || m <= 1) ? 'winter' : (m <= 4 ? 'spring' : (m <= 7 ? 'summer' : 'autumn'));
@@ -86,7 +106,7 @@ function claimSeasonTier(lvl) {
   const lines = [];
   if (t.coins) { pet.coins = (pet.coins || 0) + t.coins; lines.push(`🪙 +${t.coins} Monet`); }
   if (t.pp) { pet.powerPoints = (pet.powerPoints || 0) + t.pp; lines.push(`⚡ +${t.pp} Punktów Mocy`); }
-  if (t.emeralds) { pet.emeralds = (pet.emeralds || 0) + t.emeralds; lines.push(`💎 +${t.emeralds} Emeraldów`); }
+  if (t.emeralds) { pet.emeralds = (pet.emeralds || 0) + t.emeralds; lines.push(`💎 +${t.emeralds} ${fmtEmeralds(t.emeralds)}`); }
   if (t.freeze) { pet.streakFreezes = Math.min(3, (pet.streakFreezes || 0) + t.freeze); lines.push('❄️ +1 Tarcza Serii!'); }
   if (t.unlockFrame && !pet.playerCard.unlockedFrames.includes(info.frameReward)) {
     pet.playerCard.unlockedFrames.push(info.frameReward);
@@ -101,9 +121,14 @@ function claimSeasonTier(lvl) {
   let sh = { shardsAfter: pet.dropShards, dropsForged: 0 };
   if (t.drop) { sh = addDropShards(DROP_SHARDS_NEEDED, { level: t.dropLvl || 7, stars: 3 }); lines.unshift('🌟 +1 Gwiezdny Drop!'); }
   if (t.chaos) { addChaosDrop(`season_${t.lvl}`); lines.unshift('☄️ +1 CHAOS DROP!'); }
-  if (t.pack) { addPokemonPack(t.pack); lines.unshift(`🃏 +${t.pack} ${t.pack === 1 ? 'Paczka Kart Pokémon!' : 'Paczki Kart Pokémon!'}`); }
+  if (t.pack) { addPokemonPack(t.pack); lines.unshift(`📦 +${t.pack} ${t.pack === 1 ? 'Paczka Kart Pokémon!' : 'Paczki Kart Pokémon!'}`); }
   if (isCloudConfigured()) syncPetState().catch(() => {});
-  return { tier: t, lines, shardsAfter: sh.shardsAfter, dropReady: sh.dropsForged > 0 };
+  return {
+    tier: t, lines,
+    shardsAfter: sh.shardsAfter,
+    dropReady: sh.dropsForged > 0,
+    packCount: t.pack || 0
+  };
 }
 
 function claimTailBonusDrop() {
@@ -139,7 +164,6 @@ function ensureSeasonStyles() {
     .sf-xpfill { height:100%; background:linear-gradient(90deg,#63f56e,#ffe84d); }
     .sf-days { flex-shrink:0; padding:3px 9px; border-radius:999px; border:2px solid #090d1f; background:rgba(14,165,233,.28); color:#e0f2fe; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.68rem; white-space:nowrap; }
     .sf-cur { flex-shrink:0; padding:3px 8px; border-radius:8px; border:2px solid #090d1f; background:#0c1433; color:#ffe84d; font-family:var(--sc-font,system-ui); font-weight:800; font-size:0.74rem; white-space:nowrap; }
-    /* Jeden jedyny scroll w bok — cała karta + przycisk + numerek ZAWSZE widoczne bez ucinania! */
     .sf-body { position:relative; z-index:2; flex:1 1 0%; min-height:0; display:flex; align-items:center; overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; touch-action:pan-x; padding:12px max(18px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left)); }
     .sf-track { position:relative; display:flex; align-items:stretch; gap:12px; padding:6px 24px 6px 6px; min-width:max-content; height:min(238px, 68vh); }
     .sf-rail { position:absolute; left:0; right:0; bottom:18px; height:9px; background:#091026; border:2px solid #090d1f; border-radius:999px; z-index:0; }
@@ -262,10 +286,26 @@ export function openSeasonPassOverlay({ onChanged = null, onClose = null } = {})
       const keep = scrollEl?.scrollLeft || 0;
       const res = claimSeasonTier(Number(b.dataset.seaClaim)); if (!res) return;
       hapticChest(); onChanged?.();
+
+      // Czysta Paczka lub czysty Drop -> OD RAZU otwieramy jak w Brawl Stars!
+      if (isPurePackTier(res.tier)) {
+        openPacksSequentially(res.packCount, () => { onChanged?.(); render(keep); });
+        return;
+      }
+      if (isPureDropTier(res.tier)) {
+        openStarDropModal({ onComplete: () => { onChanged?.(); render(keep); } });
+        return;
+      }
+
       openRewardRevealModal({
         title: `KARNET — POZIOM ${res.tier.lvl}!`,
-        icon: res.tier.ico || '🎁', lines: res.lines,
-        shardsAfter: res.shardsAfter, dropReady: res.dropReady,
+        icon: res.tier.ico || '🎁',
+        lines: res.lines,
+        shardsAfter: res.tier.drop ? res.shardsAfter : null,
+        dropReady: res.dropReady,
+        packReady: res.packCount > 0,
+        onOpenPack: () => openPacksSequentially(res.packCount, () => { onChanged?.(); render(keep); }),
+        onOpenDrop: () => openStarDropModal({ onComplete: () => { onChanged?.(); render(keep); } }),
         onClose: () => render(keep)
       });
     }));
@@ -276,6 +316,7 @@ export function openSeasonPassOverlay({ onChanged = null, onClose = null } = {})
       openRewardRevealModal({
         title: 'BONUSOWY DROP KARNETU!', icon: '🌟', lines: res.lines,
         shardsAfter: res.shardsAfter, dropReady: res.dropReady,
+        onOpenDrop: () => openStarDropModal({ onComplete: () => { onChanged?.(); render(keep); } }),
         onClose: () => render(keep)
       });
     });

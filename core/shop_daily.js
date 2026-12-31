@@ -1,5 +1,5 @@
 /**
- * Królestwo Leny v17.0 — SKLEP DNIA (ZERO duplikatów kart + rzadsza Paczka 120 💎 + SVG ikony!)
+ * Królestwo Leny v17.1 — SKLEP DNIA (ZERO duplikatów + natychmiastowe otwieranie Paczki!)
  * 1 darmowy drobiazg dziennie + limitowane oferty 1x/dzień (rotacja wg daty YYYY-MM-DD)
  */
 
@@ -7,6 +7,7 @@ import { loadPetState, savePetState, addPokemonPack } from './petstate.js';
 import {
   POKEMON_CARDS_CATALOG, TYPE_BADGE_MAP, getPokemonRarityMeta, grantRolledPokemonCard
 } from './pokemon_cards.js';
+import { openPokemonPackModal } from './pokemon_binder.js';
 import { pauseAllThreeViewports, resumeAllThreeViewports } from './three_engine.js';
 import { brawlIcon } from './brawl_icons.js';
 import { isCloudConfigured, syncPetState } from './cloud.js';
@@ -145,16 +146,18 @@ export function buyDailyShopOffer(offerId) {
   if (offer.reward.pp) { pet.powerPoints = (pet.powerPoints || 0) + offer.reward.pp; lines.push(`⚡ +${offer.reward.pp} Punktów Mocy`); }
   savePetState(pet, true);
 
+  let openPackNow = false;
   if (offer.reward.pack) {
     addPokemonPack(offer.reward.pack);
-    lines.push('📦 +1 Paczka (2 NOWE karty — otwórz w KARTY!)');
+    openPackNow = true;
+    lines.push('📦 +1 Paczka Kart Pokémon (2 NOWE karty!)');
   }
   if (offer.reward.cardId && offer.card) {
     const pulled = grantRolledPokemonCard(offer.card);
     if (pulled) lines.push(`🃏 Nowa karta w Klaserze: ${pulled.card.name}!`);
   }
   if (isCloudConfigured()) syncPetState().catch(() => {});
-  return { ok: true, offer, lines, pet: loadPetState() };
+  return { ok: true, offer, lines, openPackNow, pet: loadPetState() };
 }
 
 function ensureShopStyles() {
@@ -193,6 +196,7 @@ export function openDailyShop({ onChanged = null, onClose = null } = {}) {
 
   const overlay = document.createElement('div'); overlay.className = 'sd-ov';
   document.body.appendChild(overlay);
+  let busy = false;
   const finishClose = () => { overlay.remove(); resumeAllThreeViewports(); onClose?.(); };
 
   function render() {
@@ -234,9 +238,28 @@ export function openDailyShop({ onChanged = null, onClose = null } = {}) {
 
     overlay.querySelector('#sd-back')?.addEventListener('click', () => { hapticTap(); finishClose(); });
     overlay.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
-      const res = buyDailyShopOffer(b.dataset.buy); if (!res.ok) { hapticTap(); return; }
-      hapticChest(); onChanged?.();
-      openRewardRevealModal({ title: res.offer.title, icon: res.offer.ico, lines: res.lines, onClose: () => render() });
+      if (busy) return;
+      const res = buyDailyShopOffer(b.dataset.buy);
+      if (!res.ok) { hapticTap(); return; }
+      busy = true;
+      hapticChest();
+      onChanged?.();
+
+      // Jak w Brawl Stars: Paczka Kart otwiera się OD RAZU (SWIPE-TO-TEAR -> Flip 3D)!
+      if (res.openPackNow) {
+        const opened = openPokemonPackModal({
+          consumeInventory: true,
+          onDone: () => { busy = false; onChanged?.(); render(); }
+        });
+        if (opened) return;
+      }
+
+      openRewardRevealModal({
+        title: res.offer.title,
+        icon: res.offer.ico,
+        lines: res.lines,
+        onClose: () => { busy = false; render(); }
+      });
     }));
   }
 
