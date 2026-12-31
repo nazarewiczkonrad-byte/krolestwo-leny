@@ -1,6 +1,7 @@
 /**
- * Królestwo Leny — Kreator Kalibracji R/G, Podgląd „Taśma”, Karta 8,5 cm i Gamma 2.2
- * Krok 6.11 (v4.0 PRO) | Wszystko zapisywane WYŁĄCZNIE lokalnie per urządzenie!
+ * Królestwo Leny v19.3 — Kreator Kalibracji R/G, 3-Krokowe Zerowanie Przesłuchu,
+ * Test Punktu Równowagi Tłumienia (Balance Point), Karta 8,5 cm i Gamma 2.2
+ * Wszystko zapisywane WYŁĄCZNIE lokalnie per urządzenie (Xiaomi 17 / Motorola Edge / PC)!
  */
 
 import {
@@ -12,7 +13,8 @@ import {
   upsertColorProfile,
   deleteColorProfile,
   resetDeviceCalibration,
-  loadParentConfig
+  loadParentConfig,
+  saveParentConfig
 } from './storage.js';
 import {
   CW,
@@ -25,7 +27,9 @@ import {
   linearToSrgbByte,
   clearBoard,
   drawFusionAnchors,
+  drawCircle,
   drawStar,
+  drawSquare,
   drawDiamond,
   drawFusionTarget,
   drawPaddle,
@@ -49,24 +53,27 @@ function ensureCalibrationStyles() {
   style.id = 'kl-cal-styles';
   style.textContent = `
     .kl-cal-wrap { display:flex; flex-direction:column; gap:16px; max-width:980px; width:100%; min-width:0; margin:0 auto; padding:6px 0 28px; box-sizing:border-box; color:#f8f5ec; touch-action:manipulation; }
-    .kl-cal-card { width:100%; max-width:100%; min-width:0; box-sizing:border-box; background:linear-gradient(155deg,rgba(22,31,58,.86),rgba(13,19,38,.90)); border:1.5px solid rgba(246,206,114,.36); border-radius:20px; padding:18px; box-shadow:0 14px 34px rgba(5,8,22,.42); backdrop-filter:blur(10px); }
+    .kl-cal-card { width:100%; max-width:100%; min-width:0; box-sizing:border-box; background:linear-gradient(155deg,rgba(22,31,58,.88),rgba(13,19,38,.92)); border:1.5px solid rgba(246,206,114,.36); border-radius:20px; padding:18px; box-shadow:0 14px 34px rgba(5,8,22,.42); backdrop-filter:blur(10px); }
+    .kl-cal-card.wiz { border-color:rgba(104,224,158,.52); background:linear-gradient(155deg,rgba(16,42,58,.92),rgba(11,18,38,.95)); }
     .kl-cal-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
-    .kl-cal-title { margin:0; font-size:1.16rem; font-weight:800; color:#ffe39d; }
-    .kl-cal-sub { margin:4px 0 0; font-size:0.88rem; color:#c8d3ee; line-height:1.45; }
+    .kl-cal-title { margin:0; font-size:1.14rem; font-weight:800; color:#ffe39d; }
+    .kl-cal-sub { margin:4px 0 0; font-size:0.86rem; color:#c8d3ee; line-height:1.45; }
     .kl-cal-badge { display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:999px; background:rgba(246,206,114,.14); border:1px solid rgba(246,206,114,.42); color:#ffe39d; font-size:0.78rem; font-weight:700; }
     .kl-cal-row { display:flex; flex-wrap:wrap; gap:9px; align-items:center; }
-    .kl-cal-select, .kl-cal-input { background:rgba(9,14,30,.85); color:#fff; border:1.5px solid rgba(246,206,114,.35); border-radius:12px; padding:9px 11px; font-size:0.92rem; min-height:38px; box-sizing:border-box; }
+    .kl-cal-select, .kl-cal-input { background:rgba(9,14,30,.85); color:#fff; border:1.5px solid rgba(246,206,114,.35); border-radius:12px; padding:9px 11px; font-size:0.9rem; min-height:38px; box-sizing:border-box; }
     .kl-cal-select { flex:1 1 210px; max-width:100%; }
     .kl-cal-input { flex:1 1 180px; max-width:100%; }
-    .kl-cal-btn { appearance:none; border:1.5px solid rgba(246,206,114,.45); background:linear-gradient(180deg,rgba(58,78,132,.9),rgba(33,47,88,.92)); color:#fff9ea; font-weight:700; font-size:0.86rem; padding:9px 13px; border-radius:12px; cursor:pointer; touch-action:manipulation; }
+    .kl-cal-btn { appearance:none; border:1.5px solid rgba(246,206,114,.45); background:linear-gradient(180deg,rgba(58,78,132,.9),rgba(33,47,88,.92)); color:#fff9ea; font-weight:700; font-size:0.85rem; padding:9px 13px; border-radius:12px; cursor:pointer; touch-action:manipulation; }
     .kl-cal-btn:disabled { opacity:.45; cursor:not-allowed; }
     .kl-cal-btn-gold { background:linear-gradient(180deg,#f3c45f,#cc9129); color:#1c1304; border-color:#ffeaad; }
+    .kl-cal-btn-green { background:linear-gradient(180deg,#4ade80,#15803d); color:#052e16; border-color:#86efac; }
     .kl-cal-btn-danger { background:linear-gradient(180deg,rgba(160,44,58,.9),rgba(110,26,38,.95)); border-color:rgba(255,145,155,.5); }
     .kl-cal-pills { display:flex; flex-wrap:wrap; gap:7px; margin:10px 0 12px; }
     .kl-cal-pill { padding:7px 12px; border-radius:999px; border:1.5px solid rgba(255,255,255,.18); background:rgba(12,18,36,.72); color:#d5def5; font-size:0.82rem; font-weight:700; cursor:pointer; touch-action:manipulation; }
     .kl-cal-pill.active { background:linear-gradient(180deg,#f6cc6d,#d3992e); color:#1b1204; border-color:#fff0bd; }
     .kl-cal-canvas-box { width:100%; border-radius:16px; overflow:hidden; border:2px solid rgba(246,206,114,.4); background:#060606; }
     .kl-cal-canvas { display:block; width:100%; height:auto; aspect-ratio:820 / 320; }
+    .kl-cal-wiz-cv { display:block; width:100%; max-width:460px; margin:0 auto; height:auto; aspect-ratio:460 / 210; border-radius:14px; border:2px solid rgba(246,206,114,.45); background:#060606; }
     .kl-cal-legend { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:10px; margin-top:12px; font-size:0.84rem; color:#d2dcf4; }
     .kl-cal-tip { background:rgba(10,15,32,.65); border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:10px 12px; line-height:1.4; }
     .kl-cal-grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px; margin-top:12px; }
@@ -83,6 +90,8 @@ function ensureCalibrationStyles() {
     .kl-cal-stat-k { font-size:0.75rem; color:#aebce0; }
     .kl-cal-stat-v { font-size:0.98rem; font-weight:800; color:#ffe5a3; margin-top:2px; }
     .kl-cal-toast { margin-top:8px; font-size:0.86rem; font-weight:700; color:#9bf3b4; min-height:20px; }
+    .kl-cal-wiz-ov { position:fixed; inset:0; z-index:9995; background:rgba(5,9,22,.9); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:14px; touch-action:manipulation; }
+    .kl-cal-wiz-mod { width:min(580px,100%); max-height:94vh; overflow-y:auto; background:linear-gradient(155deg,#172554,#0d142b); border:2px solid #ffd978; border-radius:20px; padding:18px; color:#f8f5ec; text-align:center; box-shadow:0 20px 60px rgba(0,0,0,.65); }
   `;
   document.head.appendChild(style);
 }
@@ -96,7 +105,6 @@ function drawGammaPatch(canvas, gammaValue) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  // Lewa połowa: naprzemienne 1-pikselowe paski B/W = fizyczna luminancja 0.50!
   const halfX = Math.floor(canvas.width / 2);
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, halfX, canvas.height);
@@ -105,7 +113,6 @@ function drawGammaPatch(canvas, gammaValue) {
     ctx.fillRect(0, y, halfX, 1);
   }
 
-  // Prawa połowa: jednolity szary odpowiadający linearLum = 0.50 dla wybranej Gammy
   const byte = linearToSrgbByte(0.50, gammaValue, 0);
   ctx.fillStyle = `rgb(${byte},${byte},${byte})`;
   ctx.fillRect(halfX, 0, canvas.width - halfX, canvas.height);
@@ -145,6 +152,178 @@ export function renderCalibrationView(container, callbacks = {}) {
     drawTriangle(ctx, W - 135, 174, r * 1.05, col.obstacle, null);
   }
 
+  /**
+   * 3-Krokowy Kreator Zerowania Przesłuchu R/G + Test Punktu Równowagi Tłumienia (Balance Point)
+   */
+  function openClinicalNullingWizard() {
+    const ov = document.createElement('div');
+    ov.className = 'kl-cal-wiz-ov';
+    document.body.appendChild(ov);
+
+    let step = 1; // 1: zero Zielony dla oka P | 2: zero Czerwony dla oka L | 3: Balance Point (8 prób) | 4: wynik
+    let balTrial = 1;
+    let balMaxTrials = 8;
+    let testRedC = clamp(loadParentConfig().rightEyeContrast, 20, 100, 60);
+    let balStep = 10;
+    let greenOnLeftSide = Math.random() < 0.5;
+    let eqHits = 0;
+    let wizMsg = '';
+
+    const close = () => { ov.remove(); render(); };
+
+    const updateProf = (mutator) => {
+      const copy = JSON.parse(JSON.stringify(getActiveProfile()));
+      mutator(copy);
+      upsertColorProfile(copy);
+      notifyChanged();
+    };
+
+    const drawWizCanvas = (cv) => {
+      if (!cv) return;
+      const ctx = cv.getContext('2d'); if (!ctx) return;
+      const prof = getActiveProfile();
+      const col = computePalette(prof, {
+        level: 1,
+        rightEyeContrast: step === 2 ? 100 : testRedC,
+        scaleTargetContrast: false,
+        allowRoleRotation: false,
+        rolesSwapped: false,
+        previewMode: 'anaglyph',
+        therapyMode: 'dichoptic'
+      });
+      clearBoard(ctx, col, 460, 210);
+      drawFusionAnchors(ctx, col, { w: 460, h: 210 });
+
+      if (step === 1) {
+        // Test przecieku Zielonego dla Oka Prawego (Czerwony filtr)
+        drawStar(ctx, 230, 105, 50, col.left, null);
+      } else if (step === 2) {
+        // Test przecieku Czerwonego dla Oka Lewego (Zielony filtr) przy 100% kontrastu
+        drawSquare(ctx, 230, 105, 50, col.right, null);
+      } else if (step === 3) {
+        // Test Punktu Równowagi: dwa duże kółka (Zielone L vs Czerwone P)
+        const gx = greenOnLeftSide ? 142 : 318;
+        const rx = greenOnLeftSide ? 318 : 142;
+        drawCircle(ctx, gx, 105, 44, col.left, null);
+        drawCircle(ctx, rx, 105, 44, col.right, null);
+      }
+    };
+
+    const renderWiz = () => {
+      const prof = getActiveProfile();
+      let html = '';
+
+      if (step === 1) {
+        html = `
+          <h3 class="kl-cal-title">Krok 1/3 • Zerowanie Zielonego (patrz PRAWYM okiem)</h3>
+          <p class="kl-cal-sub">Załóż okulary R/G i <strong>ZASŁOŃ LEWE OKO (zielone)</strong>. Patrz wyłącznie PRAWYM okiem (przez filtr czerwony).<br/>Pamiętaj o wyłączeniu żółtego Trybu Czytania w telefonie!</p>
+          <canvas id="kl-wiz-cv" class="kl-cal-wiz-cv" width="460" height="210" style="margin:10px auto;"></canvas>
+          <div style="font-size:0.8rem;color:#bae6fd;margin-bottom:8px;">Tło Anti-Crosstalk: <b>${prof.bgAntiCrosstalk}</b> • Zielony G: <b>${prof.leftGreen.g}</b> (Lum ${prof.leftGreen.luminance}%)</div>
+          <div class="kl-cal-row" style="justify-content:center;">
+            <button type="button" class="kl-cal-btn" id="wiz-s1-ghost">👁️ Widzę słaby zarys — wygaś prześwit</button>
+            <button type="button" class="kl-cal-btn kl-cal-btn-green" id="wiz-s1-ok">✅ Tło jest czyste — nic nie widać!</button>
+          </div>`;
+      } else if (step === 2) {
+        html = `
+          <h3 class="kl-cal-title">Krok 2/3 • Zerowanie Czerwonego (patrz LEWYM okiem)</h3>
+          <p class="kl-cal-sub">Teraz <strong>ZASŁOŃ PRAWE OKO (czerwone)</strong>. Patrz wyłącznie LEWYM okiem (przez filtr zielony) na ten ekran.</p>
+          <canvas id="kl-wiz-cv" class="kl-cal-wiz-cv" width="460" height="210" style="margin:10px auto;"></canvas>
+          <div style="font-size:0.8rem;color:#bae6fd;margin-bottom:8px;">Tło Anti-Crosstalk: <b>${prof.bgAntiCrosstalk}</b> • Czerwony R: <b>${prof.rightRed.r}</b></div>
+          <div class="kl-cal-row" style="justify-content:center;">
+            <button type="button" class="kl-cal-btn" id="wiz-s2-ghost">👁️ Widzę słaby czerwony kwadrat — wygaś</button>
+            <button type="button" class="kl-cal-btn kl-cal-btn-green" id="wiz-s2-ok">✅ Zniknął całkowicie!</button>
+          </div>`;
+      } else if (step === 3) {
+        html = `
+          <h3 class="kl-cal-title">Krok 3/3 • Test Punktu Równowagi (${balTrial}/${balMaxTrials})</h3>
+          <p class="kl-cal-sub">Odsłoń <strong>OBOJE OCZU</strong> w okularach R/G. Które z dwóch kółek wydaje się <strong>MOCNIEJSZE / WYRAŹNIEJSZE</strong>?</p>
+          <canvas id="kl-wiz-cv" class="kl-cal-wiz-cv" width="460" height="210" style="margin:10px auto;"></canvas>
+          <div style="font-size:0.8rem;color:#ffe39d;margin-bottom:8px;">Aktualny kontrast testowy Oka P: <b>${testRedC}%</b></div>
+          <div class="kl-cal-row" style="justify-content:center;">
+            <button type="button" class="kl-cal-btn kl-cal-btn-green" id="wiz-b-green">🟢 Zielone wyraźniejsze</button>
+            <button type="button" class="kl-cal-btn kl-cal-btn-gold" id="wiz-b-eq">🟡 Takie same!</button>
+            <button type="button" class="kl-cal-btn kl-cal-btn-danger" id="wiz-b-red">🔴 Czerwone wyraźniejsze</button>
+          </div>`;
+      } else {
+        const curC = loadParentConfig().rightEyeContrast;
+        html = `
+          <h3 class="kl-cal-title">✅ Kalibracja i Pomiar Równowagi Gotowe!</h3>
+          <p class="kl-cal-sub">Przesłuch został wyzerowany lokalnie dla tego ekranu, a zmierzony <strong>Punkt Równowagi Oka Prawego</strong> (granica tłumienia) wynosi:</p>
+          <div style="font-size:2.2rem;font-weight:900;color:#4ade80;margin:10px 0;">${testRedC}%</div>
+          <p class="kl-cal-sub" style="margin-bottom:12px;">Obecny kontrast w ustawieniach to <b>${curC}%</b>. Zalecane ustawienie startowe na podstawie pomiaru to <b>${testRedC}%</b>.</p>
+          <div class="kl-cal-row" style="justify-content:center;">
+            <button type="button" class="kl-cal-btn kl-cal-btn-gold" id="wiz-apply">✅ Ustaw kontrast Oka P na ${testRedC}%</button>
+            <button type="button" class="kl-cal-btn" id="wiz-done">Zamknij bez zmiany (${curC}%)</button>
+          </div>`;
+      }
+
+      ov.innerHTML = `
+        <div class="kl-cal-wiz-mod" role="dialog" aria-modal="true" aria-label="Kreator Kalibracji R/G">
+          ${html}
+          <div class="kl-cal-toast" style="margin-top:8px;">${escapeHtml(wizMsg)}</div>
+          <div style="margin-top:10px;"><button type="button" class="kl-cal-btn" id="wiz-close">Anuluj / Zamknij</button></div>
+        </div>`;
+
+      drawWizCanvas(ov.querySelector('#kl-wiz-cv'));
+
+      ov.querySelector('#wiz-close')?.addEventListener('click', close);
+      ov.querySelector('#wiz-s1-ghost')?.addEventListener('click', () => {
+        updateProf((p) => {
+          if (p.bgAntiCrosstalk < 18) p.bgAntiCrosstalk += 2;
+          else if (p.leftGreen.g > 16) p.leftGreen.g -= 2;
+          else if (p.leftGreen.luminance > 70) p.leftGreen.luminance -= 5;
+        });
+        wizMsg = 'Dostosowano kanał Zielony i piedestał tła — sprawdź ponownie.';
+        renderWiz();
+      });
+      ov.querySelector('#wiz-s1-ok')?.addEventListener('click', () => { wizMsg = ''; step = 2; renderWiz(); });
+
+      ov.querySelector('#wiz-s2-ghost')?.addEventListener('click', () => {
+        updateProf((p) => {
+          if (p.bgAntiCrosstalk < 20) p.bgAntiCrosstalk += 2;
+          if (p.rightRed.r > 48) p.rightRed.r -= 6;
+          else if (p.rightRed.luminance > 65) p.rightRed.luminance -= 5;
+        });
+        wizMsg = 'Obniżono prześwit kanału Czerwonego — sprawdź ponownie.';
+        renderWiz();
+      });
+      ov.querySelector('#wiz-s2-ok')?.addEventListener('click', () => { wizMsg = ''; step = 3; renderWiz(); });
+
+      const stepBalance = (choice) => {
+        if (choice === 'green') {
+          testRedC = Math.round(clamp(testRedC + balStep, 20, 100, testRedC));
+        } else if (choice === 'red') {
+          testRedC = Math.round(clamp(testRedC - balStep, 20, 100, testRedC));
+        } else {
+          eqHits += 1;
+        }
+        balStep = Math.max(4, Math.round(balStep * 0.72));
+        if (eqHits >= 2 || balTrial >= balMaxTrials) {
+          wizMsg = '';
+          step = 4;
+        } else {
+          balTrial += 1;
+          greenOnLeftSide = Math.random() < 0.5;
+        }
+        renderWiz();
+      };
+
+      ov.querySelector('#wiz-b-green')?.addEventListener('click', () => stepBalance('green'));
+      ov.querySelector('#wiz-b-red')?.addEventListener('click', () => stepBalance('red'));
+      ov.querySelector('#wiz-b-eq')?.addEventListener('click', () => stepBalance('eq'));
+
+      ov.querySelector('#wiz-apply')?.addEventListener('click', () => {
+        saveParentConfig({ rightEyeContrast: testRedC });
+        statusMsg = `Ustawiono Punkt Równowagi Oka P na ${testRedC}% (wyzerowano przesłuch!).`;
+        notifyChanged();
+        close();
+      });
+      ov.querySelector('#wiz-done')?.addEventListener('click', close);
+    };
+
+    renderWiz();
+  }
+
   function render() {
     const cal = loadDeviceCalibration(); const prof = getActiveProfile(); const parent = loadParentConfig();
     const touch = isTouchDevice();
@@ -167,6 +346,16 @@ export function renderCalibrationView(container, callbacks = {}) {
 
     container.innerHTML = `
       <div class="kl-cal-wrap">
+        <section class="kl-cal-card wiz">
+          <div class="kl-cal-head" style="margin-bottom:6px;">
+            <div>
+              <h3 class="kl-cal-title" style="color:#86efac;">🧭 Kreator Zerowania Przesłuchu &amp; Punkt Równowagi (60 s)</h3>
+              <p class="kl-cal-sub">Zrób ten prosty test na każdym telefonie (<strong>Xiaomi 17</strong> oraz <strong>Motorola Edge 30 Neo</strong>), aby idealnie wyzerować przenikanie filtrów R/G i zmierzyć granicę tłumienia.</p>
+            </div>
+            <button type="button" id="kl-cal-wiz-btn" class="kl-cal-btn kl-cal-btn-green">▶ Uruchom Kreator 3 Kroków</button>
+          </div>
+        </section>
+
         <section class="kl-cal-card">
           <div class="kl-cal-head">
             <div><h3 class="kl-cal-title">🎨 Kalibracja Okularów (R/G) i Podgląd Taśmy</h3><p class="kl-cal-sub">Zapisywana <strong>wyłącznie lokalnie na tym urządzeniu</strong>.</p></div>
@@ -212,7 +401,7 @@ export function renderCalibrationView(container, callbacks = {}) {
 
         <section class="kl-cal-card">
           <div class="kl-cal-head">
-            <div><h3 class="kl-cal-title">📏 Karta 8,5 cm (Rozmiar Fizyczny w mm)</h3><p class="kl-cal-sub">Przyłóż kartę płatniczą (85,6 mm) i dopasuj złotą ramkę — kluczowe dla <strong>Vernier mm</strong> i <strong>CPD Gabora</strong>!</p></div>
+            <div><h3 class="kl-cal-title">📏 Karta 8,5 cm (Rozmiar Fizyczny w mm)</h3><p class="kl-cal-sub">Przyłóż kartę płatniczą (85,6 mm) i dopasuj złotą ramkę — kluczowe dla <strong>Vernier mm</strong>, <strong>Stereopsji 3D</strong> i <strong>CPD Gabora</strong>!</p></div>
             <span class="kl-cal-badge">${cal.cardCalibrated ? '✅ Skalibrowano' : 'ℹ️ Zalecane'}</span>
           </div>
           <div class="kl-cal-card-stage">
@@ -259,6 +448,7 @@ export function renderCalibrationView(container, callbacks = {}) {
   }
 
   function bindEvents() {
+    container.querySelector('#kl-cal-wiz-btn')?.addEventListener('click', openClinicalNullingWizard);
     container.querySelector('#kl-cal-profile-sel')?.addEventListener('change', (e) => { saveDeviceCalibration({ activeProfileId: e.target.value }); render(); notifyChanged(); });
     container.querySelector('#kl-cal-profile-name')?.addEventListener('change', (e) => { const v = e.target.value.trim(); if (v) { updateActiveProfile((p) => { p.name = v; }, 'Zapisano nazwę.'); render(); } });
     container.querySelector('#kl-cal-add')?.addEventListener('click', () => {
@@ -322,7 +512,7 @@ export function renderCalibrationView(container, callbacks = {}) {
     container.querySelector('#kl-save-gamma')?.addEventListener('click', () => {
       const g = Number(clamp(gSl?.value, 1.6, 2.6, 2.2).toFixed(2));
       saveDeviceCalibration({ gamma: g, gammaCalibrated: true });
-      gammaMsg = `Zapisano lokalną Gammę γ = ${g.toFixed(2)} (Łatki Gabora używają tej wartości!).`;
+      gammaMsg = `Zapisano lokalną Gammę γ = ${g.toFixed(2)}.`;
       render(); notifyChanged();
     });
   }

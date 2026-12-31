@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v9.0 — Rdzeń pamięci lokalnej, kalibracji, ustawień i sesji
- * Krok 1 | 100% wsteczna kompatybilność kluczy localStorage i schematu Supabase
+ * Królestwo Leny v19.2 — Rdzeń pamięci lokalnej, kalibracji, ustawień i sesji
+ * 100% wsteczna kompatybilność kluczy localStorage i schematu Supabase + progi stereo_rds & vergence
  */
 
 export const STORAGE_LIMITS = Object.freeze({
@@ -25,8 +25,11 @@ export const STORAGE_KEYS = Object.freeze({
 });
 
 export const PL_KEYS = Object.freeze([
-  'gabor', 'flankers', 'crowding', 'vernier', 'hunt', 'mot', 'contour', 'motion', 'reading'
+  'gabor', 'flankers', 'crowding', 'vernier', 'hunt', 'mot', 'contour', 'motion', 'reading',
+  'stereo_rds', 'vergence'
 ]);
+
+export const HIGHER_BETTER_PL_KEYS = new Set(['vergence']);
 
 export const WEEK_STICKERS = Object.freeze(['⭐', '💎', '🦋', '🌈', '🌸', '🦄', '👑']);
 export const TRICK_IDS = Object.freeze(['spin', 'flip', 'dance', 'wink_heart', 'juggle']);
@@ -246,9 +249,11 @@ export function loadUiState() {
   const saved = safeGet(STORAGE_KEYS.UI_STATE, null); const src = saved && typeof saved === 'object' ? saved : {};
   const lastTherapyMode = src.lastTherapyMode === 'patch' ? 'patch' : 'dichoptic';
   const glassesMode = ['dichoptic', 'patch', 'normal'].includes(src.glassesMode) ? src.glassesMode : lastTherapyMode;
+  const lastIsland = src.lastIsland === 'all_rg' ? 'all_rg' : Math.round(clamp(src.lastIsland, 1, 5, 'all_rg'));
+  const lastPatchTab = ['all_p', 'pl', 'act'].includes(src.lastPatchTab) ? src.lastPatchTab : 'pl';
   return {
     lastGameId: typeof src.lastGameId === 'string' ? src.lastGameId : 'catcher',
-    lastIsland: Math.round(clamp(src.lastIsland, 1, 5, 1)), lastTherapyMode, glassesMode,
+    lastIsland, lastPatchTab, lastTherapyMode, glassesMode,
     lastModeSelectedAt: Math.max(0, Number(src.lastModeSelectedAt) || 0),
     lastModeSelectedDate: typeof src.lastModeSelectedDate === 'string' ? src.lastModeSelectedDate : '',
     lastWelcomeDate: typeof src.lastWelcomeDate === 'string' ? src.lastWelcomeDate : '',
@@ -261,7 +266,8 @@ export function loadUiState() {
 
 export function saveUiState(patch) {
   const next = { ...loadUiState(), ...(patch && typeof patch === 'object' ? patch : {}) };
-  next.lastIsland = Math.round(clamp(next.lastIsland, 1, 5, 1));
+  next.lastIsland = next.lastIsland === 'all_rg' ? 'all_rg' : Math.round(clamp(next.lastIsland, 1, 5, 'all_rg'));
+  next.lastPatchTab = ['all_p', 'pl', 'act'].includes(next.lastPatchTab) ? next.lastPatchTab : 'pl';
   next.lastTherapyMode = next.lastTherapyMode === 'patch' ? 'patch' : 'dichoptic';
   next.glassesMode = ['dichoptic', 'patch', 'normal'].includes(next.glassesMode) ? next.glassesMode : next.lastTherapyMode;
   next.analyticsNoPin = Boolean(next.analyticsNoPin);
@@ -272,7 +278,7 @@ export function saveUiState(patch) {
 
 export function setSelectedTherapyMode(mode) {
   const clean = mode === 'patch' ? 'patch' : 'dichoptic';
-  return saveUiState({ lastTherapyMode: clean, glassesMode: clean, lastModeSelectedAt: Date.now(), lastModeSelectedDate: getTodayKey(), lastIsland: clean === 'patch' ? 5 : 1 });
+  return saveUiState({ lastTherapyMode: clean, glassesMode: clean, lastModeSelectedAt: Date.now(), lastModeSelectedDate: getTodayKey(), lastIsland: clean === 'patch' ? 5 : 'all_rg' });
 }
 export function setSelectedGlassesMode(mode) {
   if (mode === 'normal') return saveUiState({ glassesMode: 'normal', lastModeSelectedAt: Date.now(), lastModeSelectedDate: getTodayKey() });

@@ -1,47 +1,56 @@
 /**
  * Gra 31: Ukryty Pierścień — Contour Integration (Wyspa 5: Tryb Matowej Taśmy!)
- * Krok 9.2 (v6.0) | BEZ okularów R/G | Field / Hess / Kovacs: integracja konturów w V1/V2
- *
- * Pole losowo obróconych łatek Gabora (Gamma 2.2), w którym ukrywa się krąg z prążków
- * ułożonych stycznie wzdłuż okręgu! Poz. 1–4: Lewo vs Prawo • Poz. 5–10: 4 ćwiartki.
+ * v19.1 | BEZ okularów R/G | Field / Hess / Kovacs: integracja konturów w V1/V2
+ * Naprawione: fizyczne CPD wg logicPxPerMm, krótsze ISI/Reveal (więcej zwrotów schodkowych!), schodki aż do 8%
  */
 
 import { clamp } from '../core/storage.js';
 import {
   CW,
   CH,
+  cpdToWavelengthPx,
   createGaborCanvas,
   createPlStaircase,
   drawCircle
 } from '../core/optics.js';
 
-const CONTRAST_STEPS = Object.freeze([90, 76, 64, 54, 45, 37, 30, 24, 19, 15]);
+const CONTRAST_STEPS = Object.freeze([90, 76, 64, 54, 45, 37, 30, 24, 19, 15, 11, 8]);
 const PATCH_SIZE = 44;
-const WL_PX = 12;
-const SIGMA_PX = 7.4;
-const ISI_MS = 240;
-const REVEAL_MS = 450;
+const ISI_MS = 200;
+const REVEAL_MS = 260;
 const MIN_RT_MS = 220;
 
 const gaborCache = new Map();
 let staircase = null;
-let bgPatches = [];     // [{ x, y, angle }]
-let ringPatches = [];   // [{ x, y, angle }]
+let bgPatches = [];
+let ringPatches = [];
 let ringCenter = { x: 220, y: 270, r: 74 };
-let targetZone = 0;     // 0..1 (2AFC) lub 0..3 (4AFC)
+let targetZone = 0;
 let zoneCount = 2;
+let wlPx = 12;
+let effCpd = 2.5;
 let trialStartAt = 0;
 let isiUntilEff = 0;
 let revealUntilEff = 0;
 let prevKeys = { left: false, right: false, up: false, down: false };
 
+function syncSpatialCalibration(api) {
+  const ppm = api.logicPxPerMm || api.pxPerMm || 3.78;
+  const dist = api.distCm || 55;
+  const wlInfo = cpdToWavelengthPx(2.5, ppm, dist);
+  wlPx = clamp(wlInfo.wavelengthPx, 7, 18, 12);
+  const mmPerDeg = 10 * clamp(dist, 25, 100, 55) * Math.tan(Math.PI / 180);
+  effCpd = Number(((mmPerDeg * ppm) / wlPx).toFixed(2));
+}
+
 function getCachedGabor(contrastPct, gamma) {
-  const key = `${contrastPct}_${Number(gamma).toFixed(2)}`;
+  if (gaborCache.size > 48) gaborCache.clear();
+  const key = `${contrastPct}_${wlPx.toFixed(1)}_${Number(gamma).toFixed(2)}`;
   if (!gaborCache.has(key)) {
     gaborCache.set(key, createGaborCanvas({
       sizePx: PATCH_SIZE,
-      wavelengthPx: WL_PX,
-      sigmaPx: SIGMA_PX,
+      wavelengthPx: wlPx,
+      sigmaPx: clamp(wlPx * 0.62, 5.5, 10.5, 7.4),
       angleRad: 0,
       contrastPct,
       bgLinearLum: 0.30,
@@ -77,12 +86,10 @@ function buildTrial(now, api, withIsi = true) {
     const theta = baseAng + (i / ringNodes) * Math.PI * 2;
     const px = rcx + Math.cos(theta) * ringR;
     const py = rcy + Math.sin(theta) * ringR;
-    // W createGaborCanvas angleRad=0 daje pionowe paski -> dodajemy theta aby paski leżały stycznie po obwodzie!
     const j = jitterRad > 0 ? (Math.random() - 0.5) * 2 * jitterRad : 0;
     ringPatches.push({ x: px, y: py, angle: theta + j });
   }
 
-  // Siatka tła z losowymi kątami (bez kolizji z elementami pierścienia!)
   bgPatches = [];
   const cols = lvl <= 4 ? 9 : 10;
   const rows = lvl <= 4 ? 5 : 6;
@@ -147,6 +154,8 @@ export default {
   defaultDurationSec: 60,
 
   init(api) {
+    gaborCache.clear();
+    syncSpatialCalibration(api);
     staircase = createPlStaircase({
       values: CONTRAST_STEPS,
       seedValue: api.plSeedThreshold,
@@ -159,6 +168,7 @@ export default {
   },
 
   onRoundStart(now, api) {
+    syncSpatialCalibration(api);
     buildTrial(now, api, false);
   },
 
@@ -166,7 +176,7 @@ export default {
     return {
       metricName: 'contrastPct',
       value: staircase ? staircase.getThreshold() : null,
-      cpd: 2.5
+      cpd: effCpd
     };
   },
 
@@ -195,7 +205,6 @@ export default {
   },
 
   draw(ctx, col, api) {
-    // Subtelne podziały stref
     ctx.save();
     try {
       ctx.strokeStyle = col.anchorSoft;
@@ -232,7 +241,6 @@ export default {
     for (let i = 0; i < bgPatches.length; i += 1) stamp(bgPatches[i]);
     for (let i = 0; i < ringPatches.length; i += 1) stamp(ringPatches[i]);
 
-    // Chwilowe odsłonięcie pierścienia po odpowiedzi ("Aha!")
     if (revealUntilEff > api.now) {
       drawCircle(ctx, ringCenter.x, ringCenter.y, ringCenter.r, null, '#f5d26b', 3);
     }

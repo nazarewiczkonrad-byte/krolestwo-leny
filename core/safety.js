@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Moduł Bezpieczeństwa Oczu i Higieny Terapii (v5.0: nagroda dla Pupila!)
- * Krok 7.6 | Obsługuje oba tryby: Okulary R/G ('dichoptic') oraz Matowa Biała Taśma ('patch')
+ * Królestwo Leny v19.3 — Moduł Bezpieczeństwa Oczu, Higieny Terapii i Detekcji Filtra Żółtego
+ * Obsługuje oba tryby: Okulary R/G ('dichoptic') oraz Matowa Biała Taśma ('patch')
  */
 
 import {
@@ -77,15 +77,17 @@ function ensureSafetyStyles() {
     .kl-safe-card { width:100%; max-width:540px; max-height:94vh; overflow-y:auto; box-sizing:border-box; background:linear-gradient(155deg,rgba(22,31,58,.96),rgba(12,18,36,.98)); border:1.5px solid rgba(246,206,114,.44); border-radius:22px; padding:20px; color:#f8f5ec; box-shadow:0 20px 50px rgba(0,0,0,.55); text-align:center; }
     .kl-safe-title { margin:0 0 6px; font-size:1.22rem; font-weight:800; color:#ffe39d; }
     .kl-safe-text { margin:0 0 12px; font-size:0.91rem; color:#ced9f2; line-height:1.48; }
-    .kl-safe-canvas-wrap { width:100%; max-width:380px; margin:0 auto 12px; border-radius:16px; overflow:hidden; border:2px solid rgba(246,206,114,.36); background:#060606; }
+    .kl-safe-canvas-wrap { width:100%; max-width:380px; margin:0 auto 10px; border-radius:16px; overflow:hidden; border:2px solid rgba(246,206,114,.36); background:#060606; }
     .kl-safe-canvas { display:block; width:100%; height:auto; aspect-ratio:380 / 230; }
     .kl-safe-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:10px; }
     .kl-safe-btn { appearance:none; border:1.5px solid rgba(246,206,114,.42); background:linear-gradient(180deg,rgba(48,66,116,.92),rgba(27,40,76,.96)); color:#fff8e7; font-weight:800; font-size:0.96rem; padding:11px 14px; border-radius:14px; cursor:pointer; touch-action:manipulation; }
     .kl-safe-btn:disabled { opacity:.48; cursor:not-allowed; }
     .kl-safe-btn-gold { background:linear-gradient(180deg,#f3c45f,#cc9129); color:#1c1304; border-color:#ffeaad; }
-    .kl-safe-btn-soft { background:rgba(15,22,44,.85); border-color:rgba(255,255,255,.22); color:#d6dff5; font-size:0.88rem; }
-    .kl-safe-msg { min-height:22px; margin:10px 0 8px; font-size:0.88rem; font-weight:700; color:#ffd996; line-height:1.4; }
-    .kl-safe-note { background:rgba(246,206,114,.12); border:1px solid rgba(246,206,114,.34); border-radius:13px; padding:9px 12px; font-size:0.83rem; color:#ffe6aa; margin:8px 0 12px; line-height:1.4; }
+    .kl-safe-btn-soft { background:rgba(15,22,44,.85); border-color:rgba(255,255,255,.22); color:#d6dff5; font-size:0.86rem; }
+    .kl-safe-msg { min-height:20px; margin:8px 0; font-size:0.86rem; font-weight:700; color:#ffd996; line-height:1.4; }
+    .kl-safe-note { background:rgba(246,206,114,.12); border:1px solid rgba(246,206,114,.34); border-radius:13px; padding:9px 12px; font-size:0.82rem; color:#ffe6aa; margin:8px 0 10px; line-height:1.4; }
+    .kl-safe-swatch { display:flex; align-items:center; justify-content:center; gap:10px; margin:0 auto 10px; max-width:380px; background:rgba(10,16,34,.82); border:1px solid rgba(255,255,255,.16); border-radius:12px; padding:6px 10px; font-size:0.78rem; color:#dbeafe; }
+    .kl-safe-white { width:34px; height:18px; border-radius:5px; background:#f8fafc; border:1px solid #0f172a; flex-shrink:0; }
     .kl-safe-timer-ring { width:126px; height:126px; margin:12px auto 14px; border-radius:50%; border:5px solid rgba(246,206,114,.35); background:radial-gradient(circle at 35% 30%,rgba(56,94,152,.45),rgba(14,22,46,.9)); display:flex; flex-direction:column; align-items:center; justify-content:center; }
     .kl-safe-timer-num { font-size:2.3rem; font-weight:900; color:#ffe39d; font-variant-numeric:tabular-nums; line-height:1; }
     .kl-safe-timer-unit { font-size:0.78rem; color:#b7c8ec; margin-top:4px; }
@@ -130,14 +132,15 @@ export function openPatchSelfCheckModal({ onPass, onSwitchToDichoptic, onCancel 
   overlay.innerHTML = `
     <div class="kl-safe-card" role="dialog" aria-modal="true" aria-label="Sprawdzenie taśmy matowej">
       <h3 class="kl-safe-title">🩹 Gotowa do treningu w taśmie?</h3>
-      <div style="display:flex;justify-content:center;margin:10px 0 12px;">${getGlassesSvg('patch', 200)}</div>
+      <div style="display:flex;justify-content:center;margin:8px 0 10px;">${getGlassesSvg('patch', 190)}</div>
       <p class="kl-safe-text">
         • Czy biała matowa taśma jest na <strong>PRAWYM oku</strong>? (nie podglądamy!)<br/>
-        • 📏 ${touch ? 'Trzymaj telefon na wyprostowaną rękę (<strong>~38–40 cm</strong>).' : 'Usiądź wygodnie (<strong>~55 cm</strong> od monitora).'}
+        • 📏 ${touch ? 'Trzymaj telefon na wyprostowaną rękę (<strong>~38–40 cm</strong>).' : 'Usiądź wygodnie (<strong>~55 cm</strong> od monitora).'}<br/>
+        ${touch ? '• ☀️ Ustaw <strong>jasność ekranu na ok. 75–85%</strong> i wyłącz <em>Tryb czytania</em> (żółty filtr).' : ''}
       </p>
-      ${late ? '<div class="kl-safe-note">🌙 <strong>Wieczór:</strong> włącz lampkę w pokoju, żeby oczy się nie męczyły!</div>' : ''}
+      ${late ? '<div class="kl-safe-note">🌙 <strong>Wieczór:</strong> włącz lampkę w pokoju, żeby kontrast na ekranie nie raził oczu!</div>' : ''}
       <div class="kl-safe-foot" style="flex-direction:column;">
-        <button type="button" class="kl-safe-btn kl-safe-btn-gold" id="kl-pc-ok">✅ Tak, taśma na prawym oku — gram!</button>
+        <button type="button" class="kl-safe-btn kl-safe-btn-gold" id="kl-pc-ok">✅ Tak, taśma na prawym oku i ekran gotowy — gram!</button>
         <button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-pc-switch">👓 Mam teraz okulary czerwono-zielone</button>
         <button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-pc-cancel">Wróć</button>
       </div>
@@ -154,7 +157,7 @@ export function openFourShapeTestModal({ onPass, onCancel, onContrastLowered, on
   overlay.className = 'kl-safe-overlay';
   document.body.appendChild(overlay);
   let currentShape = pickRandomShape(null);
-  let feedback = ''; let suggestLower = false; let mistakes = 0;
+  let feedback = ''; let suggestLower = false; let mistakes = 0; let showFilterHelp = false;
   const close = () => overlay.parentNode?.removeChild(overlay);
 
   function drawTestCanvas(canvas) {
@@ -182,9 +185,16 @@ export function openFourShapeTestModal({ onPass, onCancel, onContrastLowered, on
         <h3 class="kl-safe-title">👓 Szybki Test Okularów R/G</h3>
         <p class="kl-safe-text">
           Załóż okulary <strong>L-Zielony / P-Czerwony</strong>. Jaki kształt widzisz <strong>w środku kółka</strong>?
-          ${touch ? '<br/><small style="color:#ffd996;">📱 Wyłącz żółty filtr oczu / tryb czytania!</small>' : ''}
         </p>
         <div class="kl-safe-canvas-wrap"><canvas id="kl-safe-4shape-cv" class="kl-safe-canvas" width="380" height="230"></canvas></div>
+        ${touch ? `
+          <div class="kl-safe-swatch">
+            <span class="kl-safe-white" aria-hidden="true"></span>
+            <span style="text-align:left;flex:1;">Pasek kontrolny bieli: powinien być śnieżnobiały (<strong>bez żółtego filtra</strong>), jasność ~80%.</span>
+            <button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-safe-filter-help" style="padding:5px 8px;font-size:0.74rem;">🟡 Żółty?</button>
+          </div>
+          ${showFilterHelp ? `<div class="kl-safe-note" style="text-align:left;"><strong>Jak wyłączyć żółty filtr przed grą R/G:</strong><br/>• <b>Xiaomi 17 (HyperOS):</b> Zsuń pasek z prawego górnego rogu → wyłącz <em>Tryb czytania</em> i ustaw jasność ok. 80%.<br/>• <b>Motorola Edge 30 Neo:</b> Zsuń pasek powiadomień → wyłącz <em>Podświetlenie nocne</em>.</div>` : ''}
+        ` : ''}
         <div class="kl-safe-grid">${SHAPES.map((s) => `<button type="button" class="kl-safe-btn" data-shape="${s.id}">${s.label}</button>`).join('')}</div>
         <button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-safe-empty" style="width:100%;">○ Widzę puste kółko</button>
         <div class="kl-safe-msg">${escapeHtml(feedback)}</div>
@@ -194,6 +204,7 @@ export function openFourShapeTestModal({ onPass, onCancel, onContrastLowered, on
         <div class="kl-safe-foot"><button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-safe-cancel">Wróć</button></div>
       </div>`;
     drawTestCanvas(overlay.querySelector('#kl-safe-4shape-cv'));
+    overlay.querySelector('#kl-safe-filter-help')?.addEventListener('click', () => { showFilterHelp = !showFilterHelp; render(); });
     overlay.querySelectorAll('[data-shape]').forEach((b) => b.addEventListener('click', () => {
       if (b.dataset.shape === currentShape.id) { lastFourShapePassTs = Date.now(); lastFourShapePassContrast = loadParentConfig().rightEyeContrast; close(); onPass?.(); return; }
       mistakes += 1; currentShape = pickRandomShape(currentShape.id); suggestLower = true;
@@ -224,14 +235,14 @@ export function openBreak202020Modal({ onComplete, onSkipByParent } = {}) {
         <h3 class="kl-safe-title">🌿 Przerwa dla Oczu 20-20-20</h3>
         <p class="kl-safe-text">
           Popatrz przez <strong>20 sekund daleko przez okno</strong>, zamrugaj i <strong>odsuń ekran</strong>.<br/>
-          Twoje oczy odpoczną, a pupil dostanie <strong>+25% Energii ⚡</strong>!
+          Twoje oczy odpoczną, a Ty zdobędziesz bonus!
         </p>
         ${daily.totalScreenWarnReached ? '<div class="kl-safe-note">⚠️ Dziś oczy pracowały już długo przy ekranie — po tej rundzie zrób dłuższą przerwę bez ekranu!</div>' : ''}
         <div class="kl-safe-timer-ring">
           <div class="kl-safe-timer-num" id="kl-b20-num">${remaining}</div>
           <div class="kl-safe-timer-unit">${completed ? 'GOTOWE!' : 'sekund'}</div>
         </div>
-        <div class="kl-safe-msg">${completed ? '✨ Brawo! +25% ⚡ Energii dla pupila, +10 XP i +5 💎!' : 'Odpoczynek wzmacnia super-wzrok i budzi pupila!'}</div>
+        <div class="kl-safe-msg">${completed ? '✨ Brawo! +15 Monet, +5 Mocy i +2 Emeraldy!' : 'Odpoczynek wzmacnia super-wzrok!'}</div>
         <div class="kl-safe-foot">
           <button type="button" class="kl-safe-btn kl-safe-btn-gold" id="kl-b20-done" ${completed ? '' : 'disabled'}>✨ Oczy wypoczęte — gram dalej!</button>
           ${!completed ? '<button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-b20-skip">🔒 Pomiń (PIN)</button>' : ''}
@@ -271,10 +282,10 @@ export function openDailyLimitModal({ therapyMode = 'dichoptic', onBonusAdded, o
       <p class="kl-safe-text">
         ${isPatch
           ? 'Piękna praca Oka Lewego! Resztę czasu w taśmie pobaw się klockami, porysuj albo wyjdź na dwór! 🌳'
-          : 'Wspaniała robota dzisiaj! Możesz teraz nakarmić, wykąpać lub utulić swojego pupila!'}
+          : 'Wspaniała robota dzisiaj! Oczy zasłużyły na odpoczynek — wróć do Królestwa po swoje karty i skarby.'}
       </p>
       <div class="kl-safe-foot" style="flex-direction:column;">
-        <button type="button" class="kl-safe-btn kl-safe-btn-gold" id="kl-lim-close">🐾 Wróć do Pupila</button>
+        <button type="button" class="kl-safe-btn kl-safe-btn-gold" id="kl-lim-close">🏠 Wróć do Królestwa</button>
         ${typeof onSwitchMode === 'function' ? `<button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-lim-switch">${isPatch ? '👓 Przełącz na Okulary R/G' : '🩹 Przełącz na Taśmę Matową'}</button>` : ''}
         <button type="button" class="kl-safe-btn kl-safe-btn-soft" id="kl-lim-more">🔒 Rodzic: +10 min dziś</button>
       </div>

@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v14.2 — Pełnoekranowy Katalog Gier 1:1 jak „TROPHY GAME MODES” Brawl Stars
- * Jedwabiście płynne przewijanie w bok (R/G domyślnie Wszystkie 24 gry + Taśma 9+8) | touch-action: pan-x
+ * Królestwo Leny v19.2 — Pełnoekranowy Katalog 36 Gier (27 R/G + 9 PL + 8 Akcji w Taśmie)
+ * Jedwabiście płynne przewijanie w bok | Progi Stereopsji 3D (") i Wergencji (Δ) | touch-action: pan-x
  */
 
 import {
@@ -40,9 +40,12 @@ function formatMinSec(sec) {
 function formatPlBest(gameId, val) {
   if (!Number.isFinite(Number(val)) || Number(val) <= 0) return '—';
   const v = Number(val);
-  if (gameId === 'vernier' || gameId === 'mot') return `${v.toFixed(1)} mm`;
+  if (gameId === 'vernier') return `${v.toFixed(2)} mm`;
+  if (gameId === 'mot') return `${v.toFixed(1)} mm`;
   if (gameId === 'crowding' || gameId === 'reading') return `${v.toFixed(2)}×`;
-  return `${Math.round(v)}%`;
+  if (gameId === 'stereo_rds') return `${Math.round(v)}"`;
+  if (gameId === 'vergence') return `${Math.round(v)} Δ`;
+  return `${v < 5 ? v.toFixed(1) : Math.round(v)}%`;
 }
 
 function isWeekendNow() { const d = new Date().getDay(); return d === 0 || d === 6; }
@@ -68,7 +71,6 @@ function ensureGamesHubStyles() {
     .sc-gh-btn-sm > span { transform:skewX(6deg); display:inline-flex; align-items:center; gap:5px; }
     .sc-gh-btn-sm:active { transform:skewX(-6deg) translateY(2px); }
 
-    /* Jedwabiście płynna karuzela 2 rzędów w bok (bez szarpanego snap!) */
     .sc-gh-stage { position:relative; flex:1 1 0%; min-height:0; display:flex; align-items:stretch; }
     .sc-gh-rail {
       flex:1 1 0%;
@@ -155,7 +157,6 @@ export function renderGamesHubView(main, {
   const weekend = isWeekendNow();
   const advIds = new Set(getDailyAdventure(activeMode, pet, cfg).steps.map((s) => s.gameId));
 
-  // Twarda blokada w zwykłych okularach (Święta Zasada Medyczna nr 4!)
   if (glassesMode === 'normal') {
     main.innerHTML = `
       <div class="sc-gh-wrap" style="justify-content:center;align-items:center;">
@@ -196,16 +197,14 @@ export function renderGamesHubView(main, {
     gamesList = activeCatKey === 'act' ? actGames : (activeCatKey === 'all_p' ? [...plGames, ...actGames] : plGames);
   } else {
     const rgIslands = ISLANDS.filter((i) => i.mode === 'dichoptic');
+    const rgAll = GAMES_CATALOG.filter((g) => g.mode === 'dichoptic' && g.available);
     tabs = [
-      { id: 'all_rg', label: `⚡ Wszystkie (24)` },
+      { id: 'all_rg', label: `⚡ Wszystkie (${rgAll.length})` },
       ...rgIslands.map((isl) => ({ id: String(isl.id), label: `${isl.icon} ${isl.shortName}` }))
     ];
-    // Domyślnie Wszystkie (24) — płynna pozioma karuzela jak w trybie Taśma!
     const savedIsl = ui.lastIsland ? String(ui.lastIsland) : 'all_rg';
     activeCatKey = tabs.some((t) => t.id === savedIsl) ? savedIsl : 'all_rg';
-    gamesList = activeCatKey === 'all_rg'
-      ? GAMES_CATALOG.filter((g) => g.mode === 'dichoptic' && g.available)
-      : getGamesByIsland(Number(activeCatKey));
+    gamesList = activeCatKey === 'all_rg' ? rgAll : getGamesByIsland(Number(activeCatKey));
   }
 
   const cardsHtml = gamesList.map((g) => {
@@ -286,7 +285,7 @@ export function renderGamesHubView(main, {
     const maxUnlocked = getMaxUnlockedLevel(pNow, starKey, cfg.unlockAllLevels);
     let selectedLvl = Math.round(clamp(Number(uiNow.lastLevelByGame?.[starKey]) || 1, 1, maxUnlocked, 1));
     const best = pNow.bestScores?.[starKey];
-    const plBest = isPl ? getPlBestThreshold(pNow, g.id) : null;
+    const plBest = isPl ? getPlBestThreshold(pNow, g.plKey || g.id) : null;
     const cup = pNow.familyCup || { lenaWins: 0, parentWins: 0 };
     const isDuel = DUEL_GAME_IDS.has(g.id);
 
@@ -300,7 +299,7 @@ export function renderGamesHubView(main, {
         lvlButtons.push(`<button type="button" class="kl-lvl-btn ${lvl === selectedLvl ? 'active' : ''} ${unlocked ? '' : 'locked'}" data-m-lvl="${lvl}" ${unlocked ? '' : 'disabled'}><span>${lvl}${lvl >= 6 ? '👑' : ''}</span><span class="kl-lvl-stars">${icons}</span></button>`);
       }
       const recordLine = isPl
-        ? `🎯 Najlepszy próg: <strong>${escapeHtml(formatPlBest(g.id, plBest))}</strong>`
+        ? `🎯 Najlepszy wynik: <strong>${escapeHtml(formatPlBest(g.id, plBest))}</strong>`
         : (best ? `🏆 Rekord: <strong>${best.score || 0} pkt</strong> • Celność: <strong>${best.accuracyPct || 0}%</strong>` : '🌟 Pierwsza runda przed Tobą!');
 
       ov.innerHTML = `

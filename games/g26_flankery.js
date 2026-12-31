@@ -1,16 +1,12 @@
 /**
  * Gra 26: Ukryty Prążek — Maskowanie Boczne 2AFC (Wyspa 5: Tryb Matowej Taśmy!)
- * Krok 6.5 (v4.0 PRO) | Styl Polat (2004) / Barollo (2017) | Kolinearne flankery 2λ/3λ/4λ
- *
- * 2 okienka (Lewo vs Prawo): w obu po 2 wyraźne flankery (82% kontrastu),
- * a tylko w JEDNYM między nimi chowa się słabszy środkowy prążek Gabora!
- * Dzięki korekcji Gamma 2.2 nie ma fałszywej jasnej plamki — trzeba zobaczyć prążki!
+ * v19.1 | Styl Polat (2004) / Barollo (2017) | Kolinearne flankery 2λ/3λ/4λ
+ * Naprawione: fizyczna skala logicPxPerMm dla różnych ekranów (Xiaomi 17 / Motorola Edge / PC) + próg aż do 2.0%!
  */
 
 import { clamp } from '../core/storage.js';
 import {
   CW,
-  CH,
   cpdToWavelengthPx,
   createGaborCanvas,
   createPlStaircase,
@@ -18,7 +14,7 @@ import {
   drawRoundedRect
 } from '../core/optics.js';
 
-const CONTRAST_STEPS = Object.freeze([85, 68, 54, 43, 34, 27, 21, 16, 12, 9, 7]);
+const CONTRAST_STEPS = Object.freeze([85, 68, 54, 43, 34, 27, 21, 16, 12, 9, 7, 5, 3.5, 2.0]);
 const CPD_BY_LEVEL = Object.freeze([1.8, 1.8, 2.4, 2.4, 3.0, 3.2, 3.8, 4.0, 4.6, 5.0]);
 const LEFT_CX = 226;
 const RIGHT_CX = 594;
@@ -28,8 +24,8 @@ const ISI_MS = 250;
 const MIN_RT_MS = 220;
 
 let staircase = null;
-let targetSide = 'left';    // 'left' | 'right'
-let axisAngle = 0;          // 0 = pionowe prążki (kolinearne w pionie), PI/2 = poziome
+let targetSide = 'left';
+let axisAngle = 0;
 let flankerMultLambda = 3;
 let wavelengthPx = 22;
 let effCpd = 2.0;
@@ -40,6 +36,20 @@ let trialStartAt = 0;
 let prevLeft = false;
 let prevRight = false;
 
+function syncSpatialCalibration(api) {
+  const targetCpd = CPD_BY_LEVEL[Math.round(clamp(api.level, 1, 10, 1)) - 1];
+  const ppm = api.logicPxPerMm || api.pxPerMm || 3.78;
+  const dist = api.distCm || 55;
+  const wlInfo = cpdToWavelengthPx(targetCpd, ppm, dist);
+  wavelengthPx = clamp(wlInfo.wavelengthPx, 5.2, 42, 22);
+  if (wavelengthPx !== wlInfo.wavelengthPx) {
+    const mmPerDeg = 10 * clamp(dist, 25, 100, 55) * Math.tan(Math.PI / 180);
+    effCpd = Number(((mmPerDeg * ppm) / wavelengthPx).toFixed(2));
+  } else {
+    effCpd = wlInfo.effectiveCpd;
+  }
+}
+
 function getFlankerMult(level) {
   if (level <= 4) return 3;
   if (level <= 7) return 4;
@@ -48,7 +58,7 @@ function getFlankerMult(level) {
 
 function buildTrialCanvases(api) {
   const gamma = api.gamma || 2.2;
-  const sigmaPx = clamp(wavelengthPx * 0.68, 9, 26, 15);
+  const sigmaPx = clamp(wavelengthPx * 0.68, 7, 26, 15);
   const targetContrast = staircase.getCurrent();
   const phase = Math.random() < 0.5 ? 0 : Math.PI;
 
@@ -103,9 +113,7 @@ function submitChoice(side, now, api) {
 }
 
 function drawTriplet(ctx, cx, cy, hasTarget) {
-  // Kolinearność: gdy prążki są pionowe (angle=0), flankery leżą NAD i POD celem;
-  // gdy prążki są poziome (angle=PI/2), flankery leżą po LEWEJ i PRAWEJ stronie celu!
-  const sep = clamp(Math.round(flankerMultLambda * wavelengthPx), 54, 118, 76);
+  const sep = clamp(Math.round(flankerMultLambda * wavelengthPx), 36, 118, 76);
   const half = PATCH_SIZE / 2;
 
   if (axisAngle === 0) {
@@ -141,11 +149,7 @@ export default {
   defaultDurationSec: 60,
 
   init(api) {
-    const targetCpd = CPD_BY_LEVEL[Math.round(clamp(api.level, 1, 10, 1)) - 1];
-    const wlInfo = cpdToWavelengthPx(targetCpd, api.pxPerMm || 3.78, api.distCm || 55);
-    effCpd = wlInfo.effectiveCpd;
-    wavelengthPx = clamp(wlInfo.wavelengthPx, 12, 34, 22);
-
+    syncSpatialCalibration(api);
     staircase = createPlStaircase({
       values: CONTRAST_STEPS,
       seedValue: api.plSeedThreshold,
@@ -158,6 +162,7 @@ export default {
   },
 
   onRoundStart(now, api) {
+    syncSpatialCalibration(api);
     nextTrial(now, api, false);
   },
 
@@ -170,7 +175,10 @@ export default {
   },
 
   getPlHudLabel() {
-    return `Środek: ${staircase ? staircase.getCurrent() : '—'}% (${flankerMultLambda}λ)`;
+    if (!staircase) return 'Środek: —%';
+    const v = staircase.getCurrent();
+    const s = v < 5 ? v.toFixed(1) : Math.round(v);
+    return `Środek: ${s}% (${flankerMultLambda}λ)`;
   },
 
   onPointerDown(x, _y, now, api) {
@@ -187,7 +195,6 @@ export default {
   },
 
   draw(ctx, col, api) {
-    // Subtelne neutralne ramki obu okienek 2AFC
     drawRoundedRect(ctx, 56, 78, 340, 300, 20, null, col.anchorSoft, 1.5);
     drawRoundedRect(ctx, 424, 78, 340, 300, 20, null, col.anchorSoft, 1.5);
 
@@ -199,7 +206,6 @@ export default {
       drawTriplet(ctx, RIGHT_CX, MID_CY, targetSide === 'right');
     }
 
-    // Duże przyciski dotykowe na dole
     drawRoundedRect(ctx, 88, 404, 276, 82, 16, 'rgba(32,37,48,0.82)', '#cbd5e6', 2);
     drawRoundedRect(ctx, 456, 404, 276, 82, 16, 'rgba(32,37,48,0.82)', '#cbd5e6', 2);
 

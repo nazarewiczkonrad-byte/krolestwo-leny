@@ -1,9 +1,10 @@
 /**
- * Królestwo Leny — Ukryta telemetria wzrokowa, gwiazdki R/G + Staircase PL i filtr jakości
- * Krok 6.3 (v4.0 PRO) | Zero zmian SQL (wszystkie nowe pola trafiają do payload jsonb!)
+ * Królestwo Leny v19.2 — Ukryta telemetria wzrokowa, gwiazdki R/G + Staircase PL / Stereo / Wergencja
+ * Zero zmian SQL (wszystkie pola trafiają do payload jsonb!)
  */
 
 import { clamp, STORAGE_LIMITS } from './storage.js';
+import { HIGHER_BETTER_PL_KEYS } from './storage_base.js';
 import { CW } from './optics.js';
 
 export function getTimeOfDay(date = new Date()) {
@@ -36,12 +37,6 @@ export function getAfkThresholdSec(paceGroup) {
   return paceGroup === 'tactical' ? 22 : 15;
 }
 
-/**
- * System 1–3 Gwiazdek (v4.0 PRO):
- * - 'standard' (R/G + gry akcji): 1⭐ >=50%, 2⭐ >=70% & <=3 kol., 3⭐ >=85% & <=1 kol.
- * - 'staircase' (gry PL 2-down/1-up zbieżne do ~70.7%):
- *     1⭐ >=48% (min 6 prób), 2⭐ >=62%, 3⭐ >=70% LUB nowy/wyrównany próg PB przy >=60%!
- */
 export function computeStarsEarned({
   accuracyPct,
   collisions = 0,
@@ -217,10 +212,12 @@ export function createRoundTelemetry(meta = {}) {
       0, 100, 0
     ));
 
-    // Cichy filtr jakości dla gier PL granych bez nadzoru rodzica!
+    const plM = finalOpts.plMetrics || null;
+    const effChoices = Math.max(2, Math.round(Number(plM?.choicesCount || plChoicesCount) || 4));
+
     let dataQuality = 'ok';
     if (isPlGame && validation.valid) {
-      const chancePct = 100 / plChoicesCount;
+      const chancePct = 100 / effChoices;
       if (attempts < 6) {
         dataQuality = 'low_attention';
       } else if (rtStats.avg !== null && rtStats.avg < 440 && accuracyPct <= chancePct + 8) {
@@ -228,10 +225,13 @@ export function createRoundTelemetry(meta = {}) {
       }
     }
 
-    const plM = finalOpts.plMetrics || null;
     const plVal = plM && Number.isFinite(Number(plM.value)) && Number(plM.value) > 0 ? Number(Number(plM.value).toFixed(2)) : null;
     const seedVal = Number(meta.plSeedThreshold);
-    const improvedThreshold = Boolean(isPlGame && plVal !== null && dataQuality === 'ok' && (!Number.isFinite(seedVal) || seedVal <= 0 || plVal <= seedVal));
+    const higherBetter = HIGHER_BETTER_PL_KEYS.has(meta.plKey);
+    const improvedThreshold = Boolean(
+      isPlGame && plVal !== null && dataQuality === 'ok'
+      && (!Number.isFinite(seedVal) || seedVal <= 0 || (higherBetter ? plVal >= seedVal : plVal <= seedVal))
+    );
 
     const starsEarned = computeStarsEarned({
       accuracyPct,
@@ -264,7 +264,7 @@ export function createRoundTelemetry(meta = {}) {
       plKey: meta.plKey || null,
       plMetricName: plM?.metricName || null,
       plThresholdValue: plVal,
-      plCpd: plM && Number.isFinite(Number(plM.cpd)) ? Number(Number(plM.cpd).toFixed(2)) : null,
+      plCpd: plM && Number.isFinite(Number(plM.cpd)) ? Number(plM.cpd.toFixed(2)) : null,
       dataQuality,
       gameId: String(meta.gameId || 'unknown'),
       gameName: String(meta.gameName || 'Minigra'),

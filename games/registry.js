@@ -1,13 +1,14 @@
 /**
- * Królestwo Leny — Rejestr 5 Wysp i 33 Minigier (v6.0: 24 R/G + 9 PL + 8 Akcji bez R/G!)
- * Krok 9.4 | Wszystkie nazwy plików wyłącznie małymi literami
+ * Królestwo Leny — Rejestr 5 Wysp i 36 Minigier (v19.2: 27 R/G + 9 PL + 8 Akcji bez R/G!)
+ * Nowe moduły kliniczne: g34 Stereopsja 3D (DRDS), g35 Wergencja Fuzyjna (Δ), g36 Czytanie Obuoczne (D.E.B.R.A.)
+ * Wszystkie nazwy plików wyłącznie małymi literami.
  */
 
 export const ISLANDS = Object.freeze([
   { id: 1, mode: 'dichoptic', name: 'Wyspa 1: Śledzenie i Refleks',      shortName: 'Śledzenie',   icon: '🌟', paceGroup: 'reflex',   desc: 'Płynne podążanie wzrokiem, łapanie celów Oka Lewego i omijanie przeszkód Oka Prawego.' },
   { id: 2, mode: 'dichoptic', name: 'Wyspa 2: Sakkady i Wyszukiwanie',   shortName: 'Sakkady',     icon: '💎', paceGroup: 'saccade',  desc: 'Szybkie skoki wzroku, wyszukiwanie kształtów i trening odporności na crowding.' },
   { id: 3, mode: 'dichoptic', name: 'Wyspa 3: Precyzja Oko–Ręka',        shortName: 'Precyzja',    icon: '🎯', paceGroup: 'reflex',   desc: 'Odbijanie piłeczki, celowanie i płynna koordynacja wzrokowo-ruchowa.' },
-  { id: 4, mode: 'dichoptic', name: 'Wyspa 4: Fuzja Obuoczna i Logika',  shortName: 'Fuzja',       icon: '🧩', paceGroup: 'tactical', desc: 'Zadania wymagające jednoczesnej współpracy obojga oczu w spokojniejszym tempie.' },
+  { id: 4, mode: 'dichoptic', name: 'Wyspa 4: Fuzja Obuoczna, Stereo i Czytanie', shortName: 'Fuzja & 3D', icon: '🧩', paceGroup: 'tactical', desc: 'Wymuszona współpraca obojga oczu, stereopsja 3D (DRDS), wergencja fuzyjna Δ i czytanie R/G.' },
   { id: 5, mode: 'patch',     name: 'Wyspa 5: Tryb w Taśmie Matowej',    shortName: 'Taśma PL',    icon: '🩹', paceGroup: 'tactical', desc: '9 ćwiczeń ostrości, uwagi, ruchu i czytania BEZ okularów R/G!' }
 ]);
 
@@ -36,13 +37,16 @@ export const GAMES_CATALOG = Object.freeze([
   { id: 'fishing',        island: 3, mode: 'dichoptic', patchReady: false, paceGroup: 'reflex',   name: 'Łowienie Rybek',        tag: 'Precyzja • Pion',       icon: '🐟', controls: 'y',   controlsLabel: 'Mysz / Palec / ↑ ↓',   desc: 'Przesuwaj haczyk pionowo, łowiąc zielone rybki (+1) i Fuzję (+3)!', available: true, modulePath: './g17_rybki.js' },
   { id: 'juggling',       island: 3, mode: 'dichoptic', patchReady: false, paceGroup: 'reflex',   name: 'Żonglerka Gwiazdkami',  tag: 'Refleks • Wielozad.',   icon: '🤹', controls: 'x',   controlsLabel: 'Mysz / Palec / ← →',   desc: 'Podbijaj paletką 2–3 zielone gwiazdy między czerwonymi odbijaczami!', available: true, modulePath: './g18_zonglerka.js' },
 
-  // --- WYSPA 4: Fuzja Obuoczna i Logika (6/6) ---
+  // --- WYSPA 4: Fuzja Obuoczna, Stereopsja 3D i Czytanie (9/9) ---
   { id: 'maze',           island: 4, mode: 'dichoptic', patchReady: false, paceGroup: 'tactical', name: 'Labirynt Ścian L/P',    tag: 'Fuzja • Labirynt',      icon: '🌀', controls: 'xy',  controlsLabel: 'Mysz / Palec / Klaw.', desc: 'Prowadź zieloną kulkę do mety między czerwonymi ścianami labiryntu!', available: true, modulePath: './g19_labirynt.js' },
   { id: 'tetris',         island: 4, mode: 'dichoptic', patchReady: false, paceGroup: 'tactical', name: 'Mini-Tetris 45s',       tag: 'Fuzja • Klocki',        icon: '🟪', controls: 'x',   controlsLabel: 'Klawisze / Dotyk',     desc: 'Układaj pełne rzędy w szerokiej 6-kolumnowej studni z klocków L, P i Fuzji!', available: true, modulePath: './g20_tetris.js' },
   { id: 'bridge',         island: 4, mode: 'dichoptic', patchReady: false, paceGroup: 'tactical', name: 'Zbuduj Most',           tag: 'Fuzja • Ocena',         icon: '🌉', controls: 'tap', controlsLabel: 'Przytrzymaj i puść',   desc: 'Wydłuż zielony most dokładnie do czerwonej krawędzi przepaści!', available: true, modulePath: './g21_most.js' },
   { id: 'keylock',        island: 4, mode: 'dichoptic', patchReady: false, paceGroup: 'tactical', name: 'Klucz i Zamek',         tag: 'Fuzja • Dopasuj',       icon: '🗝️', controls: 'xy',  controlsLabel: 'Przeciągnij',          desc: 'Przenieś zielony klucz prosto do pasującego czerwonego zamka (+2 pkt)!', available: true, modulePath: './g22_klucz.js' },
   { id: 'constellations', island: 4, mode: 'dichoptic', patchReady: false, paceGroup: 'tactical', name: 'Połącz Konstelacje',    tag: 'Fuzja • Kolejność',     icon: '✨', controls: 'tap', controlsLabel: 'Klik / Dotyk',         desc: 'Łącz kolejno duże gwiazdy naprzemiennie dla Oka Lewego i Prawego!', available: true, modulePath: './g23_konstelacje.js' },
   { id: 'tictactoe',      island: 4, mode: 'dichoptic', patchReady: false, paceGroup: 'tactical', name: 'Kółko i Krzyżyk 4×4',   tag: 'Fuzja • Logika',        icon: '⭕', controls: 'tap', controlsLabel: 'Klik / Dotyk',         desc: 'Ułóż 3 lub 4 zielone kółka w linii, śledząc czerwone krzyżyki!', available: true, modulePath: './g24_kolko.js' },
+  { id: 'stereo_rds',     island: 4, mode: 'dichoptic', isPlGame: true, scoringMode: 'staircase', plKey: 'stereo_rds', plChoicesCount: 4, paceGroup: 'tactical', name: 'Tajemnica 3D (Stereo)', tag: 'Fuzja • Stereopsja 3D', icon: '🧊', controls: 'tap', controlsLabel: 'Klik / Klawisze', defaultDurationSec: 60, desc: 'Patrz spokojnie na kropki w okularach R/G i rozpoznaj kształt wyskakujący w 3D!', available: true, modulePath: './g34_stereo_rds.js' },
+  { id: 'vergence',       island: 4, mode: 'dichoptic', isPlGame: true, scoringMode: 'staircase', plKey: 'vergence',   plChoicesCount: 4, paceGroup: 'tactical', name: 'Złącz Kółka (Wergencja)', tag: 'Fuzja • Wergencja Δ', icon: '🔭', controls: 'tap', controlsLabel: 'Klik / Klawisze', defaultDurationSec: 60, desc: 'Połącz zielone i czerwone kółko w jedno! Czerwona ramka wskaże kształt do kliknięcia.', available: true, modulePath: './g35_wergencja.js' },
+  { id: 'reading_rg',     island: 4, mode: 'dichoptic', patchReady: false, paceGroup: 'tactical', name: 'Czytanie Obuoczne (R/G)', tag: 'Fuzja • Czytanie L+P', icon: '📚', controls: 'tap', controlsLabel: 'Klik / Dotyk', defaultDurationSec: 60, desc: 'Przeczytaj zielony i czerwony fragment obiema oczami naraz i wybierz pasujące hasło!', available: true, modulePath: './g36_czytanie_rg.js' },
 
   // --- WYSPA 5: Tryb w Taśmie Matowej — 9 ćwiczeń badawczych PL (BEZ R/G!) ---
   { id: 'gabor',          island: 5, mode: 'patch',     isPlGame: true,    paceGroup: 'tactical', name: 'Łatki Gabora',          tag: 'Taśma • Kontrast PL',   icon: '🌊', controls: 'tap', controlsLabel: '4 przyciski / Strzałki', desc: 'Wskaż kierunek prążków (pion, poziom, skos). Adaptacyjny kontrast Gamma 2.2!', available: true, modulePath: './g25_gabor.js' },

@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny — Moduł Chmury Supabase (Offline-First + RPC + Auth Rodzica)
- * Krok 2.2a | Czysty ES Module | Timeout 6 s (AbortController)
+ * Królestwo Leny v19.1 — Moduł Chmury Supabase (Multi-Device Sync: Xiaomi 17 <-> Motorola Edge 30 Neo)
+ * Offline-First + Pełny merge pet_state + RPC + Auth Rodzica + Timeout 6 s
  */
 
 import {
@@ -20,6 +20,15 @@ import {
 
 const REQUEST_TIMEOUT_MS = 6000;
 let syncInFlight = null;
+
+function stateFingerprint(st) {
+  if (!st || typeof st !== 'object') return '';
+  const copy = { ...st };
+  delete copy.revision;
+  delete copy.updatedAt;
+  delete copy.lastNeedsTickAt;
+  return JSON.stringify(copy);
+}
 
 export function normalizeSupabaseUrl(rawUrl) {
   const s = String(rawUrl || '').trim().replace(/\/+$/, '');
@@ -154,7 +163,7 @@ export async function signOutParent() {
   }
 }
 
-// --- 2. Test połączenia i zdalny parent_config (bez ruszania lokalnego R/G!) ---
+// --- 2. Test połączenia i zdalny parent_config (bez ruszania lokalnego R/G per urządzenie!) ---
 
 export async function testCloudConnection() {
   const cfg = loadCloudConfig();
@@ -168,7 +177,7 @@ export async function testCloudConnection() {
   if (!res.ok) throw new Error(await parseErrorMessage(res, 'Błąd połączenia z Supabase'));
   const rows = await res.json();
   if (!Array.isArray(rows) || rows.length === 0) {
-    throw new Error('Brak wiersza default w parent_config — uruchom najpierw skrypt SQL z Kroku 2.1.');
+    throw new Error('Brak wiersza default w parent_config — uruchom najpierw skrypt SQL.');
   }
   return rows[0];
 }
@@ -191,9 +200,11 @@ export async function pullRemoteParentConfig(force = false) {
   const local = loadParentConfig();
   const remoteTs = Date.parse(remote.updated_at || '') || 0;
   const localTs = Date.parse(local.updatedAt || '') || 0;
-  if (force || !isParentCloudSignedIn() || remoteTs >= localTs) {
+  if (force || !isParentCloudSignedIn() || remoteTs > localTs) {
+    const before = JSON.stringify(getCloudSyncableParentConfig());
     applyRemoteParentConfig(remote);
-    return { updated: true, remote };
+    const after = JSON.stringify(getCloudSyncableParentConfig());
+    return { updated: before !== after, remote };
   }
   return { updated: false, remote };
 }
@@ -282,27 +293,29 @@ function mergeCloudSessionsIntoLocal(cloudList) {
     if (!cs || !cs.id) continue;
     const existing = localMap.get(cs.id);
     if (existing && existing.synced !== true) continue;
+    if (existing && existing.fatigue === cs.fatigue && existing.note === cs.note) continue;
     if (!existing) added += 1;
     saveSession({ ...cs, synced: true });
   }
   return added;
 }
 
-// --- 4. Bezpieczny merge pet_state + RPC save_pet_state ---
+// --- 4. Bezpieczny pełny merge pet_state + RPC save_pet_state ---
 
 export async function syncPetState() {
   const cfg = loadCloudConfig();
   const baseUrl = normalizeSupabaseUrl(cfg.url);
-  if (!baseUrl || !cfg.anonKey) return { synced: false };
+  if (!baseUrl || !cfg.anonKey) return { synced: false, changedLocally: false };
 
   const token = await ensureFreshParentToken();
   const localPet = loadPetState();
+  const localBeforeFp = stateFingerprint(localPet);
 
   const getRes = await fetchWithTimeout(
     `${baseUrl}/rest/v1/pet_state?id=eq.corka_8&select=revision,state`,
     { method: 'GET', headers: buildHeaders(cfg.anonKey, token) }
   );
-  if (!getRes.ok) return { synced: false };
+  if (!getRes.ok) return { synced: false, changedLocally: false };
 
   const rows = await getRes.json();
   const remoteRow = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
@@ -311,14 +324,13 @@ export async function syncPetState() {
 
   if (remoteRow && remoteRow.state && typeof remoteRow.state === 'object') {
     const remoteRev = Math.max(0, Number(remoteRow.revision) || 0);
-    const merged = mergePetStates(localPet, { ...remoteRow.state, revision: remoteRev });
+    const remoteWithRev = { ...remoteRow.state, revision: remoteRev };
+    const remoteClean = mergePetStates(remoteWithRev, remoteWithRev);
+    const merged = mergePetStates(localPet, remoteWithRev);
+
     const localHasNewer =
       localPet.revision > remoteRev ||
-      merged.xp > (Number(remoteRow.state.xp) || 0) ||
-      merged.emeralds > (Number(remoteRow.state.emeralds) || 0) ||
-      merged.totalRounds > (Number(remoteRow.state.totalRounds) || 0) ||
-      JSON.stringify(merged.stars) !== JSON.stringify(remoteRow.state.stars || {}) ||
-      merged.ownedItems.length > (Array.isArray(remoteRow.state.ownedItems) ? remoteRow.state.ownedItems.length : 0);
+      stateFingerprint(merged) !== stateFingerprint(remoteClean);
 
     merged.revision = localHasNewer ? Math.max(localPet.revision, remoteRev) + 1 : Math.max(localPet.revision, remoteRev);
     shouldPush = localHasNewer;
@@ -328,15 +340,17 @@ export async function syncPetState() {
     shouldPush = true;
   }
 
+  const changedLocally = stateFingerprint(finalState) !== localBeforeFp;
+
   if (shouldPush) {
     const rpcRes = await fetchWithTimeout(`${baseUrl}/rest/v1/rpc/save_pet_state`, {
       method: 'POST',
       headers: buildHeaders(cfg.anonKey, token),
       body: JSON.stringify({ p_id: 'corka_8', p_rev: finalState.revision, p_state: finalState })
     });
-    if (!rpcRes.ok) return { synced: false, petState: finalState };
+    if (!rpcRes.ok) return { synced: false, changedLocally, petState: finalState };
   }
-  return { synced: true, pushed: shouldPush, petState: finalState };
+  return { synced: true, pushed: shouldPush, changedLocally, petState: finalState };
 }
 
 // --- 5. Pełna synchronizacja bez nakładania się wywołań ---
@@ -367,10 +381,11 @@ export function syncAll({ pullSessions = true, forceConfig = false } = {}) {
         pushedSessions: pushRes.pushed,
         remainingUnsynced: pushRes.remaining,
         pulledSessions: pulledNew,
-        petSynced: Boolean(petRes.synced)
+        petSynced: Boolean(petRes.synced),
+        petChanged: Boolean(petRes.changedLocally)
       };
     } catch (err) {
-      return { ok: false, error: err?.message || 'Błąd synchronizacji z chmurą.' };
+      return { ok: false, error: err?.message || 'Błąd synchronizacji z chmury.' };
     } finally {
       syncInFlight = null;
     }

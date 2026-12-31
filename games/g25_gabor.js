@@ -1,14 +1,12 @@
 /**
  * Gra 25: Łatki Gabora — Orientacja i Kontrast Progowy (Wyspa 5: Tryb Matowej Taśmy!)
- * Krok 6.5 (v4.0 PRO) | BEZ okularów R/G | Gamma 2.2 + Dithering ±0.5 LSB + PEST 2-down/1-up
- *
- * Mierzy najniższy pewnie widziany kontrast Michelsona (`contrastPct`) na skalibrowanym CPD.
+ * v19.1 | BEZ okularów R/G | Gamma 2.2 + Dithering TPDF ±0.5 LSB + PEST 2-down/1-up
+ * Naprawione: prawdziwe CPD (logicPxPerMm, brak zaniżania fali do 10 px!) + próg kontrastu aż do 1.5%!
  */
 
 import { clamp } from '../core/storage.js';
 import {
   CW,
-  CH,
   cpdToWavelengthPx,
   createGaborCanvas,
   createPlStaircase,
@@ -16,7 +14,7 @@ import {
   drawRoundedRect
 } from '../core/optics.js';
 
-const CONTRAST_STEPS = Object.freeze([90, 72, 58, 46, 36, 28, 22, 17, 13, 10, 8, 6]);
+const CONTRAST_STEPS = Object.freeze([90, 72, 58, 46, 36, 28, 22, 17, 13, 10, 8, 6, 4, 2.5, 1.5]);
 const CPD_BY_LEVEL = Object.freeze([1.5, 1.5, 2.2, 2.2, 3.0, 3.0, 4.0, 4.0, 5.2, 5.2]);
 const PATCH_CX = CW / 2;
 const PATCH_CY = 222;
@@ -42,13 +40,27 @@ let isiUntilEff = 0;
 let trialStartAt = 0;
 let prevKeyState = {};
 
+function syncSpatialCalibration(api) {
+  const targetCpd = CPD_BY_LEVEL[Math.round(clamp(api.level, 1, 10, 1)) - 1];
+  const ppm = api.logicPxPerMm || api.pxPerMm || 3.78;
+  const dist = api.distCm || 55;
+  const wlInfo = cpdToWavelengthPx(targetCpd, ppm, dist);
+  wavelengthPx = clamp(wlInfo.wavelengthPx, 5.2, 56, 26);
+  if (wavelengthPx !== wlInfo.wavelengthPx) {
+    const mmPerDeg = 10 * clamp(dist, 25, 100, 55) * Math.tan(Math.PI / 180);
+    effCpd = Number(((mmPerDeg * ppm) / wavelengthPx).toFixed(2));
+  } else {
+    effCpd = wlInfo.effectiveCpd;
+  }
+}
+
 function buildPatch(api) {
   const contrastPct = staircase.getCurrent();
   const phase = Math.random() < 0.5 ? 0 : Math.PI;
   patchCanvas = createGaborCanvas({
     sizePx: PATCH_SIZE,
     wavelengthPx,
-    sigmaPx: wavelengthPx * 0.95,
+    sigmaPx: clamp(wavelengthPx * 0.95, 8, 52, 24),
     angleRad: targetOption.angleRad,
     contrastPct,
     bgLinearLum: 0.30,
@@ -67,7 +79,7 @@ function nextTrial(now, api, withIsi = true) {
 function submitAnswer(optId, now, api) {
   if (now < isiUntilEff) return;
   const rtMs = Math.round(now - trialStartAt);
-  if (rtMs < MIN_RT_MS) return; // Ochrona przed losowym szybkim klikaniem
+  if (rtMs < MIN_RT_MS) return;
 
   const ok = optId === targetOption.id;
   if (ok) {
@@ -90,7 +102,6 @@ function drawOrientationGlyph(ctx, optId, cx, cy, r, color) {
     const d = r * 0.72;
     const drawPair = (dx, dy) => {
       [-9, 0, 9].forEach((off) => {
-        // Rysuj 3 równoległe kreski prostopadłe do wektora kierunku
         const len = Math.hypot(dx, dy) || 1;
         const nx = (-dy / len) * off;
         const ny = (dx / len) * off;
@@ -127,11 +138,7 @@ export default {
   defaultDurationSec: 60,
 
   init(api) {
-    const targetCpd = CPD_BY_LEVEL[Math.round(clamp(api.level, 1, 10, 1)) - 1];
-    const wlInfo = cpdToWavelengthPx(targetCpd, api.pxPerMm || 3.78, api.distCm || 55);
-    effCpd = wlInfo.effectiveCpd;
-    wavelengthPx = clamp(wlInfo.wavelengthPx, 10, 48, 28);
-
+    syncSpatialCalibration(api);
     staircase = createPlStaircase({
       values: CONTRAST_STEPS,
       seedValue: api.plSeedThreshold,
@@ -143,6 +150,7 @@ export default {
   },
 
   onRoundStart(now, api) {
+    syncSpatialCalibration(api);
     nextTrial(now, api, false);
   },
 
@@ -155,7 +163,9 @@ export default {
   },
 
   getPlHudLabel() {
-    return `Kontr.: ${staircase ? staircase.getCurrent() : '—'}%`;
+    if (!staircase) return 'Kontr.: —%';
+    const v = staircase.getCurrent();
+    return `Kontr.: ${v < 5 ? v.toFixed(1) : Math.round(v)}%`;
   },
 
   onPointerDown(x, y, now, api) {
@@ -189,24 +199,20 @@ export default {
   },
 
   draw(ctx, col, api) {
-    // Subtelny krąg fiksacji (kotwica wzrokowa bez ostrego kontrastu!)
     drawCircle(ctx, PATCH_CX, PATCH_CY, PATCH_SIZE * 0.5 + 8, null, col.anchorSoft, 1.5);
 
     if (api.now < isiUntilEff) {
-      // Neutralna 250 ms przerwa ISI: tylko malutki punkt fiksacji (zero powidoków!)
       drawCircle(ctx, PATCH_CX, PATCH_CY, 3.5, col.anchorStrong, null);
     } else if (patchCanvas) {
       ctx.drawImage(patchCanvas, PATCH_CX - PATCH_SIZE / 2, PATCH_CY - PATCH_SIZE / 2);
     }
 
-    // Czytelne duże przyciski kierunków pod kciuki / mysz
     for (let i = 0; i < OPTIONS.length; i += 1) {
       const opt = OPTIONS[i];
       drawRoundedRect(ctx, opt.x, BTN_Y, opt.w, BTN_H, 16, 'rgba(32,37,48,0.82)', '#cbd5e6', 2);
       drawOrientationGlyph(ctx, opt.id, opt.x + opt.w / 2, BTN_Y + BTN_H / 2, 26, '#f2eee4');
     }
 
-    // Dyskretna informacja o aktualnym CPD
     ctx.save();
     try {
       ctx.fillStyle = '#2d323d';

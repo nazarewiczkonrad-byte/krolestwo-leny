@@ -1,5 +1,5 @@
 /**
- * Królestwo Leny — Główny router aplikacji (v19.0: Kliniczna Ochrona Zmęczenia + Mądry Dobór Gier)
+ * Królestwo Leny — Główny router aplikacji (v19.1: Płynny Multi-Device Sync Xiaomi 17 <-> Motorola Edge 30 Neo)
  * 33 czyste gry Canvas 2D (60 fps) + Lobby 2.5D HD + Katalog + Panel Rodzica + OTA
  */
 
@@ -30,7 +30,7 @@ import {
 } from './core/cloud.js';
 import { GAMES_CATALOG, loadGameModule } from './games/registry.js';
 
-export const APP_VERSION = 'v19.0';
+export const APP_VERSION = 'v19.1';
 const GYM_GAME_IDS = new Set(['catcher', 'starflight', 'hockey', 'breaker', 'fishing', 'racer', 'juggling', 'mole']);
 const FORCED_FUSION_IDS = new Set(['jumper', 'hockey', 'memory', 'pairs', 'sorter', 'maze', 'tetris', 'bridge', 'keylock', 'constellations', 'tictactoe']);
 const $ = (id) => document.getElementById(id);
@@ -45,12 +45,6 @@ function syncViewportHeight() {
 }
 function escapeHtml(str) { return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
-/**
- * Klinicznie mądry dobór gry (przycisk LOSUJ):
- * - W trybie Taśma PL: priorytetowo wybiera najdawniej niebadane z 9 badań PL (równe wykresy ostrości!).
- * - W trybie R/G: dba o równowagę Wymuszonej Fuzji oraz gry wymagające 2. pomiaru do porównania Start -> Teraz!
- * - Poprawnie odczytuje odblokowany poziom przez getMaxUnlockedLevel().
- */
 function pickSystemGame(activeMode, pet, ui, cfg, gymOnly = false) {
   let pool = GAMES_CATALOG.filter((g) => g.available && (activeMode === 'patch' ? (g.mode === 'patch' || g.patchReady) : g.mode === 'dichoptic'));
   if (gymOnly) { const gp = pool.filter((g) => GYM_GAME_IDS.has(g.id)); if (gp.length > 0) pool = gp; }
@@ -71,10 +65,8 @@ function pickSystemGame(activeMode, pet, ui, cfg, gymOnly = false) {
 
     let priority = Math.min(40, daysSince * 2);
     if (activeMode === 'patch' && !gymOnly) {
-      // Priorytet dla 9 badań PL (szczególnie nigdy niebadanych lub >5 dni bez pomiaru)
       if (g.isPlGame) priority += (count === 0 ? 90 : (daysSince >= 5 ? 65 : 25));
     } else if (activeMode === 'dichoptic' && !gymOnly) {
-      // Priorytet dla Wymuszonej Fuzji (jeśli jeszcze nie było dziś) + gry z 1 sesją (zamykają parę Start->Teraz!)
       if (!playedFusionToday && FORCED_FUSION_IDS.has(g.id)) priority += 48;
       if (count === 1 && daysSince >= 1) priority += 26;
       if (count === 0) priority += 12;
@@ -124,8 +116,15 @@ function ensureHubStyles() {
 
 let activeTab = 'kingdom'; let parentSubTab = 'settings';
 let activeCleanup = null; let parentSubCleanup = null;
-let hubErrorMsg = ''; let hubNoticeMsg = ''; let lastBgSyncTs = 0;
+let hubErrorMsg = ''; let hubNoticeMsg = ''; let lastBgSyncTs = 0; let lastFullPullTs = 0;
 let lastAutoContrastUndo = null;
+
+function isSafeToAutoRefreshUi() {
+  if (document.getElementById('game-stage')) return false;
+  if (document.querySelector('.kl-drp-overlay, .sc-gm-mod-ov, .sc-sks-ov, .qh-ov, .kl-pin-modal-bg, .kl-safe-overlay, .sc-sea-ov, .sc-tr-ov, .sc-wg-ov, .sc-pb-ov')) return false;
+  if (activeTab === 'parent' && (parentSubTab === 'settings' || parentSubTab === 'calibration')) return false;
+  return true;
+}
 
 function updateHeaderStatus() {
   const cfg = loadParentConfig();
@@ -184,11 +183,38 @@ function handleFatigueUpdated({ sessionId, fatigue, therapyMode } = {}) {
 }
 
 function triggerPostRoundCloudSync() { if (isCloudConfigured()) Promise.allSettled([pushUnsyncedSessions(), syncPetState()]).then(() => updateHeaderStatus()).catch(() => {}); }
+
 function runQuietBackgroundSync(fullPull = false) {
   if (!isCloudConfigured()) return;
-  const now = Date.now(); if (!fullPull && now - lastBgSyncTs < 20_000) return; lastBgSyncTs = now;
-  const task = fullPull ? syncAll({ pullSessions: true, forceConfig: !isParentCloudSignedIn() }) : Promise.allSettled([pullRemoteParentConfig(!isParentCloudSignedIn()), pushUnsyncedSessions(), syncPetState()]);
-  Promise.resolve(task).then(() => updateHeaderStatus()).catch(() => {});
+  const now = Date.now();
+  const shouldFull = Boolean(fullPull) || (now - lastFullPullTs >= 45_000);
+  if (!shouldFull && now - lastBgSyncTs < 15_000) return;
+  lastBgSyncTs = now;
+  if (shouldFull) lastFullPullTs = now;
+
+  if (shouldFull) {
+    syncAll({ pullSessions: true, forceConfig: !isParentCloudSignedIn() })
+      .then((res) => {
+        if (res?.ok && (res.petChanged || res.pulledSessions > 0 || res.configUpdated) && isSafeToAutoRefreshUi()) {
+          renderTab();
+        } else {
+          updateHeaderStatus();
+        }
+      })
+      .catch(() => {});
+    return;
+  }
+
+  Promise.allSettled([
+    pullRemoteParentConfig(!isParentCloudSignedIn()),
+    pushUnsyncedSessions(),
+    syncPetState()
+  ]).then((results) => {
+    const cfgChanged = results[0]?.status === 'fulfilled' && results[0].value?.updated;
+    const petChanged = results[2]?.status === 'fulfilled' && results[2].value?.changedLocally;
+    if ((cfgChanged || petChanged) && isSafeToAutoRefreshUi()) renderTab();
+    else updateHeaderStatus();
+  }).catch(() => {});
 }
 
 function goToGamesWithPrompt() {

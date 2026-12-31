@@ -1,6 +1,6 @@
 /**
- * Królestwo Leny v9.0 — Silnik optyki R/G + Paleta „Matowa Taśma” + Psychofizyka PL + Modyfikatory Poz. 6–10
- * Krok 8 | Gamma 2.2 + Dithering ±0.5 LSB + Zero Crosstalk + 100% wsteczna kompatybilność
+ * Królestwo Leny v19.1 — Silnik optyki R/G + Paleta „Matowa Taśma” + Psychofizyka Subpikselowa
+ * Gamma 2.2 + Dithering TPDF ±0.5 LSB + Subpikselowe bary Verniera + Landolt C Dithered + Zero Crosstalk
  */
 
 import { clamp, STORAGE_LIMITS } from './storage.js';
@@ -72,6 +72,17 @@ export function computePxPerMmFromCard(cardWidthCssPx) {
   return Number(clamp(w / CARD_WIDTH_MM, STORAGE_LIMITS.MIN_PX_PER_MM, STORAGE_LIMITS.MAX_PX_PER_MM, 3.78).toFixed(3));
 }
 
+/**
+ * Przelicza kalibrację karty (px CSS / mm) na gęstość logicznych pikseli matrycy CW (820×520) na mm.
+ * Zapewnia identyczne fizyczne mm oraz CPD niezależnie od przekątnej ekranu (Xiaomi 17 vs monitor PC)!
+ */
+export function computeLogicPxPerMm(pxPerMmCss, canvasDisplayWidthPx) {
+  const ppm = clamp(pxPerMmCss, STORAGE_LIMITS.MIN_PX_PER_MM, STORAGE_LIMITS.MAX_PX_PER_MM, 3.78);
+  const dispW = Number(canvasDisplayWidthPx);
+  if (!Number.isFinite(dispW) || dispW <= 0) return ppm;
+  return Number(clamp((ppm * CW) / dispW, 1.0, 40.0, ppm).toFixed(3));
+}
+
 export function computeSizeMult(pxPerMm, canvasDisplayWidthPx) {
   const ppm = clamp(pxPerMm, STORAGE_LIMITS.MIN_PX_PER_MM, STORAGE_LIMITS.MAX_PX_PER_MM, 3.78);
   const dispW = Number(canvasDisplayWidthPx);
@@ -94,8 +105,8 @@ export function getRecommendedDistanceCm(isTouchDevice = false) { return isTouch
 export function getEstimatedDistanceCm(isTouchDevice = false) { return isTouchDevice ? 38 : 55; }
 
 export function cpdToWavelengthPx(cpd, pxPerMm = 3.78, distCm = 55) {
-  const cleanCpd = clamp(cpd, 0.5, 12, 2.0);
-  const ppm = clamp(pxPerMm, STORAGE_LIMITS.MIN_PX_PER_MM, STORAGE_LIMITS.MAX_PX_PER_MM, 3.78);
+  const cleanCpd = clamp(cpd, 0.5, 14, 2.0);
+  const ppm = clamp(pxPerMm, 1.0, 40.0, 3.78);
   const mmPerDeg = 10 * clamp(distCm, 25, 100, 55) * Math.tan(Math.PI / 180);
   const rawWavelengthPx = (mmPerDeg / cleanCpd) * ppm;
   const minSafePx = 5.2;
@@ -107,7 +118,7 @@ export function createGaborCanvas({ sizePx = 180, wavelengthPx = 28, sigmaPx = n
   const size = Math.round(clamp(sizePx, 48, 320, 180));
   const wl = clamp(wavelengthPx, 5, 120, 28);
   const sigma = sigmaPx !== null ? clamp(sigmaPx, 6, size * 0.45, wl) : wl * 0.92;
-  const c = clamp(contrastPct, 2, 100, 50) / 100;
+  const c = clamp(contrastPct, 0.5, 100, 50) / 100;
   const bgLin = clamp(bgLinearLum, 0.12, 0.55, 0.30);
 
   const off = document.createElement('canvas'); off.width = size; off.height = size;
@@ -130,6 +141,117 @@ export function createGaborCanvas({ sizePx = 180, wavelengthPx = 28, sigmaPx = n
   }
   octx.putImageData(img, 0, 0);
   return off;
+}
+
+/**
+ * Rasteryzuje pierścień Landolta C (lub pełny pierścień) w dziedzinie liniowej luminancji
+ * z ditheringiem TPDF ±0.5 LSB oraz miękkim antyaliasingiem krawędzi — eliminuje pasmowanie poniżej 12%!
+ */
+export function createLandoltCCanvas({
+  sizePx = 96, outerR = 32, gapAngleRad = 0, contrastPct = 50,
+  bgLinearLum = 0.30, gamma = 2.2, isTarget = true
+} = {}) {
+  const size = Math.round(clamp(sizePx, 36, 180, 96));
+  const rad = clamp(outerR, 10, size * 0.48, 30);
+  const strokeW = rad * 0.4;
+  const innerR = Math.max(2, rad - strokeW);
+  const c = clamp(contrastPct, 1, 98, 50) / 100;
+  const bgLin = clamp(bgLinearLum, 0.12, 0.55, 0.30);
+  const fgLin = clamp(bgLin * (1 - c * 0.92), 0.005, bgLin - 0.003, 0.10);
+  const gapHalfAngle = Math.asin(clamp(0.2, 0.05, 0.45, 0.2));
+
+  const off = document.createElement('canvas'); off.width = size; off.height = size;
+  const octx = off.getContext('2d'); if (!octx) return off;
+  const img = octx.createImageData(size, size); const data = img.data;
+  const half = size / 2;
+
+  for (let y = 0; y < size; y += 1) {
+    const dy = y - half + 0.5;
+    for (let x = 0; x < size; x += 1) {
+      const dx = x - half + 0.5;
+      const dist = Math.hypot(dx, dy);
+      const idx = (y * size + x) * 4;
+      const covOut = clamp(rad + 0.6 - dist, 0, 1, 0);
+      const covIn = clamp(dist - (innerR - 0.6), 0, 1, 0);
+      let cov = Math.min(covOut, covIn);
+      if (cov <= 0.01) { data[idx + 3] = 0; continue; }
+
+      if (isTarget) {
+        let angDiff = Math.atan2(dy, dx) - gapAngleRad;
+        while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+        while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+        if (Math.abs(angDiff) < gapHalfAngle) { data[idx + 3] = 0; continue; }
+      }
+
+      const lin = bgLin + cov * (fgLin - bgLin);
+      const byte = linearToSrgbByte(lin, gamma, (Math.random() - Math.random()) * 0.5);
+      data[idx] = byte; data[idx + 1] = byte; data[idx + 2] = byte; data[idx + 3] = Math.round(cov * 255);
+    }
+  }
+  octx.putImageData(img, 0, 0);
+  return off;
+}
+
+/**
+ * Rysuje prostokątny prążek Verniera z analitycznym pokryciem subpikselowym w przestrzeni liniowej γ.
+ * Zapobiega zaokrąglaniu do siatki pikseli i zniekształceniom jasności sRGB aż do przesunięć ~0.05 mm!
+ */
+export function drawSubpixelBar(ctx, x, y, w, h, fgRgb, bgRgb, gamma = 2.2) {
+  const g = clamp(gamma, STORAGE_LIMITS.MIN_GAMMA, STORAGE_LIMITS.MAX_GAMMA, 2.2);
+  const fg = fgRgb || { r: 235, g: 230, b: 214 };
+  const bg = bgRgb || { r: 20, g: 28, b: 46 };
+  const xStart = Number(x) || 0;
+  const yStart = Number(y) || 0;
+  const xEnd = xStart + Math.max(1, Number(w) || 1);
+  const yEnd = yStart + Math.max(1, Number(h) || 1);
+
+  const ix0 = Math.floor(xStart); const ix1 = Math.ceil(xStart);
+  const fx0 = Math.floor(xEnd);   const fx1 = Math.ceil(xEnd);
+  const iy0 = Math.floor(yStart); const iy1 = Math.ceil(yStart);
+  const fy0 = Math.floor(yEnd);   const fy1 = Math.ceil(yEnd);
+
+  const fgLinR = Math.pow(clamp(fg.r / 255, 0, 1, 0.9), g);
+  const fgLinG = Math.pow(clamp(fg.g / 255, 0, 1, 0.9), g);
+  const fgLinB = Math.pow(clamp(fg.b / 255, 0, 1, 0.8), g);
+  const bgLinR = Math.pow(clamp(bg.r / 255, 0, 1, 0.05), g);
+  const bgLinG = Math.pow(clamp(bg.g / 255, 0, 1, 0.05), g);
+  const bgLinB = Math.pow(clamp(bg.b / 255, 0, 1, 0.10), g);
+
+  const covCss = (cov) => {
+    const c = clamp(cov, 0, 1, 0);
+    const r = linearToSrgbByte(bgLinR + c * (fgLinR - bgLinR), g, 0);
+    const gr = linearToSrgbByte(bgLinG + c * (fgLinG - bgLinG), g, 0);
+    const b = linearToSrgbByte(bgLinB + c * (fgLinB - bgLinB), g, 0);
+    return `rgb(${r},${gr},${b})`;
+  };
+
+  ctx.save();
+  try {
+    // Wnętrze 100% pokryte
+    const innerW = fx0 - ix1;
+    const innerH = fy0 - iy1;
+    if (innerW > 0 && innerH > 0) {
+      ctx.fillStyle = rgbToCss(fg);
+      ctx.fillRect(ix1, iy1, innerW, innerH);
+    }
+
+    const covLeft = ix1 > ix0 ? (ix1 - xStart) : 0;
+    const covRight = fx1 > fx0 ? (xEnd - fx0) : 0;
+    const covTop = iy1 > iy0 ? (iy1 - yStart) : 0;
+    const covBot = fy1 > fy0 ? (yEnd - fy0) : 0;
+
+    if (covLeft > 0.01 && innerH > 0) { ctx.fillStyle = covCss(covLeft); ctx.fillRect(ix0, iy1, 1, innerH); }
+    if (covRight > 0.01 && innerH > 0) { ctx.fillStyle = covCss(covRight); ctx.fillRect(fx0, iy1, 1, innerH); }
+    if (covTop > 0.01 && innerW > 0) { ctx.fillStyle = covCss(covTop); ctx.fillRect(ix1, iy0, innerW, 1); }
+    if (covBot > 0.01 && innerW > 0) { ctx.fillStyle = covCss(covBot); ctx.fillRect(ix1, fy0, innerW, 1); }
+
+    if (covLeft > 0.01 && covTop > 0.01) { ctx.fillStyle = covCss(covLeft * covTop); ctx.fillRect(ix0, iy0, 1, 1); }
+    if (covRight > 0.01 && covTop > 0.01) { ctx.fillStyle = covCss(covRight * covTop); ctx.fillRect(fx0, iy0, 1, 1); }
+    if (covLeft > 0.01 && covBot > 0.01) { ctx.fillStyle = covCss(covLeft * covBot); ctx.fillRect(ix0, fy0, 1, 1); }
+    if (covRight > 0.01 && covBot > 0.01) { ctx.fillStyle = covCss(covRight * covBot); ctx.fillRect(fx0, fy0, 1, 1); }
+  } finally {
+    ctx.restore();
+  }
 }
 
 export function createPlStaircase({ values, seedValue = null, downCount = 2, seedEaseMult = 1.55 } = {}) {

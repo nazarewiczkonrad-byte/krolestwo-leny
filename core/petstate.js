@@ -1,11 +1,11 @@
 /**
- * Królestwo Leny v14.1 — Stan Świata „Brawl Stars 2026 × Karty Pokémon × Higiena Wzroku”
+ * Królestwo Leny v19.2 — Stan Świata „Brawl Stars 2026 × Karty Pokémon × Higiena Wzroku”
  * ZERO zmian SQL Supabase (całość serializowana w istniejącej kolumnie jsonb)
- * Wygrana = skuteczność >= 90% | Limit dzienny czasu blokuje nieskończone farmienie nagród!
+ * Obsługa progów stereo_rds (min ") oraz vergence (max Δ) + anti-farming w limicie czasu!
  */
 
 import {
-  STORAGE_LIMITS, STORAGE_KEYS, PL_KEYS, WEEK_STICKERS, TRICK_IDS,
+  STORAGE_LIMITS, STORAGE_KEYS, PL_KEYS, HIGHER_BETTER_PL_KEYS, WEEK_STICKERS, TRICK_IDS,
   PLANT_SPECIES, ROOM_DECOR_IDS, POSTCARD_IDS, clamp, getTodayKey,
   getCurrentSeasonKey, shiftDateKey, daysBetweenKeys, getMondayWeekKey,
   getWeekdayIndexMon0, safeGet, safeSet, cloneDeep, loadParentConfig
@@ -28,6 +28,12 @@ function minPositive(a, b) {
   const na = Number(a); const nb = Number(b);
   const okA = Number.isFinite(na) && na > 0; const okB = Number.isFinite(nb) && nb > 0;
   return (okA && okB) ? Math.min(na, nb) : (okA ? na : (okB ? nb : null));
+}
+
+function maxPositive(a, b) {
+  const na = Number(a); const nb = Number(b);
+  const okA = Number.isFinite(na) && na > 0; const okB = Number.isFinite(nb) && nb > 0;
+  return (okA && okB) ? Math.max(na, nb) : (okA ? na : (okB ? nb : null));
 }
 
 function createEmptyPlThresholds() { const out = {}; for (const k of PL_KEYS) out[k] = null; return out; }
@@ -610,7 +616,13 @@ export function mergePetStates(localRaw, remoteRaw) {
     const prev = mergedBest[gId];
     mergedBest[gId] = !prev ? cloneDeep(rec) : { score: Math.max(prev.score || 0, rec.score || 0), accuracyPct: Math.max(prev.accuracyPct || 0, rec.accuracyPct || 0), maxCombo: Math.max(prev.maxCombo || 0, rec.maxCombo || 0), bestRtMs: prev.bestRtMs && rec.bestRtMs ? Math.min(prev.bestRtMs, rec.bestRtMs) : (prev.bestRtMs || rec.bestRtMs || null) };
   }
-  const mergePl = (a, b) => { const out = createEmptyPlThresholds(); for (const k of PL_KEYS) out[k] = minPositive(a?.[k], b?.[k]); return out; };
+  const mergePl = (a, b) => {
+    const out = createEmptyPlThresholds();
+    for (const k of PL_KEYS) {
+      out[k] = HIGHER_BETTER_PL_KEYS.has(k) ? maxPositive(a?.[k], b?.[k]) : minPositive(a?.[k], b?.[k]);
+    }
+    return out;
+  };
   const mergeAdv = (a, b) => ({ dichoptic: { completed: [...new Set([...(a?.dichoptic?.completed || []), ...(b?.dichoptic?.completed || [])])], bonusClaimed: Boolean(a?.dichoptic?.bonusClaimed || b?.dichoptic?.bonusClaimed) }, patch: { completed: [...new Set([...(a?.patch?.completed || []), ...(b?.patch?.completed || [])])], bonusClaimed: Boolean(a?.patch?.bonusClaimed || b?.patch?.bonusClaimed) } });
   const curWeek = getMondayWeekKey();
   const weeklyCalendar = (local.weeklyCalendar.weekKey === curWeek && remote.weeklyCalendar.weekKey === curWeek)
@@ -827,8 +839,6 @@ export function recordCompletedRoundProgress(summary) {
   const lowAttention = summary.dataQuality === 'low_attention';
   const plLocks = Math.round(clamp(summary.plLocks, 0, 5, 0));
 
-  // Higiena wzroku: po osiągnięciu dziennego limitu czasu w danych okularach
-  // nie przyznajemy już nieskończonych nagród!
   const limitBefore = getDailyLimitStatus(state, loadParentConfig(), therapyMode);
   const dailyCapReached = Boolean(limitBefore.reached);
   const countedAsWin = !lowAttention && !dailyCapReached && accuracyPct >= WIN_ACCURACY_MIN_PCT;
@@ -896,7 +906,6 @@ export function recordCompletedRoundProgress(summary) {
     state.puzzlePostcard.tiles += 1;
   }
 
-  // Odłamki: ściśle 1 za uczciwą rundę w ramach dziennego limitu!
   let shardsGain = 0; let queuedDrop = null;
   if (!lowAttention && !dailyCapReached) {
     shardsGain = 1;
@@ -924,8 +933,10 @@ export function recordCompletedRoundProgress(summary) {
   const dev = summary.deviceType === 'Dotyk' ? 'Dotyk' : 'PC';
   if (isPl && plKey && PL_KEYS.includes(plKey) && Number.isFinite(plVal) && plVal > 0 && !lowAttention) {
     const cleanVal = Number(plVal.toFixed(2));
-    if (state.plBestThresholds[plKey] === null || cleanVal < state.plBestThresholds[plKey]) { state.plBestThresholds[plKey] = cleanVal; improvedPlThreshold = true; }
-    if (state.plBestByDevice[dev][plKey] === null || cleanVal < state.plBestByDevice[dev][plKey]) { state.plBestByDevice[dev][plKey] = cleanVal; }
+    const higherBetter = HIGHER_BETTER_PL_KEYS.has(plKey);
+    const isBetter = (cur) => cur === null || (higherBetter ? cleanVal > cur : cleanVal < cur);
+    if (isBetter(state.plBestThresholds[plKey])) { state.plBestThresholds[plKey] = cleanVal; improvedPlThreshold = true; }
+    if (isBetter(state.plBestByDevice[dev][plKey])) { state.plBestByDevice[dev][plKey] = cleanVal; }
   }
 
   const starKey = (therapyMode === 'patch' && !isPl) ? `${gameId}__patch` : gameId;

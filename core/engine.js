@@ -1,5 +1,5 @@
 /**
- * Królestwo Leny — Główny Silnik Gier 60fps (v19.0: Czyste Canvas 2D + Ochrona Zmęczenia + Czysty Cleanup)
+ * Królestwo Leny — Główny Silnik Gier 60fps (v19.1: Precyzja Fizyczna logicPxPerMm + Screen WakeLock)
  * ZERO dźwięku | ZERO banera Fullscreen | 9 gier PL sterylnych psychofizycznie
  */
 
@@ -10,9 +10,9 @@ import {
   recordFamilyCupResult, recordFamilyGoalPoints
 } from './storage.js';
 import {
-  CW, CH, computePalette, computeSizeMult, getLevelProfile, getMasterModifier,
-  getEstimatedDistanceCm, clearBoard, drawFusionAnchors, drawTimeBar,
-  drawFusionTarget, drawCircle
+  CW, CH, computePalette, computeSizeMult, computeLogicPxPerMm,
+  getLevelProfile, getMasterModifier, getEstimatedDistanceCm,
+  clearBoard, drawFusionAnchors, drawTimeBar, drawFusionTarget, drawCircle
 } from './optics.js';
 import { createRoundTelemetry, detectDeviceType } from './telemetry.js';
 import {
@@ -67,7 +67,7 @@ const GAME_STORIES = Object.freeze({
 });
 
 function escapeHtml(str) { return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-function formatPlMetric(metricName, value) { if (!Number.isFinite(Number(value))) return '—'; const v = Number(value); if (metricName === 'vernierMm') return `${v.toFixed(1)} mm`; if (metricName === 'spacingRatio') return `${v.toFixed(2)}×`; return `${Math.round(v)}%`; }
+function formatPlMetric(metricName, value) { if (!Number.isFinite(Number(value))) return '—'; const v = Number(value); if (metricName === 'vernierMm') return `${v.toFixed(2)} mm`; if (metricName === 'spacingRatio') return `${v.toFixed(2)}×`; return `${Math.round(v)}%`; }
 function plMetricTitle(metricName) { if (metricName === 'vernierMm') return 'Przesunięcie Vernier'; if (metricName === 'spacingRatio') return 'Najciaśniejszy odstęp'; if (metricName === 'flankerContrastPct') return 'Próg kontrastu (Flankery)'; if (metricName === 'huntContrastPct') return 'Próg kontrastu (Landolt C)'; if (metricName === 'coherencePct') return 'Próg spójności ruchu'; return 'Próg kontrastu (Gabor)'; }
 function renderLocksStr(attempts) { const open = Math.min(5, Math.floor(Math.max(0, attempts) / 4)); return '🔓'.repeat(open) + '🔒'.repeat(5 - open); }
 
@@ -162,6 +162,25 @@ function startStage({
   document.body.appendChild(stage);
   try { window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ }
 
+  // Blokada przygaszania ekranu (WakeLock) + opcjonalny natywny bridge jasności dla .apk
+  let wakeLockSentinel = null;
+  const acquireWakeAndBrightness = () => {
+    try {
+      if (navigator.wakeLock?.request && !wakeLockSentinel && !destroyed) {
+        navigator.wakeLock.request('screen').then((s) => {
+          if (destroyed) s?.release?.().catch(() => {});
+          else wakeLockSentinel = s;
+        }).catch(() => {});
+      }
+    } catch { /* ok */ }
+    try { window.KlNativeScreen?.lockBrightness?.(0.85); } catch { /* ok */ }
+  };
+  const releaseWakeAndBrightness = () => {
+    try { wakeLockSentinel?.release?.().catch?.(() => {}); } catch { /* ok */ }
+    wakeLockSentinel = null;
+    try { window.KlNativeScreen?.restoreBrightness?.(); } catch { /* ok */ }
+  };
+
   const canvas = stage.querySelector('#kl-game-canvas'); const ctx = canvas.getContext('2d');
   const overlay = stage.querySelector('#kl-eng-overlay');
   const hudTime = stage.querySelector('#kl-hud-time'); const hudScore = stage.querySelector('#kl-hud-score');
@@ -192,8 +211,14 @@ function startStage({
   const input = { mode: 'mouse', px: CW / 2, py: CH / 2, down: false, k: { left: false, right: false, up: false, down: false, space: false } };
   const touchPad = mountTouchPad(stage, { gameId: game.id, isPlGame, input, onActivity: (m) => { if (state === 'playing') telemetry.recordAction(performance.now(), m); } });
 
+  const initialDispW = canvas.getBoundingClientRect().width || CW;
+  const initialLogicPpm = computeLogicPxPerMm(deviceCal.pxPerMm, initialDispW);
+
   const api = {
-    CW, CH, level, levelProfile: getLevelProfile(level), sizeMult: 1, therapyMode: visualMode, pxPerMm: deviceCal.pxPerMm, gamma: deviceCal.gamma, distCm, deviceType, plSeedThreshold, now: 0, t0: 0, elapsed: 0, remaining: roundSec, durationSec: roundSec, progress: 0, input,
+    CW, CH, level, levelProfile: getLevelProfile(level), sizeMult: 1, therapyMode: visualMode,
+    pxPerMmCss: deviceCal.pxPerMm, logicPxPerMm: initialLogicPpm, pxPerMm: initialLogicPpm,
+    gamma: deviceCal.gamma, distCm, deviceType, plSeedThreshold,
+    now: 0, t0: 0, elapsed: 0, remaining: roundSec, durationSec: roundSec, progress: 0, input,
     hit(arg) {
       if (state !== 'playing') return; touchPad.dismissTutorial(); const before = telemetry.getLiveStats();
       const opts = typeof arg === 'number' ? { points: arg } : (arg && typeof arg === 'object' ? { ...arg } : { points: 1 });
@@ -214,8 +239,17 @@ function startStage({
     markActive(modeHint) { if (state === 'playing') telemetry.recordAction(performance.now(), modeHint || input.mode); }
   };
 
-  function refreshSizeMult() { const rect = canvas.getBoundingClientRect(); sizeMult = computeSizeMult(deviceCal.pxPerMm, rect.width || CW); api.sizeMult = sizeMult; }
-  refreshSizeMult(); try { game.init?.(api); } catch (err) { cleanup(); onExit?.({ error: err?.message || 'Błąd inicjalizacji gry.' }); return; }
+  function refreshSizeMult() {
+    const rect = canvas.getBoundingClientRect();
+    const dispW = rect.width || CW;
+    sizeMult = computeSizeMult(deviceCal.pxPerMm, dispW);
+    api.sizeMult = sizeMult;
+    api.logicPxPerMm = computeLogicPxPerMm(deviceCal.pxPerMm, dispW);
+    api.pxPerMm = api.logicPxPerMm;
+  }
+  refreshSizeMult();
+  acquireWakeAndBrightness();
+  try { game.init?.(api); } catch (err) { cleanup(); onExit?.({ error: err?.message || 'Błąd inicjalizacji gry.' }); return; }
 
   const updateCursorVisibility = () => { stage.classList.toggle('kl-hide-cursor', (state === 'playing' || state === 'countdown') && input.mode !== 'touch' && !isPlGame); };
   function mapClientToCanvas(clientX, clientY, pType) { const r = canvas.getBoundingClientRect(); if (!r.width || !r.height) return { x: CW / 2, y: CH / 2 }; return { x: clamp(((clientX - r.left) / r.width) * CW, 0, CW, CW / 2), y: clamp(((clientY - r.top) / r.height) * CH - (pType === 'touch' && game.controls === 'xy' ? 34 : 0), 0, CH, CH / 2) }; }
@@ -225,15 +259,15 @@ function startStage({
     overlay.innerHTML = `<div class="kl-eng-card"><h2>⏸️ Gra wstrzymana</h2><p>${escapeHtml(reasonText || 'Oczy mogą na chwilę odetchnąć.')}</p><div class="kl-eng-actions"><button type="button" class="kl-eng-btn kl-eng-btn-gold" id="kl-btn-resume">▶ Wznów grę</button><button type="button" class="kl-eng-btn kl-eng-btn-danger" id="kl-btn-abort">✖ Przerwij</button></div></div>`;
     overlay.querySelector('#kl-btn-resume')?.addEventListener('click', resumeGame); overlay.querySelector('#kl-btn-abort')?.addEventListener('click', abortAndExit);
   }
-  function pauseGame(reasonText = '') { if (state === 'finished' || state === 'paused') return; stopHaptics(); stateBeforeInterrupt = state; state = 'paused'; telemetry.pause(performance.now()); updateCursorVisibility(); showPauseOverlay(reasonText); }
-  function resumeGame() { if (state !== 'paused') return; overlay.className = 'kl-eng-overlay hidden'; overlay.innerHTML = ''; state = stateBeforeInterrupt; lastFrameRaw = performance.now(); telemetry.resume(lastFrameRaw); updateCursorVisibility(); }
+  function pauseGame(reasonText = '') { if (state === 'finished' || state === 'paused') return; stopHaptics(); releaseWakeAndBrightness(); stateBeforeInterrupt = state; state = 'paused'; telemetry.pause(performance.now()); updateCursorVisibility(); showPauseOverlay(reasonText); }
+  function resumeGame() { if (state !== 'paused') return; overlay.className = 'kl-eng-overlay hidden'; overlay.innerHTML = ''; state = stateBeforeInterrupt; lastFrameRaw = performance.now(); acquireWakeAndBrightness(); refreshSizeMult(); telemetry.resume(lastFrameRaw); updateCursorVisibility(); }
   function onStageResize() { refreshSizeMult(); try { window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* ok */ } }
   function abortAndExit() { stopHaptics(); telemetry.markAborted(); cleanup(); onExit?.({ aborted: true }); }
   function triggerCloudSync(sessionId, immediate = false) { if (typeof onCloudSyncNeeded !== 'function') return; if (cloudSyncTimerId !== null) { window.clearTimeout(cloudSyncTimerId); cloudSyncTimerId = null; } if (immediate) onCloudSyncNeeded(sessionId); else cloudSyncTimerId = window.setTimeout(() => { cloudSyncTimerId = null; onCloudSyncNeeded(sessionId); }, 3500); }
 
   function finishRound() {
     if (roundFinishedLock) return;
-    roundFinishedLock = true; state = 'finished'; touchPad.resetJoystick(); updateCursorVisibility();
+    roundFinishedLock = true; state = 'finished'; touchPad.resetJoystick(); releaseWakeAndBrightness(); updateCursorVisibility();
     const plMetrics = (isPlGame && typeof game.getPlMetrics === 'function') ? game.getPlMetrics() : null;
     const result = telemetry.finalize({ durationSec: roundSec, nowMs: performance.now(), plMetrics });
     const session = result.session; const totalAttempts = session.hits + session.misses;
@@ -336,7 +370,15 @@ function startStage({
     if (destroyed) return; rafId = window.requestAnimationFrame(tick);
     const dt = Math.min(0.04, Math.max(0, (rawNow - lastFrameRaw) / 1000)); lastFrameRaw = rawNow;
     if (state === 'paused' || state === 'finished') return;
-    if (state === 'countdown') { countdownSec -= dt; api.now = effNow; drawCountdownScene(); if (countdownSec <= 0) { state = 'playing'; api.t0 = effNow; api.now = effNow; telemetry.startRound(performance.now()); game.onRoundStart?.(effNow, api); updateCursorVisibility(); } return; }
+    if (state === 'countdown') {
+      countdownSec -= dt; api.now = effNow; drawCountdownScene();
+      if (countdownSec <= 0) {
+        refreshSizeMult();
+        state = 'playing'; api.t0 = effNow; api.now = effNow;
+        telemetry.startRound(performance.now()); game.onRoundStart?.(effNow, api); updateCursorVisibility();
+      }
+      return;
+    }
     effNow += dt * 1000; elapsedSec += dt; const remaining = Math.max(0, roundSec - elapsedSec);
     api.now = effNow; api.elapsed = elapsedSec; api.remaining = remaining; api.progress = clamp(elapsedSec / roundSec, 0, 1, 0);
     if (!gameFeel.consumeHitStop(dt)) { game.update?.(dt, effNow, api); updateBonusOrbs(dt, elapsedSec); }
@@ -354,7 +396,7 @@ function startStage({
   }
 
   function cleanup() {
-    if (destroyed) return; destroyed = true; stopHaptics(); touchPad.destroy();
+    if (destroyed) return; destroyed = true; stopHaptics(); releaseWakeAndBrightness(); touchPad.destroy();
     if (stopVictoryConfetti) { stopVictoryConfetti(); stopVictoryConfetti = null; }
     if (rafId !== null) window.cancelAnimationFrame(rafId); destroyVisGuard();
     stage.removeEventListener('contextmenu', onContextMenu); stage.removeEventListener('touchstart', onTouchBlock); stage.removeEventListener('touchmove', onTouchBlock);

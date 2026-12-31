@@ -1,10 +1,7 @@
 /**
  * Gra 30: Zaczarowane Świetliki — MOT (Wyspa 5: Tryb Matowej Taśmy!)
- * Krok 9.2 (v6.0) | BEZ okularów R/G | Badania Ho/Giaschi (2006): uwaga przestrzenna i śledzenie
- *
- * Faza 1 (1.8 s): wybrane świetliki świecą na złoto
- * Faza 2 (3.4 s): wszystkie wyglądają tak samo i latają po łące
- * Faza 3: wskaż zaczarowane świetliki! Adaptacyjny dystans mijania `minSepMm` (niżej = trudniej!)
+ * v19.1 | BEZ okularów R/G | Badania Ho/Giaschi (2006): uwaga przestrzenna i śledzenie
+ * Naprawione: dokładna skala logicPxPerMm, standardowa procedura 2-down/1-up (70.7%) oraz 75s (~13 prób na sesję!)
  */
 
 import { clamp } from '../core/storage.js';
@@ -16,17 +13,17 @@ import {
   drawStar
 } from '../core/optics.js';
 
-const SEP_MM_STEPS = Object.freeze([28, 24, 21, 18, 15.5, 13.5, 11.5]);
-const SHOW_SEC = 1.85;
-const MOVE_SEC = 3.5;
-const REVEAL_SEC = 0.75;
+const SEP_MM_STEPS = Object.freeze([28, 24, 21, 18, 15.5, 13.5, 11.5, 9.5, 8.0]);
+const SHOW_SEC = 1.35;
+const MOVE_SEC = 2.65;
+const REVEAL_SEC = 0.55;
 const PAD_X = 64;
 const PAD_TOP = 64;
 const PAD_BOT = 50;
 
 let staircase = null;
-let flies = [];         // { x, y, vx, vy, r, isTarget, picked, wrong }
-let phase = 'show';     // 'show' | 'move' | 'pick' | 'reveal'
+let flies = [];
+let phase = 'show';
 let phaseTimer = 0;
 let pickCount = 0;
 let targetCount = 2;
@@ -35,11 +32,11 @@ let roundErrors = 0;
 let pickStartedAt = 0;
 
 function getCounts(level) {
-  if (level <= 2) return { targets: 2, total: 5, speed: 92 };
-  if (level <= 4) return { targets: 2, total: 6, speed: 112 };
-  if (level <= 6) return { targets: 3, total: 7, speed: 126 };
-  if (level <= 8) return { targets: 3, total: 8, speed: 142 };
-  return { targets: 4, total: 8, speed: 158 };
+  if (level <= 2) return { targets: 2, total: 5, speed: 98 };
+  if (level <= 4) return { targets: 2, total: 6, speed: 118 };
+  if (level <= 6) return { targets: 3, total: 7, speed: 132 };
+  if (level <= 8) return { targets: 3, total: 8, speed: 146 };
+  return { targets: 4, total: 8, speed: 162 };
 }
 
 function startTrial(api) {
@@ -91,13 +88,13 @@ export default {
   icon: '✨',
   desc: 'Zapamiętaj złote świetliki, śledź je podczas lotu i wskaż na końcu — trenuje uwagę wzrokową!',
   controls: 'tap',
-  defaultDurationSec: 60,
+  defaultDurationSec: 75,
 
   init(api) {
     staircase = createPlStaircase({
       values: SEP_MM_STEPS,
       seedValue: api.plSeedThreshold,
-      downCount: 1,
+      downCount: 2,
       seedEaseMult: 1.35
     });
     startTrial(api);
@@ -127,9 +124,9 @@ export default {
     }
 
     if (phase === 'move') {
-      const ppm = clamp(api.pxPerMm, 2, 25, 3.78);
+      const ppm = clamp(api.logicPxPerMm || api.pxPerMm, 1.0, 40.0, 3.78);
       const sepMm = staircase ? staircase.getCurrent() : 20;
-      const minSepPx = clamp(sepMm * ppm, 36, 112, 64);
+      const minSepPx = clamp(sepMm * ppm, 22, 230, 68);
 
       for (let i = 0; i < flies.length; i += 1) {
         const f = flies[i];
@@ -141,7 +138,6 @@ export default {
         if (f.y + f.r > CH - PAD_BOT) { f.y = CH - PAD_BOT - f.r; f.vy = -Math.abs(f.vy); }
       }
 
-      // Miękkie odpychanie przy zbliżeniu na minSepPx (dynamiczny crowding!)
       for (let i = 0; i < flies.length; i += 1) {
         for (let j = i + 1; j < flies.length; j += 1) {
           const a = flies[i]; const b = flies[j];
@@ -152,7 +148,6 @@ export default {
             const push = (minSepPx - d) * 0.5;
             a.x -= nx * push; a.y -= ny * push;
             b.x += nx * push; b.y += ny * push;
-            // Odbij składową prędkości wzdłuż osi zderzenia
             const dv = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
             if (dv > 0) {
               a.vx -= dv * nx; a.vy -= dv * ny;
